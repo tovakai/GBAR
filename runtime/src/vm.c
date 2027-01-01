@@ -257,6 +257,12 @@ void vm_update(void) {
             video_fade(in, white, rd16(pc)); t.wait = W_FADE;
             break;
         }
+        case OP_FILTER: {
+            u8 who = code[t.pc++], grey = code[t.pc++], inv = code[t.pc++]; u16 cut = rd16(pc);
+            video_filter(who, grey, inv, cut, rd16(pc));
+            break;
+        }
+        case OP_WEATHER: { u8 k = code[t.pc++]; video_weather(k, code[t.pc++]); break; }
         case OP_FLASH: video_flash(rd16(pc)); break;
         case OP_SHAKE: { u8 m = code[t.pc++]; video_shake(m, rd16(pc)); break; }
         case OP_MAP: {

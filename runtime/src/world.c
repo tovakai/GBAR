@@ -100,7 +100,7 @@ static void refresh(int reset) {
             if (pals >= ARRAY_LEN(pal_sheet)) { rv_debug.error = ERR_NO_SLOT; k = 0; }
             else {
                 pal_sheet[pals++] = a->sheet;
-                video_queue(PALRAM + 256 + k * 16, at(a->sheet->o_palette), 32);
+                video_palette(256 + k * 16, at(a->sheet->o_palette), 16);
             }
         }
         a->pal = k;
@@ -171,7 +171,7 @@ void world_show(void) {
     if (video_mode == MODE_EXPLORE && vram_ready) return;
     chars_reset();
     video_set_explore();
-    video_queue(PALRAM, at(map->o_palette), map->n_palettes * 32);
+    video_palette(0, at(map->o_palette), map->n_palettes * 16);
     video_queue(VRAM, at(map->o_tiles), map->n_tiles * 32);
     vram_ready = 1;
     view_valid = 0;

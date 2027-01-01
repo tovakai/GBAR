@@ -1,4 +1,4 @@
-# Project format, version 11
+# Project format, version 12
 
 A project is a folder of JSON, PNG, BDF, XM, MOD and WAV files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
@@ -65,6 +65,7 @@ are variations: cells replaced while their condition holds, later ones on top.
   `spaceWidth`, `lineGap`).
 - 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 - 11: asset kind `frame`; frame `picture` and `framePicture` in `ui`.
+- 12: commands `filter` and `weather`; `style` in `fade`; transitions `fade white`, `pixels`, `wipe`, `curtain`, `box`.
 
 `project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
 back on the next save. Newer versions are refused. Any change to stored data needs a version step.

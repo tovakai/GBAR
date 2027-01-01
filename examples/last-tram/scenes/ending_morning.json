@@ -3,7 +3,7 @@
   "name": "Ending: Five Past Seven",
   "commands": [
     {
-      "id": "d0166",
+      "id": "d0167",
       "type": "say",
       "speaker": "ake",
       "expression": "smile",
@@ -12,78 +12,81 @@
       "noWait": false
     },
     {
-      "id": "d0167",
+      "id": "d0168",
       "type": "fade",
       "direction": "out",
       "color": "white",
+      "style": "plain",
       "frames": 60
     },
     {
-      "id": "d0168",
+      "id": "d0169",
       "type": "hideCharacter",
       "character": ""
     },
     {
-      "id": "d0169",
+      "id": "d0170",
       "type": "background",
       "picture": "empty_street",
       "transition": "cut",
       "keepCharacters": false
     },
     {
-      "id": "d0170",
+      "id": "d0171",
       "type": "wait",
       "frames": 30
     },
     {
-      "id": "d0171",
+      "id": "d0172",
       "type": "fade",
       "direction": "in",
       "color": "white",
+      "style": "plain",
       "frames": 60
     },
     {
-      "id": "d0172",
+      "id": "d0173",
       "type": "narration",
       "text": "Footprints. Two pairs, leading away from the stop.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0173",
+      "id": "d0174",
       "type": "narration",
       "text": "Upstairs a clock begins to strike seven.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0174",
+      "id": "d0175",
       "type": "stopMusic",
       "frames": 60
     },
     {
-      "id": "d0175",
+      "id": "d0176",
       "type": "fade",
       "direction": "out",
       "color": "black",
+      "style": "plain",
       "frames": 60
     },
     {
-      "id": "d0176",
+      "id": "d0177",
       "type": "setVariable",
       "variable": "been_here",
       "operation": "set",
       "value": 1
     },
     {
-      "id": "d0177",
+      "id": "d0178",
       "type": "narration",
       "text": "{color accent}ENDING 2 – Five Past Seven",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0178",
+      "id": "d0179",
       "type": "endGame"
     }
   ]

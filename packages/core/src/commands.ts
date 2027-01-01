@@ -3,11 +3,12 @@
  *  that uses existing opcodes needs no change to the editor or the compiler. */
 import { DIRECTIONS, LAYERS, type LayerName, type Command, type Direction, type Expr, type Gallery, type SettingsMenu, type TitleScreen } from './model.ts'
 import type { Label, OpName } from './ir.ts'
+import { hex15 } from './image.ts'
 import { menuSize } from './text.ts'
 
 export type FieldKind =
   | 'text' | 'longtext' | 'number' | 'bool' | 'enum' | 'character' | 'expression' | 'picture' | 'scene' | 'map'
-  | 'variable' | 'expr' | 'condition' | 'object' | 'tile' | 'music' | 'sound' | 'commands' | 'options' | 'cases' | 'branches'
+  | 'variable' | 'expr' | 'condition' | 'color' | 'object' | 'tile' | 'music' | 'sound' | 'commands' | 'options' | 'cases' | 'branches'
 export interface Field {
   key: string; label: string; kind: FieldKind; default: unknown
   options?: readonly string[]; min?: number; max?: number; optional?: boolean
@@ -73,6 +74,21 @@ export interface CommandDef {
 
 const NONE = 0xffff
 const f = (key: string, label: string, kind: FieldKind, def: unknown, extra: Partial<Field> = {}): Field => ({ key, label, kind, default: def, ...extra })
+/** Ways to cover the screen and show it again; the order of FADE_* in rv_format.h. */
+const STYLES = ['plain', 'pixels', 'wipe', 'curtain', 'box'] as const
+const styleOf = (s: unknown) => Math.max(0, STYLES.indexOf(s as (typeof STYLES)[number])) << 4
+const TRANSITIONS = ['cut', 'fade', 'fade white', 'pixels', 'wipe', 'curtain', 'box'] as const
+const transition = () => f('transition', 'Transition', 'enum', 'fade', { options: TRANSITIONS })
+/** Runs `change` while the screen is covered; `wait` lets the new picture load. */
+function covered(e: Emitter, how: unknown, n: number, wait: number, change: () => void): void {
+  if (how === 'cut') { change(); return }
+  const look = styleOf(how) | (how === 'fade white' ? 1 : 0), k = look > 1 ? n * 2 : n // shapes need longer to be seen
+  e.op('HIDE_BOX'); e.op('FADE', 0, look, k); change(); e.op('WAIT', wait); e.op('FADE', 1, look, k)
+}
+/** What a filter does: grey and inverted in 16ths, and the colour everything is seen through. */
+const LOOKS: Record<string, { grey?: number; invert?: number; color?: string }> = { none: {}, colour: {}, 'black and white': { grey: 16 }, sepia: { grey: 16, color: '#ffd8a0' }, night: { color: '#5870d0' }, inverted: { invert: 16 }, silhouette: { color: '#000000' } }
+const WEATHERS = ['none', 'rain', 'snow', 'petals', 'embers'] as const, AMOUNTS: Record<string, number> = { light: 14, medium: 28, heavy: 48 }
+
 const frames = (def: number, label = 'Duration (frames)') => f('frames', label, 'number', def, { min: 0, max: 3600 })
 const dirIndex = (d: Direction) => Math.max(0, DIRECTIONS.indexOf(d))
 
@@ -202,14 +218,14 @@ const DEFS: CommandDef[] = [
   { type: 'hideBox', label: 'Hide dialogue box', group: 'Dialogue', fields: [], summary: () => 'Hide dialogue box', compile: (_, e) => e.op('HIDE_BOX') },
 
   { type: 'background', label: 'Background', group: 'Scene',
-    fields: [f('picture', 'Picture (none = black)', 'picture', '', { optional: true }), f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] }), f('keepCharacters', 'Keep characters', 'bool', false)],
+    fields: [f('picture', 'Picture (none = black)', 'picture', '', { optional: true }), transition(), f('keepCharacters', 'Keep characters', 'bool', false)],
     summary: (c) => `Background ${c.picture || 'black'} (${c.transition})`,
     compile(c, e) {
       const pic = c.picture ? e.ref('picture', c.picture) : NONE
-      if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 16) }
-      if (!c.keepCharacters) e.op('HIDE', NONE)
-      e.op('PICTURE', pic)
-      if (c.transition === 'fade') { e.op('WAIT', 2); e.op('FADE', 1, 0, 16) }
+      covered(e, c.transition, 16, 2, () => {
+        if (!c.keepCharacters) e.op('HIDE', NONE)
+        e.op('PICTURE', pic)
+      })
     } },
   { type: 'caption', label: 'Large text', group: 'Scene',
     fields: [f('text', 'Text', 'text', '', { shown: true }), f('size', 'Size', 'enum', 'large', { options: ['normal', 'large'] }), f('y', 'Height (0 = top, 8 pixels each)', 'number', 8, { min: 0, max: 18 })],
@@ -238,13 +254,27 @@ const DEFS: CommandDef[] = [
     summary: (c) => `Move ${c.character || '?'} to ${c.position}`,
     compile: (c, e) => e.op('MOVE', e.ref('character', c.character), posX(c), c.y, c.frames, c.wait ? 1 : 0) },
   { type: 'fade', label: 'Fade screen', group: 'Scene',
-    fields: [f('direction', 'Direction', 'enum', 'out', { options: ['out', 'in'] }), f('color', 'Colour', 'enum', 'black', { options: ['black', 'white'] }), frames(30)],
-    summary: (c) => `Fade ${c.direction} (${c.color}, ${c.frames})`,
-    compile: (c, e) => e.op('FADE', c.direction === 'in' ? 1 : 0, c.color === 'white' ? 1 : 0, c.frames) },
+    fields: [f('direction', 'Direction', 'enum', 'out', { options: ['out', 'in'] }), f('color', 'Colour', 'enum', 'black', { options: ['black', 'white'] }), f('style', 'Style', 'enum', 'plain', { options: STYLES }), frames(30)],
+    summary: (c) => `Fade ${c.direction} (${c.color}, ${c.style && c.style !== 'plain' ? `${c.style}, ` : ''}${c.frames})`,
+    compile: (c, e) => e.op('FADE', c.direction === 'in' ? 1 : 0, (c.color === 'white' ? 1 : 0) | styleOf(c.style), c.frames) },
   { type: 'flash', label: 'Flash', group: 'Scene', fields: [frames(12)], summary: (c) => `Flash (${c.frames})`, compile: (c, e) => e.op('FLASH', c.frames) },
   { type: 'shake', label: 'Shake', group: 'Scene',
     fields: [f('strength', 'Strength (pixels)', 'number', 2, { min: 1, max: 8 }), frames(20)],
     summary: (c) => `Shake ${c.strength}px (${c.frames})`, compile: (c, e) => e.op('SHAKE', c.strength, c.frames) },
+  { type: 'filter', label: 'Colour filter', group: 'Scene',
+    fields: [f('look', 'Look', 'enum', 'night', { options: Object.keys(LOOKS) }), f('color', 'Seen through', 'color', '#ff8080', { when: (c) => c.look === 'colour' }),
+      f('strength', 'Strength (%)', 'number', 100, { min: 0, max: 100, when: (c) => c.look !== 'none' }), f('target', 'Applies to', 'enum', 'everything', { options: ['everything', 'scenery', 'characters'] }), frames(30)],
+    summary: (c) => c.look === 'none' ? `No colour filter${c.target === 'everything' ? '' : ` on ${c.target}`} (${c.frames})` : `${c.look === 'colour' ? c.color : c.look}${c.strength === 100 ? '' : ` ${c.strength}%`} on ${c.target} (${c.frames})`,
+    compile(c, e) {
+      const look = LOOKS[c.look]; if (!look) { e.error('Unknown look'); return }
+      const color = c.look === 'colour' ? String(c.color) : look.color ?? '#ffffff'; if (!/^#[0-9a-f]{6}$/i.test(color)) { e.error('The colour must be written like #ff8080'); return }
+      const s = Number(c.strength) / 100, away = 0x7fff - hex15(color), part = (k: number) => Math.round((away >> k & 31) * s) << k
+      e.op('FILTER', c.target === 'scenery' ? 1 : c.target === 'characters' ? 2 : 3, Math.round((look.grey ?? 0) * s), Math.round((look.invert ?? 0) * s), part(0) | part(5) | part(10), c.frames)
+    } },
+  { type: 'weather', label: 'Weather', group: 'Scene',
+    fields: [f('kind', 'Weather', 'enum', 'rain', { options: WEATHERS }), f('amount', 'Amount', 'enum', 'medium', { options: Object.keys(AMOUNTS), when: (c) => c.kind !== 'none' })],
+    summary: (c) => c.kind === 'none' ? 'Weather ends' : `${String(c.amount)[0]?.toUpperCase()}${String(c.amount).slice(1)} ${c.kind}`,
+    compile: (c, e) => e.op('WEATHER', Math.max(0, WEATHERS.indexOf(c.kind)), c.kind === 'none' ? 0 : AMOUNTS[c.amount] ?? 28) },
   { type: 'wait', label: 'Wait', group: 'Scene', fields: [frames(60, 'Frames (60 = 1 second)')], summary: (c) => `Wait ${c.frames} frames`, compile: (c, e) => e.op('WAIT', c.frames) },
 
   { type: 'setVariable', label: 'Set variable', group: 'Logic',
@@ -324,22 +354,20 @@ const DEFS: CommandDef[] = [
 
   { type: 'changeMap', label: 'Change map', group: 'Exploration',
     fields: [f('map', 'Map', 'map', ''), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 }),
-      f('direction', 'Facing', 'enum', 'keep', { options: ['keep', ...DIRECTIONS] }), f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] }), f('hidePlayer', 'Without the player', 'bool', false)],
+      f('direction', 'Facing', 'enum', 'keep', { options: ['keep', ...DIRECTIONS] }), transition(), f('hidePlayer', 'Without the player', 'bool', false)],
     summary: (c) => `Go to map ${c.map || '?'} (${c.x}, ${c.y})${c.hidePlayer ? ', player hidden' : ''}`,
     compile(c, e) {
       const m = e.ref('map', c.map)
       e.spawnCheck(c.map, c.x, c.y)
-      if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 12) }
-      e.op('MAP', m, c.x, c.y, c.direction === 'keep' ? 255 : dirIndex(c.direction))
-      if (c.hidePlayer) e.op('VISIBLE', 0, 0)
-      if (c.transition === 'fade') { e.op('WAIT', 3); e.op('FADE', 1, 0, 12) }
+      covered(e, c.transition, 12, 3, () => {
+        e.op('MAP', m, c.x, c.y, c.direction === 'keep' ? 255 : dirIndex(c.direction))
+        if (c.hidePlayer) e.op('VISIBLE', 0, 0)
+      })
     } },
   { type: 'enterExploration', label: 'Enter exploration mode', group: 'Exploration',
-    fields: [f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] })], summary: () => 'Return to the map',
+    fields: [transition()], summary: () => 'Return to the map',
     compile(c, e) {
-      if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 12) }
-      e.op('EXPLORE')
-      if (c.transition === 'fade') { e.op('WAIT', 3); e.op('FADE', 1, 0, 12) }
+      covered(e, c.transition, 12, 3, () => e.op('EXPLORE'))
     } },
   { type: 'enterNarrative', label: 'Enter narrative mode', group: 'Scene', fields: [], summary: () => 'Leave the map (black screen)', compile: (_, e) => e.op('NARRATIVE') },
   { type: 'walk', label: 'Walk', group: 'Exploration',

@@ -39,12 +39,13 @@ static void queue_flush(u32 budget) {
 static u16 oam[128 * 4];
 static u8 n_obj;
 static s8 shake_x, shake_y;
+static u16 mosaic; /* object attribute while the screen turns to pixels */
 
 void video_obj(s32 x, s32 y, u16 a0, u16 a1, u16 a2) {
     x += shake_x; y += shake_y;
     if (n_obj >= 128 || x <= -64 || x >= 240 || y <= -64 || y >= 160) return;
     u16 *o = oam + n_obj++ * 4;
-    o[0] = a0 | (y & 0xFF); o[1] = a1 | (x & 0x1FF); o[2] = a2;
+    o[0] = a0 | mosaic | (y & 0xFF); o[1] = a1 | (x & 0x1FF); o[2] = a2;
 }
 
 /* --- Standing characters -------------------------------------------------- */
@@ -71,7 +72,7 @@ static void char_art(int i, u16 sprite) {
     const RvSprite *s = at(table(hdr->o_sprites, sprite));
     chars[i].spr = s; chars[i].sprite = sprite;
     video_queue(OBJ_TILES + (CHAR_TILE0 + i * CHAR_TILES) * 32, at(s->o_tiles), s->n_tiles * 32);
-    video_queue(PALRAM + 256 + (CHAR_PAL0 + i) * 16, at(s->o_palette), 32);
+    video_palette(256 + (CHAR_PAL0 + i) * 16, at(s->o_palette), 16);
 }
 
 void chars_show(u16 id, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx) {
@@ -128,6 +129,7 @@ static void chars_update(void) {
 }
 
 static void chars_draw(void) {
+    u32 prio = video_mode == MODE_EXPLORE ? 1 : 2; /* before the picture, behind the weather */
     for (int layer = 3; layer >= 0; layer--)
         for (int i = MAX_CHARS - 1; i >= 0; i--) {
             if (!chars[i].used || chars[i].layer != layer) continue;
@@ -137,18 +139,18 @@ static void chars_draw(void) {
             for (u32 p = 0; p < s->n_pieces; p++) {
                 const RvPiece *q = &s->pieces[p];
                 video_obj(ox + q->x, oy + q->y, q->shape << 14, q->size << 14,
-                          (CHAR_TILE0 + i * CHAR_TILES + q->tile) | 1 << 10 | (CHAR_PAL0 + i) << 12);
+                          (CHAR_TILE0 + i * CHAR_TILES + q->tile) | prio << 10 | (CHAR_PAL0 + i) << 12);
             }
         }
 }
 
 /* --- Screen effects ------------------------------------------------------- */
-static struct { u16 t, n; u8 in, white, level; } fade;
+static struct { u16 t, n; u8 in, white, level, style; } fade;
 static struct { u16 t, n; } flash;
 static struct { u16 t; u8 mag; } shake;
 
-void video_fade(u8 in, u8 white, u16 frames) {
-    fade.in = in; fade.white = white; fade.t = 0; fade.n = frames;
+void video_fade(u8 in, u8 look, u16 frames) {
+    fade.in = in; fade.white = look & 1; fade.style = look >> 4; fade.t = 0; fade.n = frames;
     if (!frames) fade.level = in ? 0 : 16;
 }
 int video_fading(void) { return fade.t < fade.n; }
@@ -184,7 +186,7 @@ void video_picture(u16 id) {
     picture = rv_debug.picture = id;
     if (id == RV_NONE16) return;
     const RvPicture *p = at(table(hdr->o_pictures, id));
-    video_queue(PALRAM, at(p->o_palette), p->n_colors * 2);
+    video_palette(0, at(p->o_palette), p->n_colors);
     video_queue(VRAM, at(p->o_tiles), p->n_tiles * 64);
     const u16 *m = at(p->o_map);
     for (u32 y = 0; y < 20; y++)
@@ -208,6 +210,7 @@ void video_set_explore(void) {
 void video_reset(void) {
     q_count = 0;
     chars_reset();
+    effects_reset();
     video_mode = MODE_NARRATIVE;
     picture = rv_debug.picture = RV_NONE16;
     fade.t = fade.n = 0; fade.level = 0;
@@ -268,10 +271,14 @@ int video_loading(void) {
     return video_fading();
 }
 
+/* The shape in which the screen is being covered or shown, while that lasts. */
+static u32 covering(void) { return fade.t < fade.n && fade.level < 16 ? fade.style : FADE_PLAIN; }
+
 void video_update(void) {
     chars_update();
     effects_update();
     n_obj = 0;
+    mosaic = covering() == FADE_PIXELS ? 1 << 12 : 0;
     chars_draw();
 }
 
@@ -285,11 +292,12 @@ void video_commit(void) {
         budget -= EWRAM_COST(sizeof shadow_map);
     }
     budget -= EWRAM_COST(text_commit());
+    budget -= EWRAM_COST(effects_commit());
 
     u16 disp = 1 << 6 | 1 << 8 | 1 << 12; /* mode 0, 1D objects, BG0, OBJ */
     REG16(R_BGCNT(0)) = 0 | 3 << 2 | SB_OF(0) << 8;
     for (u32 b = 1; b < 4; b++)
-        REG16(R_BGCNT(b)) = b | SB_OF(b) << 8 | (b == 2 && video_mode == MODE_NARRATIVE ? 1 << 7 : 0);
+        REG16(R_BGCNT(b)) = b | SB_OF(b) << 8 | (mosaic ? 1 << 6 : 0) | (b == 2 && video_mode == MODE_NARRATIVE ? 1 << 7 : 0);
     if (video_mode == MODE_EXPLORE) disp |= 7 << 9;
     else if (picture != RV_NONE16) disp |= 1 << 10;
     s32 sx = video_mode == MODE_EXPLORE ? cam_x : 0, sy = video_mode == MODE_EXPLORE ? cam_y : 0;
@@ -302,7 +310,27 @@ void video_commit(void) {
     /* Brightness never touches BG0, so text stays readable over a fade. */
     u32 level = fade.level, white = fade.white;
     if (flash.t && level == 0) { level = 16u * flash.t / flash.n; white = 1; }
-    REG16(R_BLDCNT) = level ? (0x3E | (white ? 2 : 3) << 6) : 0;
+    u32 targets = 0x3E, shape = covering();
+    if (shape) { /* how much of the screen is left, 256 = all */
+        u32 left = 256u * fade.t / fade.n;
+        if (!fade.in) left = 256 - left;
+        if (shape == FADE_PIXELS) {
+            u32 m = (256 - left) >> 4;
+            REG16(R_MOSAIC) = m * 0x1111;
+            level = left < 128 ? 16 - (left >> 3) : 0;
+        } else {
+            u32 w = 240 * left >> 8, h = 160, x = fade.in ? 0 : 240 - w, y = 0;
+            if (shape != FADE_WIPE) { w &= ~1u; x = (240 - w) / 2; }
+            if (shape == FADE_BOX) { h = (160 * left >> 8) & ~1u; y = (160 - h) / 2; }
+            if (!w || !h) level = 16;
+            else { /* outside the window only text and the coloured backdrop remain */
+                REG16(R_WIN0H) = x << 8 | (x + w); REG16(R_WIN0V) = y << 8 | (y + h);
+                REG16(R_WININ) = 0x1F; REG16(R_WINOUT) = 0x21;
+                disp |= 1 << 13; targets = 0x20; level = 16;
+            }
+        }
+    }
+    REG16(R_BLDCNT) = level ? (targets | (white ? 2 : 3) << 6) : 0;
     REG16(R_BLDY) = level;
     REG16(R_DISPCNT) = disp;
     queue_flush(budget);

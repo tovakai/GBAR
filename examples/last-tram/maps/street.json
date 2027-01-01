@@ -229,12 +229,18 @@
   "onEnter": [
     {
       "id": "d0085",
+      "type": "weather",
+      "kind": "snow",
+      "amount": "light"
+    },
+    {
+      "id": "d0086",
       "type": "playMusic",
       "music": "stop",
       "frames": 40
     },
     {
-      "id": "d0089",
+      "id": "d0090",
       "type": "if",
       "condition": {
         "op": "not",
@@ -246,19 +252,19 @@
       },
       "then": [
         {
-          "id": "d0086",
+          "id": "d0087",
           "type": "setVariable",
           "variable": "saw_street",
           "operation": "set",
           "value": 1
         },
         {
-          "id": "d0087",
+          "id": "d0088",
           "type": "wait",
           "frames": 30
         },
         {
-          "id": "d0088",
+          "id": "d0089",
           "type": "narration",
           "text": "Outside. The cold feels like someone else's.",
           "append": false,

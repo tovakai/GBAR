@@ -9,7 +9,7 @@ _start:
     .global rv_marker
 rv_marker:                  @ 0xD0: describes this runtime to the compiler
     .ascii "RVRT"
-    .word 10                 @ pack format version
+    .word 11                 @ pack format version
     .word __pack_start - 0x08000000
     .word rv_debug
 

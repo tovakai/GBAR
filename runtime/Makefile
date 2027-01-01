@@ -4,7 +4,7 @@ PREFIX ?= arm-none-eabi-
 CC := $(PREFIX)gcc
 OUT := ../packages/core/runtime
 B := build
-SRC := src/main.c src/vm.c src/text.c src/video.c src/world.c src/save.c src/audio.c
+SRC := src/main.c src/vm.c src/text.c src/video.c src/effects.c src/world.c src/save.c src/audio.c
 HDR := $(wildcard include/*.h)
 CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -Iinclude -ffreestanding -fno-strict-aliasing \
   -fno-tree-loop-distribute-patterns -mcpu=arm7tdmi -mtune=arm7tdmi -mthumb -mthumb-interwork -g

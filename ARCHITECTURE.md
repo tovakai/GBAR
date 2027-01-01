@@ -62,6 +62,10 @@ Every string has one encoded form per language, wrapped and checked separately; 
 language and the code is the same for all. The chosen language is stored with the persistent variables. Translations
 (`languages.ts`) remember the original they were made from, so changes of the original are noticed.
 
+Colour filters (`effects.c`) keep the colours of the game apart from palette memory and compute what is shown; all
+palettes except that of the text go through `video_palette()`. Weather computes each drop from a clock, without the random
+numbers of the game, so it never changes what happens.
+
 A frame picture (`frame.ts`) becomes nine tiles in the palette entries of the interface. Its middle stands for the box
 colour. The runtime copies the tiles around each window and draws the history from the same nine.
 

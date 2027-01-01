@@ -65,6 +65,7 @@ void game_update(void) {
     world_update();
     video_update();
     world_draw();
+    effects_draw(); /* last: weather never takes the place of a character */
     persist_update();
     read_update();
     audio_update();

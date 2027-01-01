@@ -16,7 +16,7 @@ export const OPS = {
   MUSIC: 'hh', MUSIC_VOLUME: 'bh', SOUND: 'hbb',
   LAYER: 'hb', VISIBLE: 'bb', TILE: 'hbhh', CAMERA: 'bhhhb', INTERACT: 'b', SKIP_ENTER: '',
   CAPTION: 'hbb', MENU_AT: 'bb', LANGUAGE: '', HAS_LANGUAGE: '',
-  PREF: 'b', SET_PREF: 'b', MENU_TURN: 'bb', SEEN: 'b', BROWSE: '',
+  PREF: 'b', SET_PREF: 'b', MENU_TURN: 'bb', SEEN: 'b', BROWSE: '', FILTER: 'bbbhh', WEATHER: 'bb',
 } as const
 export type OpName = keyof typeof OPS
 const NAMES = Object.keys(OPS) as OpName[]

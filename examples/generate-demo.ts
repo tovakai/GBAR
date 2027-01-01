@@ -293,7 +293,7 @@ street.objects = [
   obj('bench', 'Bench', 10, 5, [page({ commands: [tell('Somebody has carved two names here. Snow covers one of them.')] })], 2, 1),
   obj('edge', 'Edge of the platform', 0, 6, [page({ condition: not(v('saw_rails')), trigger: 'enter', commands: [set('saw_rails'), tell('The rails are singing. Something is close.')] })], 24, 1),
 ]
-street.onEnter = [c('playMusic', { music: 'stop', frames: 40 }), cond(not(v('saw_street')), [set('saw_street'), c('wait', { frames: 30 }), tell('Outside. The cold feels like someone else\'s.')])]
+street.onEnter = [c('weather', { kind: 'snow', amount: 'light' }), c('playMusic', { music: 'stop', frames: 40 }), cond(not(v('saw_street')), [set('saw_street'), c('wait', { frames: 30 }), tell('Outside. The cold feels like someone else\'s.')])]
 
 // ---------------------------------------------------------------- scenes
 const scenes = [

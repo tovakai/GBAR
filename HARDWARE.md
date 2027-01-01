@@ -50,6 +50,7 @@ The mixer works two frames ahead, so one long frame does not interrupt the sound
 | Variables | 2048 | 8 KiB EWRAM |
 | Save slots | 1 to 6, sharing 30 KiB | SRAM; 3 slots hold 7680 bytes each, 1 slot 15360 |
 | Persistent variables | 120 | 1 KiB per copy |
+| Weather | 48 drops; on maps one walking character and one walking sheet less | object tiles and palettes are all in use |
 | Frame picture | 24×24 pixels, 4 colours of its own, edges 4 pixels thick | the text palette has 16 entries, shared with text |
 | Gallery pictures | 64; with twice the persistent variables at most 243 | the same 1 KiB |
 | ROM | 32 MiB | cartridge |
@@ -78,6 +79,9 @@ a fade, which hides this, or accept the brief transition with `cut`.
 The preview draws with `runtime/sim/ppu.c`, which covers only what the runtime uses. It has no timing, so
 dropped frames never appear there. During fades mGBA's brightness rounding differs from the formula in
 GBATEK, which the simulator follows, by one step in 31; tests allow exactly that.
+
+Transitions follow mGBA's drawing of mosaic on objects, including blocks that reach past the right edge. Whether a
+real console draws these edges the same is not tested.
 
 ## Starting on a real console
 

@@ -34,6 +34,10 @@ extern u32 audio_mixed;
 #define R_BGCNT(n) (0x08 + (n) * 2)
 #define R_BGHOFS(n) (0x10 + (n) * 4)
 #define R_BGVOFS(n) (0x12 + (n) * 4)
+#define R_WIN0H 0x40
+#define R_WIN0V 0x44
+#define R_WININ 0x48
+#define R_WINOUT 0x4A
 #define R_MOSAIC 0x4C
 #define R_BLDCNT 0x50
 #define R_BLDALPHA 0x52
@@ -46,7 +50,7 @@ enum { K_A = 1, K_B = 2, K_SELECT = 4, K_START = 8, K_RIGHT = 16, K_LEFT = 32,
  *   0x0000 picture tiles (8bpp) OR map tiles (4bpp)
  *   0xA000 screenblocks 20..23 for BG0..BG3
  *   0xC000 text canvas (4bpp, 512 tiles)
- *   0x10000 OBJ tiles: 0..255 overworld, 256..1023 standing sprites */
+ *   0x10000 OBJ tiles: 0..255 overworld (240.. weather), 256..1023 standing sprites */
 #define SB_OF(bg) (20 + (bg))
 #define SB_PTR(bg) ((u16 *)(VRAM + 0xA000 + (bg) * 0x800))
 #define TEXT_TILES ((u32 *)(VRAM + 0xC000))

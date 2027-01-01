@@ -99,6 +99,7 @@ export function FieldInput({ field, command, onChange, onNext }: { field: Field;
     case 'longtext': return <LongText value={String(v ?? '')} onChange={onChange} onNext={onNext} />
     case 'number': return <Num value={Number(v)} min={field.min} max={field.max} onChange={onChange} />
     case 'bool': return <Check value={!!v} onChange={onChange} />
+    case 'color': return <input type="color" aria-label={field.label} value={String(v ?? '#ffffff')} onChange={(e) => onChange(e.target.value)} />
     case 'enum': return <Pick value={String(v ?? '')} options={field.options ?? []} onChange={onChange} />
     case 'character': return <Pick value={v as string} options={p.characters} none={none} onChange={onChange} />
     case 'expression': return <Pick value={v as string} none={none} options={p.characters.find((c) => c.id === (command.speaker ?? command.character))?.expressions ?? []} onChange={onChange} />

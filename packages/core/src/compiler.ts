@@ -189,6 +189,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const code = new Code()
   const sceneRefs = new Set<string>(), mapRefs = new Set<string>()
   let currentMap: GameMap | null = null, currentObject = -1
+  /** Drops take the place of one walking character. */
+  const weather = JSON.stringify([p.scenes, p.maps.map((m) => [m.onEnter, m.objects])]).includes('"type":"weather"')
   /** Cells that commands change, per map, and the blocks they need. */
   const edited = new Map<string, { cells: Set<string>; blocks: Set<number> }>()
 
@@ -399,8 +401,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     })
     at = { kind: 'map', id: m.id }
     const sprited = m.objects.filter((o) => o.pages.some((g) => g.sheet)).length + 1
+    if (weather && sprited === LIMITS.mapSprites) report('error', `Map has ${sprited} visible characters including the player; in a game with weather the limit is ${LIMITS.mapSprites - 1}. Remove one, or the Weather command`)
     if (sprited > LIMITS.mapSprites) report('error', `Map has ${sprited} visible characters including the player; the limit is ${LIMITS.mapSprites}`)
     const sheets = new Set([p.meta.player.sheet, ...m.objects.flatMap((o) => o.pages.map((g) => g.sheet))].filter(Boolean)).size
+    if (weather && sheets === LIMITS.mapSheets) report('error', `Map uses ${sheets} different walking sheets; in a game with weather the limit is ${LIMITS.mapSheets - 1}`)
     if (sheets > LIMITS.mapSheets) report('error', `Map uses ${sheets} different walking sheets; the limit is ${LIMITS.mapSheets}`)
     compiledMaps.push({ map: m, pages, patches: m.patches.map((q) => condition(q.condition)), enter })
   }
@@ -696,7 +700,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(10); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(11); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -722,7 +726,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 10) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 11) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

@@ -266,6 +266,7 @@ int save_game(u8 slot) {
     world_save();
     audio_save();
     world_save_extra(); /* later additions go last: older saves read as zeros */
+    effects_save();
     return commit(slot, spare, seq);
 }
 
@@ -290,6 +291,7 @@ int load_game(u8 slot) {
     world_load_state(map_ref);
     audio_load();
     world_load_extra();
+    effects_load();
     video_load_done();
     return 1;
 }

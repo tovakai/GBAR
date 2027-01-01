@@ -3,21 +3,22 @@
   "name": "Mira in the hallway",
   "commands": [
     {
-      "id": "d0125",
+      "id": "d0126",
       "type": "fade",
       "direction": "out",
       "color": "black",
+      "style": "plain",
       "frames": 12
     },
     {
-      "id": "d0126",
+      "id": "d0127",
       "type": "background",
       "picture": "apartment_night",
       "transition": "cut",
       "keepCharacters": false
     },
     {
-      "id": "d0127",
+      "id": "d0128",
       "type": "showCharacter",
       "character": "mira",
       "expression": "neutral",
@@ -29,19 +30,20 @@
       "frames": 24
     },
     {
-      "id": "d0128",
+      "id": "d0129",
       "type": "wait",
       "frames": 2
     },
     {
-      "id": "d0129",
+      "id": "d0130",
       "type": "fade",
       "direction": "in",
       "color": "black",
+      "style": "plain",
       "frames": 12
     },
     {
-      "id": "d0130",
+      "id": "d0131",
       "type": "say",
       "speaker": "mira",
       "expression": "worried",
@@ -50,21 +52,21 @@
       "noWait": false
     },
     {
-      "id": "d0131",
+      "id": "d0132",
       "type": "narration",
       "text": "There has been no tram on this street since we were children.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0139",
+      "id": "d0140",
       "type": "choice",
       "options": [
         {
           "text": "\"You're not really here.\"",
           "commands": [
             {
-              "id": "d0132",
+              "id": "d0133",
               "type": "say",
               "speaker": "mira",
               "expression": "smile",
@@ -73,7 +75,7 @@
               "noWait": false
             },
             {
-              "id": "d0133",
+              "id": "d0134",
               "type": "setVariable",
               "variable": "trust",
               "operation": "add",
@@ -86,7 +88,7 @@
           "text": "\"Let's fix the lights.\"",
           "commands": [
             {
-              "id": "d0134",
+              "id": "d0135",
               "type": "say",
               "speaker": "mira",
               "expression": "neutral",
@@ -95,7 +97,7 @@
               "noWait": false
             },
             {
-              "id": "d0135",
+              "id": "d0136",
               "type": "setVariable",
               "variable": "trust",
               "operation": "add",
@@ -108,7 +110,7 @@
           "text": "\"I kept our photograph.\"",
           "commands": [
             {
-              "id": "d0136",
+              "id": "d0137",
               "type": "say",
               "speaker": "mira",
               "expression": "smile",
@@ -117,14 +119,14 @@
               "noWait": false
             },
             {
-              "id": "d0137",
+              "id": "d0138",
               "type": "setVariable",
               "variable": "mira_knows",
               "operation": "set",
               "value": 1
             },
             {
-              "id": "d0138",
+              "id": "d0139",
               "type": "setVariable",
               "variable": "trust",
               "operation": "add",
@@ -140,7 +142,7 @@
       "fallback": 1
     },
     {
-      "id": "d0140",
+      "id": "d0141",
       "type": "say",
       "speaker": "mira",
       "expression": "neutral",
@@ -149,14 +151,14 @@
       "noWait": false
     },
     {
-      "id": "d0141",
+      "id": "d0142",
       "type": "setVariable",
       "variable": "talked_to_mira",
       "operation": "set",
       "value": 1
     },
     {
-      "id": "d0142",
+      "id": "d0143",
       "type": "enterExploration",
       "transition": "fade"
     }

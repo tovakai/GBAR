@@ -3,7 +3,7 @@
   "name": "START menu",
   "commands": [
     {
-      "id": "d0096",
+      "id": "d0097",
       "type": "choice",
       "options": [
         {
@@ -15,12 +15,12 @@
           "text": "Save",
           "commands": [
             {
-              "id": "d0092",
+              "id": "d0093",
               "type": "saveGame",
               "slot": 1,
               "saved": [
                 {
-                  "id": "d0090",
+                  "id": "d0091",
                   "type": "narration",
                   "text": "You can close your eyes now.",
                   "append": false,
@@ -29,7 +29,7 @@
               ],
               "failed": [
                 {
-                  "id": "d0091",
+                  "id": "d0092",
                   "type": "narration",
                   "text": "Nothing was written down. This cartridge cannot save.",
                   "append": false,
@@ -44,12 +44,12 @@
           "text": "Return to the last save",
           "commands": [
             {
-              "id": "d0094",
+              "id": "d0095",
               "type": "loadGame",
               "slot": 1,
               "failed": [
                 {
-                  "id": "d0093",
+                  "id": "d0094",
                   "type": "narration",
                   "text": "There is nothing to return to.",
                   "append": false,
@@ -64,7 +64,7 @@
           "text": "Settings",
           "commands": [
             {
-              "id": "d0095",
+              "id": "d0096",
               "type": "settingsMenu"
             }
           ],

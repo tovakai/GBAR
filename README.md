@@ -63,9 +63,12 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
     screen or wherever the command *Settings menu* stands, and look again at pictures the game has shown them.
 14. **Frames** of windows can come from a picture of 24×24 pixels, three by three blocks of 8. Choose *Own picture* as the
     frame in the Interface tab; *Frame template* gives you one to draw on.
-15. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
+15. **Effects:** *Colour filter* tints the scenery, the characters or both; *Weather* brings rain, snow, petals or embers.
+    Both go on during dialogue until another such command ends them. *Background*, *Change map* and *Fade screen* can
+    cover the screen as pixels, a wipe, a curtain or a box.
+16. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
-16. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+17. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

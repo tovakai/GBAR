@@ -71,13 +71,18 @@ uneven frame with four colours appears pixel by pixel around the box, in mGBA to
 branches and jumps only take ways that are drawn when they run; no boxes overlap; a browser test adds, connects, removes
 and undoes with the mouse. Boxes are arranged automatically and cannot be moved by hand.
 
+**Effects.** Colour filters, weather, five more transitions. Checked in mGBA: every frame of each transition, all looks and
+kinds of weather, filters over later pictures and maps, text unchanged, exact colours afterwards, kept in saved games; a
+save made before this version loads. Worst case 61/68 lines, no dropped frames. The composer's stage shows neither filters
+nor weather; the preview does.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
 
 ## Not implemented
 
-Effects beyond fade, flash and shake, parallel events, backups, templates. The editor shows no controls for these.
+Waves, palette cycling, text shake and corruption, parallel events, backups, templates. The editor shows no controls for these.
 
 Every command in the specification now exists. *Change map* without the player hides the player; the author moves
 back with a second *Change map*, since the previous place is not remembered. Parallel events are missing.
@@ -85,7 +90,9 @@ back with a second *Change map*, since the previous place is not remembered. Par
 ## Known issues
 
 - The start-up fix is confirmed: the demo starts on a flash cartridge, where it once stopped at a white screen, and sound is
-  fine (author's report, 2027-01-01). Saving there is still untested. The "If saving failed" branch (no save memory) has no automated test.
+  fine (author's report, 2027-01-01). The "If saving failed" branch (no save memory) has no automated test.
+- On a flash cartridge, by eye: the snow at the tram stop looks right and saves survive a restart (author's report,
+  2027-01-01).
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
@@ -105,7 +112,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 11 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 12 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -122,5 +129,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Test saving on a flash cartridge.
-2. More effects.
+1. Waves and text effects.

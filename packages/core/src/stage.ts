@@ -65,12 +65,12 @@ export function stageAt(p: Project, scene: string, target?: string): Stage {
       case 'caption': s.box = []; s.caption = c; break
       case 'hideBox': s.box = []; s.caption = null; break
       case 'background':
-        if (c.transition === 'fade') { s.box = []; s.caption = null; s.dark = false }
+        if (c.transition !== 'cut') { s.box = []; s.caption = null; s.dark = false }
         if (!c.keepCharacters) s.slots.fill(null)
         s.picture = (c.picture as string) || ''; s.background = at; s.map = false; s.known = true; break
       case 'enterNarrative': s.picture = ''; s.background = null; s.map = false; s.known = true; break
       case 'changeMap': case 'enterExploration':
-        if (c.transition === 'fade') { s.box = []; s.caption = null; s.dark = false }
+        if (c.transition !== 'cut') { s.box = []; s.caption = null; s.dark = false }
         if (c.type === 'changeMap' || !s.map) s.slots.fill(null)
         s.picture = ''; s.background = null; s.map = s.known = true; break
       case 'fade': s.dark = c.direction !== 'in'; break

@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 10
+#define RV_FORMAT_VERSION 11
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -172,7 +172,7 @@ enum {
     OP_HIDE,         /* u16 character (NONE = all) */
     OP_EXPRESSION,   /* u16 character, u16 sprite */
     OP_MOVE,         /* u16 character, s16 x, s16 y, u16 frames, u8 wait */
-    OP_FADE,         /* u8 0=out 1=in, u8 0=black 1=white, u16 frames */
+    OP_FADE,         /* u8 0=out 1=in, u8 bit 0: white, bits 4..: FADE_*, u16 frames */
     OP_FLASH,        /* u16 frames */
     OP_SHAKE,        /* u8 magnitude, u16 frames */
     OP_MAP,          /* u16 map, u16 x, u16 y, u8 dir (0xFF keep) */
@@ -204,7 +204,10 @@ enum {
                       * RIGHT, and to LEFT with 128 added. Pops the value the cursor starts at */
     OP_SEEN,         /* u8 place in the gallery: pushes 1 if its picture was shown before */
     OP_BROWSE,       /* waits; pushes 0 for B or START, 1 for LEFT, 2 for RIGHT or A */
+    OP_FILTER,       /* u8 1 scenery + 2 characters, u8 grey 0..16, u8 inverted 0..16, u16 colour taken away, u16 frames */
+    OP_WEATHER,      /* u8 kind 0 none 1 rain 2 snow 3 petals 4 embers, u8 drops */
     OP_COUNT
 };
+enum { FADE_PLAIN, FADE_PIXELS, FADE_WIPE, FADE_CURTAIN, FADE_BOX };
 enum { SAY_APPEND = 1, SAY_NO_WAIT = 2 };
 #endif

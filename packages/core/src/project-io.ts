@@ -53,6 +53,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   9(files) { Object.assign(files.get('project.json')!, { settings: { ...DEFAULT_SETTINGS }, gallery: null }) },
   // 11: frame pictures
   10(files) { const m = files.get('project.json')!; m.ui = { ...m.ui, framePicture: null } },
+  // 12: colour filters, weather, more ways to cover the screen
+  11(files) { const walk = (v: any): void => { if (!v || typeof v !== 'object') return; if (v.type === 'fade' && typeof v.id === 'string') v.style ??= 'plain'; Object.values(v).forEach(walk) }; for (const [name, v] of files) if (/^(scenes|maps)\//.test(name)) walk(v) },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/

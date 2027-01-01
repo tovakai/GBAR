@@ -88,9 +88,20 @@ void video_reset(void);
 void video_queue(void *dst, const void *src, u32 bytes);
 void video_picture(u16 id);
 void video_set_explore(void);
-void video_fade(u8 in, u8 white, u16 frames);
+void video_fade(u8 in, u8 look, u16 frames); /* look: 1 white, style << 4 */
 int video_fading(void);
 void video_flash(u16 frames);
+/* effects.c */
+#define WEATHER_TILE 240 /* of the objects, and the palette bank: the last of the walking characters */
+#define WEATHER_PAL 11
+void video_palette(u32 first, const u16 *src, u32 n);
+void video_filter(u8 targets, u8 grey, u8 invert, u16 cut, u16 frames);
+void video_weather(u8 kind, u8 amount);
+void effects_reset(void);
+void effects_draw(void);
+u32 effects_commit(void);
+void effects_save(void);
+void effects_load(void);
 void video_shake(u8 mag, u16 frames);
 void video_update(void);
 void video_commit(void);

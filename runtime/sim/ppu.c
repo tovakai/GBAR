@@ -1,5 +1,6 @@
 /* Editor-side backend: plain memories plus a software renderer for exactly the
- * PPU subset the runtime programs (mode 0, text BGs, regular OBJ, brightness).
+ * PPU subset the runtime programs (mode 0, text BGs, regular OBJ, brightness,
+ * mosaic, window 0).
  * This is a simulation; mGBA remains the reference and tests compare the two. */
 #include "rv.h"
 
@@ -32,9 +33,10 @@ static void bg_line(int n, int y) {
     u16 cnt = REG16(R_BGCNT(n));
     const u8 *tiles = VRAM + (cnt >> 2 & 3) * 0x4000;
     const u16 *sb = (const u16 *)(VRAM + (cnt >> 8 & 31) * 0x800);
-    int hx = REG16(R_BGHOFS(n)) & 255, vy = (y + REG16(R_BGVOFS(n))) & 255;
+    int hx = REG16(R_BGHOFS(n)) & 255, mh = cnt & 0x40 ? (REG16(R_MOSAIC) & 15) + 1 : 1, mv = cnt & 0x40 ? (REG16(R_MOSAIC) >> 4 & 15) + 1 : 1;
+    int vy = (y - y % mv + REG16(R_BGVOFS(n))) & 255;
     for (int x = 0; x < 240; x++) {
-        int sx = (x + hx) & 255;
+        int sx = (x - x % mh + hx) & 255;
         u16 e = sb[(vy >> 3) * 32 + (sx >> 3)];
         int px = e & 0x400 ? 7 - (sx & 7) : sx & 7, py = e & 0x800 ? 7 - (vy & 7) : vy & 7;
         if (cnt & 0x80) line_pix[n][x] = tiles[(e & 0x3FF) * 64 + py * 8 + px];
@@ -59,15 +61,24 @@ static void obj_line(int y) {
         if (ox >= 240) ox -= 512;
         int row = (y - oy) & 255;
         if (row >= h) continue;
+        int mh = 1;
+        if (o[0] & 0x1000) { /* as in mGBA */
+            int back = y % ((REG16(R_MOSAIC) >> 12 & 15) + 1);
+            mh = (REG16(R_MOSAIC) >> 8 & 15) + 1; row = back > row ? 0 : row - back;
+        }
         if (o[1] & 0x2000) row = h - 1 - row;
         int prio = o[2] >> 10 & 3, tile = (o[2] & 0x3FF) + (row >> 3) * (w >> 3);
-        for (int c = 0; c < w; c++) {
+        for (int c = 0; c < w + mh - 1; c++) { /* the last mosaic block may reach past the right edge */
             int x = ox + c;
             if (x < 0 || x >= 240) continue;
-            int cc = o[1] & 0x1000 ? w - 1 - c : c;
+            int m = mh > 1 ? c - x % mh : c; if (m < 0 || m >= w) continue;
+            int cc = o[1] & 0x1000 ? w - 1 - m : m;
             u8 b = OBJ_TILES[(tile + (cc >> 3)) * 32 + (row & 7) * 4 + (cc & 7) / 2];
             b = cc & 1 ? b >> 4 : b & 15;
-            if (b && prio < obj_prio[x]) { line_pix[4][x] = b | (o[2] >> 12) << 4; obj_prio[x] = prio; }
+            if (prio >= obj_prio[x]) continue;
+            /* A clear pixel still lends its priority to what is below it; so does the console. */
+            if (b) line_pix[4][x] = b | (o[2] >> 12) << 4;
+            if (line_pix[4][x]) obj_prio[x] = prio;
         }
     }
 }
@@ -79,15 +90,17 @@ static void render(void) {
     for (int y = 0; y < 160; y++) {
         for (int n = 0; n < 4; n++) if (disp >> (8 + n) & 1) bg_line(n, y);
         if (disp >> 12 & 1) obj_line(y);
+        int win = disp >> 13 & 1, wh = REG16(R_WIN0H), wv = REG16(R_WIN0V), in_y = y >= wv >> 8 && y < (wv & 255);
         for (int x = 0; x < 240; x++) {
+            int see = !win ? 0x3F : in_y && x >= wh >> 8 && x < (wh & 255) ? REG16(R_WININ) : REG16(R_WINOUT);
             int best = 4, src = 5; u16 c = PALRAM[0];
             for (int n = 0; n < 4; n++) {
                 int p = REG16(R_BGCNT(n)) & 3;
-                if ((disp >> (8 + n) & 1) && line_pix[n][x] && p < best) { best = p; src = n; c = PALRAM[line_pix[n][x]]; }
+                if ((disp & see << 8) >> (8 + n) & 1 && line_pix[n][x] && p < best) { best = p; src = n; c = PALRAM[line_pix[n][x]]; }
             }
-            if ((disp >> 12 & 1) && line_pix[4][x] && obj_prio[x] <= best) { src = 4; c = PALRAM[256 + line_pix[4][x]]; }
+            if ((disp & see << 8) >> 12 & 1 && line_pix[4][x] && obj_prio[x] <= best) { src = 4; c = PALRAM[256 + line_pix[4][x]]; }
             int r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
-            if (bld >> src & 1) {
+            if (bld >> src & 1 && see & 0x20) {
                 if (mode == 2) { r += (31 - r) * evy >> 4; g += (31 - g) * evy >> 4; b += (31 - b) * evy >> 4; }
                 if (mode == 3) { r -= r * evy >> 4; g -= g * evy >> 4; b -= b * evy >> 4; }
             }

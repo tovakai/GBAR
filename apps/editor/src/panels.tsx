@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { SHEET_SIZES, slug, walkCommands, COMMANDS, type Asset, type AssetKind, type Command, type Expr, type Project, type Rgba, type Variable } from '@reverie/core'
+import { convertAsset, importFile, toCanvas, useImage, type Converted } from './art.ts'
+import { EventEditor } from './events.tsx'
+import { ScriptEditor } from './script.tsx'
+import { GraphTools, StoryGraphView } from './graph.tsx'
+import { Check, Num, Pick, Row, Text } from './fields.tsx'
+import { buildGame, edit, errorsOf, findAsset, goTo, guard, play, select, set, setAssetFile, useProject, useStore } from './store.ts'
+
+export function SideList({ title, items, selected, onSelect, onAdd, onDelete, onRename, extra }: { title: string; items: { id: string; name: string }[]; selected?: string; onSelect(id: string): void; onAdd?(): void; onDelete(id: string): void; onRename(id: string, name: string): void; extra?: ReactNode }) {
+  const [q, setQ] = useState(''), [editing, setEditing] = useState('')
+  const shown = items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()) || i.id.includes(q.toLowerCase()))
+  return <nav className="side">
+    <header><h2>{title}</h2>{onAdd && <button type="button" title={`Add to ${title}`} onClick={onAdd}>+</button>}{extra}</header>
+    {items.length > 8 && <input type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />}
+    <ul>{shown.map((i) => <li key={i.id} className={i.id === selected ? 'sel' : ''} onClick={() => onSelect(i.id)} onDoubleClick={() => setEditing(i.id)}>
+      {editing === i.id ? <input autoFocus value={i.name} onChange={(e) => onRename(i.id, e.target.value)} onBlur={() => setEditing('')} onKeyDown={(e) => e.key === 'Enter' && setEditing('')} /> : <span title={`${i.name} (id: ${i.id}). Double-click to rename.`}>{i.name || i.id}</span>}
+      {i.id === selected && <button type="button" className="icon" title={`Delete ${i.name}`} onClick={(e) => { e.stopPropagation(); if (confirm(`Delete “${i.name}”? You can undo this.`)) onDelete(i.id) }}>✕</button>}
+    </li>)}</ul>
+  </nav>
+}
+
+export function StoryTab() {
+  const p = useProject(), id = useStore((s) => s.sel.scene), scene = p.scenes.find((s) => s.id === id)
+  const add = () => { const n = slug('Scene', p.scenes.map((s) => s.id)); edit((d) => { d.scenes.push({ id: n, name: `Scene ${p.scenes.length + 1}`, commands: [] }) }); select({ scene: n, command: undefined }) }
+  const view = useStore((s) => s.storyView), tabs = <div className="segment">{(['list', 'script', 'graph'] as const).map((v) => <button type="button" key={v} className={view === v ? 'on' : ''} onClick={() => set({ storyView: v })}>{{ list: 'Events', script: 'Screenplay', graph: 'Graph' }[v]}</button>)}</div>
+  return <div className="cols">
+    <SideList title="Scenes" items={p.scenes} selected={id} onSelect={(x) => select({ scene: x, command: undefined })} onAdd={add} onDelete={(x) => edit((d) => { d.scenes = d.scenes.filter((s) => s.id !== x); delete d.graph[`scene/${x}`] })} onRename={(x, name) => edit((d) => { d.scenes.find((s) => s.id === x)!.name = name }, `scene.${x}.name`)} />
+    {view === 'graph' ? <main className="story"><div className="toolbar">{tabs}<span className="push" /><GraphTools /></div><StoryGraphView /></main> : scene ? <main className="story">
+      <div className="toolbar">{tabs}<b>{scene.name}</b>{p.meta.startScene === scene.id ? <span className="pill">Game starts here</span> : <button type="button" onClick={() => edit((d) => { d.meta.startScene = scene.id })}>Start the game here</button>}<button type="button" className="push" onClick={() => play({ kind: 'scene', id: scene.id })}>▶ Play scene</button></div>
+      {view === 'script' ? <ScriptEditor key={scene.id} scene={scene} /> : <EventEditor key={scene.id} list={scene.commands} empty="This scene is empty. Pick Dialogue or Narration on the right to start writing." mutate={(fn, merge) => edit((d) => { const s = d.scenes.find((x) => x.id === scene.id); if (s) fn(s.commands) }, merge)} />}
+    </main> : <main className="story"><div className="toolbar">{tabs}</div><div className="blank"><p>Select or create a scene.</p></div></main>}
+  </div>
+}
+
+export function CharactersTab() {
+  const p = useProject(), id = useStore((s) => s.sel.character), i = p.characters.findIndex((c) => c.id === id), c = p.characters[i]
+  const add = () => { const n = slug('Character', p.characters.map((x) => x.id)); edit((d) => { d.characters.push({ id: n, name: `Character ${p.characters.length + 1}`, displayName: `Character ${p.characters.length + 1}`, color: '#f8c860', expressions: [] }) }); select({ character: n }) }
+  const sprites = p.assets.filter((a) => a.kind === 'sprite')
+  return <div className="cols">
+    <SideList title="Characters" items={p.characters} selected={id} onSelect={(x) => select({ character: x })} onAdd={add} onDelete={(x) => edit((d) => { d.characters = d.characters.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { d.characters.find((k) => k.id === x)!.name = name }, `char.${x}`)} />
+    {c ? <main className="form">
+      <Row label="Name in the editor"><Text value={c.name} onChange={(v) => edit((d) => { d.characters[i]!.name = v }, `char.${c.id}`)} /></Row>
+      <Row label="Name shown in the game"><Text value={c.displayName} onChange={(v) => edit((d) => { d.characters[i]!.displayName = v }, `char.${c.id}.dn`)} /></Row>
+      <Row label="Name colour"><input type="color" value={c.color} onChange={(e) => { const v = e.target.value; edit((d) => { d.characters[i]!.color = v }, `char.${c.id}.col`) }} /></Row>
+      <h3>Expressions</h3>
+      <div className="cards">{c.expressions.map((x, k) => <div className="card" key={x.id}>
+        <Thumb asset={findAsset(p, x.asset)} />
+        <Text aria-label="Expression name" value={x.name} onChange={(v) => edit((d) => { d.characters[i]!.expressions[k]!.name = v }, `expr.${c.id}.${x.id}`)} />
+        <Pick aria-label="Expression image" value={x.asset} options={sprites} onChange={(v) => edit((d) => { d.characters[i]!.expressions[k]!.asset = v })} />
+        <button type="button" onClick={() => edit((d) => { d.characters[i]!.expressions.splice(k, 1) })}>Remove</button>
+      </div>)}
+        <button type="button" className="card add" disabled={!sprites.length} title={sprites.length ? '' : 'Import a character sprite in Assets first'} onClick={() => edit((d) => { const x = d.characters[i]!; const used = new Set(x.expressions.map((e) => e.asset)); x.expressions.push({ id: slug('expression', x.expressions.map((e) => e.id)), name: 'New expression', asset: (sprites.find((s) => !used.has(s.id)) ?? sprites[0]!).id }) })}>+ Add expression</button>
+      </div>
+      {!sprites.length && <p className="hint">Import character images as “Character sprite” in the Assets tab, then add them here as expressions.</p>}
+    </main> : <main className="blank"><p>Create a character to give your story a voice.</p></main>}
+  </div>
+}
+
+function Pixels({ img, max = 480 }: { img: Rgba; max?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => { const c = ref.current!; c.width = img.width; c.height = img.height; c.getContext('2d')!.drawImage(toCanvas(img), 0, 0) }, [img])
+  const z = Math.max(1, Math.floor(max / img.width)), w = img.width * z > max ? max : img.width * z
+  return <canvas ref={ref} className="pixels" style={{ width: w }} />
+}
+function Thumb({ asset }: { asset?: Asset }) { const img = useImage(asset?.file); return <div className="thumb">{img ? <Pixels img={img} max={110} /> : <span className="hint">no image</span>}</div> }
+
+const isAudio = (a: Asset) => a.kind === 'music' || a.kind === 'sound'
+const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }]
+const guess = (n: string, w: number, h: number): AssetKind => /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
+export function makeAsset(base: { id: string; name: string; file: string }, kind: AssetKind, w = 48): Asset {
+  if (kind === 'picture') return { ...base, kind, dither: true, colors: 239 }
+  if (kind === 'sprite') return { ...base, kind, dither: false }
+  if (kind === 'sheet') return { ...base, kind, frameWidth: w % 16 || w < 32 ? 8 : 16, frameHeight: 32, frameTime: 7 }
+  if (kind === 'music') return { ...base, kind, loop: true, volume: 100 }
+  if (kind === 'sound') return { ...base, kind, volume: 100 }
+  return { ...base, kind }
+}
+async function importFiles(files: Iterable<File>, p: Project) {
+  const taken = p.assets.map((a) => a.id); let last = ''
+  for (const f of files) {
+    const { png, img } = await importFile(f), name = f.name.replace(/\.[^.]+$/, ''), id = slug(name, taken), file = `assets/${id}.png`
+    taken.push(id); await setAssetFile(file, png)
+    edit((d) => { d.assets.push(makeAsset({ id, name, file }, guess(name, img.width, img.height), img.width)) }); last = id
+  }
+  if (last) select({ asset: last })
+}
+
+export function AssetsTab() {
+  const p = useProject(), id = useStore((s) => s.sel.asset), i = p.assets.findIndex((a) => a.id === id && !isAudio(a)), a = p.assets[i], input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false)
+  const load = guard((f: Iterable<File>) => importFiles([...f], p))
+  const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files) }
+  return <div className={`cols${over ? ' dropping' : ''}`} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={drop}>
+    <SideList title="Graphics" items={p.assets.filter((a) => !isAudio(a))} selected={id} onSelect={(x) => select({ asset: x })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)}
+      extra={<button type="button" onClick={() => input.current!.click()}>Import…</button>} />
+    <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { load(e.target.files ?? []); e.target.value = '' }} />
+    {a ? <AssetView key={a.id} a={a} change={(fn) => edit((d) => { fn(d.assets[i]!) }, `asset.${a.id}.opt`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
+  </div>
+}
+function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => void): void; replace(a: Asset): void }) {
+  const img = useImage(a.file)
+  const conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img) } catch (e) { return (e as Error).message } }, [img, a])
+  return <main className="form">
+    <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>
+    {(a.kind === 'picture' || a.kind === 'sprite') && <Row label="Dithering"><Check value={a.dither} onChange={(v) => change((x) => { x.dither = v })} /></Row>}
+    {a.kind === 'picture' && <Row label="Colours (2–239)"><Num min={2} max={239} value={a.colors} onChange={(v) => change((x) => { x.colors = Math.max(2, Math.min(239, v)) })} /></Row>}
+    {a.kind === 'sheet' && <>
+      <Row label="Frame size"><Pick value={`${a.frameWidth}x${a.frameHeight}`} options={SHEET_SIZES} onChange={(v) => { const [w, h] = v.split('x').map(Number); change((x) => { x.frameWidth = w; x.frameHeight = h }) }} /></Row>
+      <Row label="Ticks per step"><Num min={1} max={60} value={a.frameTime} onChange={(v) => change((x) => { x.frameTime = Math.max(1, Math.min(60, v)) })} /></Row>
+      <p className="hint">Columns are frames: standing, step A, step B. Rows are directions: down, left, right, up.</p></>}
+    {!img && <p className="note error">The file {a.file} cannot be read.</p>}
+    {typeof conv === 'string' && <p className="note error">{conv}</p>}
+    <div className="compare">
+      {img && <figure><figcaption>Original, {img.width}×{img.height}</figcaption><Pixels img={img} /></figure>}
+      {conv && typeof conv !== 'string' && <figure><figcaption>On the GBA: {conv.info}</figcaption><Pixels img={conv.image} />
+        <div className="swatches">{conv.palette.map((c, i) => <i key={i} style={{ background: `rgb(${(c & 31) * 8.2} ${((c >> 5) & 31) * 8.2} ${((c >> 10) & 31) * 8.2})` }} />)}</div></figure>}
+    </div>
+  </main>
+}
+
+function usage(p: Project): Map<string, { read: number; write: number }> {
+  const m = new Map(p.variables.map((v) => [v.id, { read: 0, write: 0 }]))
+  const hit = (id: unknown, k: 'read' | 'write') => { const u = m.get(String(id)); if (u) u[k]++ }
+  const ex = (e: Expr | null | undefined): void => { if (e && typeof e === 'object') { if ('var' in e) hit(e.var, 'read'); else e.args.forEach(ex) } }
+  const text = (t: unknown) => { for (const x of String(t ?? '').matchAll(/\{\s*([a-z0-9_]+)\s*\}/g)) hit(x[1], 'read') }
+  const cmds = (l: Command[]) => walkCommands(l, (c) => {
+    for (const f of COMMANDS.get(c.type)?.fields ?? []) {
+      if (f.when && !f.when(c)) continue
+      if (f.kind === 'variable') { hit(c[f.key], c.type === 'setVariable' || f.writes ? 'write' : 'read'); if (c.type === 'setVariable' && c.operation !== 'set') hit(c[f.key], 'read') }
+      if (f.kind === 'expr' || f.kind === 'condition') ex(c[f.key] as Expr)
+      if (f.kind === 'longtext' && c.type !== 'comment') text(c[f.key])
+      if (f.kind === 'options') for (const o of (c[f.key] as any[]) ?? []) { ex(o.condition); text(o.text) }
+    }
+  })
+  p.scenes.forEach((s) => cmds(s.commands))
+  p.maps.forEach((x) => { cmds(x.onEnter); x.patches.forEach((q) => ex(q.condition)); x.objects.forEach((o) => o.pages.forEach((g) => { ex(g.condition); cmds(g.commands) })) })
+  return m
+}
+export function VariablesTab() {
+  const p = useProject(), overrides = useStore((s) => s.overrides), uses = useMemo(() => usage(p), [p])
+  const add = (kind: Variable['kind']) => edit((d) => { const name = kind === 'flag' ? 'New flag' : 'New number'; d.variables.push({ id: slug(name, d.variables.map((v) => v.id)), name, kind, initial: 0 }) })
+  const force = (id: string, v: number | null) => { const o = { ...overrides }; if (v === null) delete o[id]; else o[id] = v; set({ overrides: o }) }
+  return <main className="form wide">
+    <div className="toolbar"><button type="button" onClick={() => add('flag')}>+ Flag</button><button type="button" onClick={() => add('number')}>+ Number</button>{Object.keys(overrides).length > 0 && <button type="button" className="push" onClick={() => set({ overrides: {} })}>Clear test values</button>}</div>
+    <table><thead><tr><th>Name</th><th>Id (use in text as {'{id}'})</th><th>Type</th><th>Starts as</th><th title="Shared by all save slots and kept when the game restarts, for example for endings found">Keep after restart</th><th>Read</th><th>Changed</th><th title="Used by the preview and by map views, never saved">Test value</th><th /></tr></thead><tbody>
+      {p.variables.map((v, i) => { const u = uses.get(v.id)!, f = overrides[v.id]; return <tr key={v.id}>
+        <td><Text aria-label="Name" value={v.name} onChange={(x) => edit((d) => { d.variables[i]!.name = x }, `var.${v.id}`)} /></td><td><code>{v.id}</code></td><td>{v.kind}</td>
+        <td>{v.kind === 'flag' ? <Check value={!!v.initial} onChange={(x) => edit((d) => { d.variables[i]!.initial = +x })} /> : <Num aria-label="Starts as" value={v.initial} onChange={(x) => edit((d) => { d.variables[i]!.initial = x }, `var.${v.id}.i`)} />}</td>
+        <td><Check aria-label="Keep after restart" value={!!v.persistent} onChange={(x) => edit((d) => { d.variables[i]!.persistent = x || undefined })} /></td>
+        <td>{u.read || <span className="flag warning" title="Nothing reads this variable">0</span>}</td><td>{u.write || <span className="flag warning" title="Nothing changes this variable">0</span>}</td>
+        <td><Check value={f !== undefined} onChange={(x) => force(v.id, x ? (v.kind === 'flag' ? 1 : v.initial) : null)} />{f !== undefined && <Num aria-label="Test value" value={f} onChange={(x) => force(v.id, x)} />}</td>
+        <td><button type="button" className="icon" title="Delete variable" onClick={() => { if (!(u.read + u.write) || confirm(`${v.name} is used in ${u.read + u.write} places, which will show errors. Delete it?`)) { force(v.id, null); edit((d) => { d.variables.splice(i, 1) }) } }}>✕</button></td>
+      </tr> })}</tbody></table>
+    {!p.variables.length && <p className="hint">Variables remember what happened: flags for yes/no, numbers for counting.</p>}
+  </main>
+}
+
+export function SettingsTab() {
+  const p = useProject(), m = p.meta
+  const change = (fn: (m: Project['meta']) => void, k = '') => edit((d) => fn(d.meta), k && `meta.${k}`)
+  return <main className="form">
+    <h3>Game</h3>
+    <Row label="Project name"><Text value={m.name} onChange={(v) => change((x) => { x.name = v }, 'name')} /></Row>
+    <Row label="Cartridge title (12 characters)"><Text maxLength={12} value={m.romTitle} onChange={(v) => change((x) => { x.romTitle = v.toUpperCase().replace(/[^A-Z0-9 ]/g, '') }, 'title')} /></Row>
+    <Row label="Game code (4 characters)"><Text maxLength={4} value={m.gameCode} onChange={(v) => change((x) => { x.gameCode = v.toUpperCase().replace(/[^A-Z0-9]/g, '') }, 'code')} /></Row>
+    <Row label="First scene"><Pick value={m.startScene} options={p.scenes} onChange={(v) => change((x) => { x.startScene = v })} /></Row>
+    <h3>Player on maps</h3>
+    <Row label="Walking sheet"><Pick value={m.player.sheet} none="Invisible" options={p.assets.filter((a) => a.kind === 'sheet')} onChange={(v) => change((x) => { x.player.sheet = v || null })} /></Row>
+    <Row label="Walking speed"><Pick value={String(m.player.speed)} options={[{ id: '1', name: 'Slow' }, { id: '2', name: 'Normal' }, { id: '4', name: 'Fast' }]} onChange={(v) => change((x) => { x.player.speed = Number(v) })} /></Row>
+    <h3>START menu</h3>
+    <Row label="Scene when START is pressed"><Pick value={m.menuScene} none="Nothing happens" options={p.scenes} onChange={(v) => change((x) => { x.menuScene = v || null })} /></Row>
+    <p className="hint">Opens on maps and during dialogue and untimed choices. When the scene ends, the game continues where it was.</p>
+    <h3>Saving</h3>
+    <Row label="Save slots (1–6)"><Num min={1} max={6} value={m.saves.slots} onChange={(v) => change((x) => { x.saves.slots = Math.max(1, Math.min(6, v)) }, 'slots')} /></Row>
+    <p className="hint">Use the commands Save game, Load game and Check save in a scene. A common setup is a START scene with a choice that saves, and a first scene that offers to continue.</p>
+    <h3>Text</h3>
+    <Row label="Frames per character (0 = instant)"><Num min={0} max={60} value={m.text.framesPerChar} onChange={(v) => change((x) => { x.text.framesPerChar = Math.max(0, Math.min(60, v)) }, 'fpc')} /></Row>
+    {(Object.keys(m.theme) as (keyof typeof m.theme)[]).map((k) => <Row key={k} label={{ box: 'Box', text: 'Text', shadow: 'Text shadow', border: 'Border', outline: 'Outline', accent: 'Accent', selection: 'Selected choice' }[k]}><input type="color" value={m.theme[k]} onChange={(e) => { const v = e.target.value; change((x) => { x.theme[k] = v }, `theme.${k}`) }} /></Row>)}
+  </main>
+}
+
+export function BuildTab() {
+  const r = useStore((s) => s.result), building = useStore((s) => s.building), rep = r?.report, kib = (n: number) => `${(n / 1024).toFixed(1)} KiB`
+  return <main className="form wide">
+    <div className="toolbar"><button type="button" className="primary" disabled={building} onClick={guard(() => buildGame(true))}>Build and open in mGBA</button><button type="button" disabled={building} onClick={guard(() => buildGame(false))}>Build ROM only</button><button type="button" onClick={() => play({ kind: 'start' })}>▶ Quick preview</button></div>
+    <p className="hint">The preview runs the game’s real event code with simulated graphics. mGBA emulates the actual console: check there, and on hardware, before you release.</p>
+    <h3>Problems</h3>
+    {!r ? <p className="hint">Checking…</p> : !r.diagnostics.length ? <p className="note good">No problems found.</p> : <ul className="problems">{r.diagnostics.map((d, i) => <li key={i}><button type="button" className={`note ${d.severity}`} onClick={() => goTo(d.at)}><b>{d.severity === 'error' ? 'Error' : 'Warning'}</b> {d.message} <span className="hint">{d.at.kind} {d.at.id}{d.at.object ? ` / ${d.at.object}` : ''}</span></button></li>)}</ul>}
+    {rep && !errorsOf(r?.diagnostics) && <><h3>Space on the cartridge</h3>
+      <table><tbody>{Object.entries(rep.sections).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{kib(v)}</td></tr>)}<tr><th>Game data</th><th className="num">{kib(rep.packBytes)} of 32 MiB</th></tr>{rep.save && <tr><td>Largest possible save</td><td className="num">{kib(rep.save.need)} of {kib(rep.save.room)}</td></tr>}</tbody></table>
+      <h3>Maps</h3><table><thead><tr><th>Map</th><th>Tiles (max 1024)</th><th>Palettes (max 15)</th><th>Objects (max 64)</th><th>Visible (max 16)</th></tr></thead><tbody>{rep.maps.map((m) => <tr key={m.map}><td>{m.map}</td><td className="num">{m.tiles}</td><td className="num">{m.palettes}</td><td className="num">{m.objects}</td><td className="num">{m.sprites}</td></tr>)}</tbody></table>
+      <h3>Graphics in use</h3><table><thead><tr><th>Asset</th><th>Kind</th><th>Tiles</th><th>Colours</th><th>Size</th></tr></thead><tbody>{rep.assets.filter((a) => a.tiles).map((a) => <tr key={a.id}><td>{a.id}</td><td>{a.kind}</td><td className="num">{a.tiles}</td><td className="num">{a.colors}</td><td className="num">{kib(a.bytes)}</td></tr>)}</tbody></table></>}
+  </main>
+}

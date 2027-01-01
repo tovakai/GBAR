@@ -1,0 +1,86 @@
+{
+  "id": "ending_tram",
+  "name": "Ending: Line Zero",
+  "commands": [
+    {
+      "id": "d0156",
+      "type": "say",
+      "speaker": "ake",
+      "expression": "",
+      "text": "Mind the step.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0157",
+      "type": "hideCharacter",
+      "character": ""
+    },
+    {
+      "id": "d0158",
+      "type": "hideBox"
+    },
+    {
+      "id": "d0159",
+      "type": "playSound",
+      "sound": "bell",
+      "volume": 100,
+      "side": "center"
+    },
+    {
+      "id": "d0160",
+      "type": "shake",
+      "strength": 1,
+      "frames": 90
+    },
+    {
+      "id": "d0161",
+      "type": "wait",
+      "frames": 90
+    },
+    {
+      "id": "d0162",
+      "type": "background",
+      "picture": "empty_street",
+      "transition": "fade",
+      "keepCharacters": false
+    },
+    {
+      "id": "d0163",
+      "type": "narration",
+      "text": "In the morning there were no tracks in the snow, and no one to look for them.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0164",
+      "type": "stopMusic",
+      "frames": 60
+    },
+    {
+      "id": "d0165",
+      "type": "fade",
+      "direction": "out",
+      "color": "black",
+      "frames": 60
+    },
+    {
+      "id": "d0166",
+      "type": "setVariable",
+      "variable": "been_here",
+      "operation": "set",
+      "value": 1
+    },
+    {
+      "id": "d0167",
+      "type": "narration",
+      "text": "{color accent}ENDING 1 – Line Zero",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0168",
+      "type": "endGame"
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+{
+  "id": "mira_talk",
+  "name": "Mira in the hallway",
+  "commands": [
+    {
+      "id": "d0128",
+      "type": "fade",
+      "direction": "out",
+      "color": "black",
+      "frames": 12
+    },
+    {
+      "id": "d0129",
+      "type": "background",
+      "picture": "apartment_night",
+      "transition": "cut",
+      "keepCharacters": false
+    },
+    {
+      "id": "d0130",
+      "type": "showCharacter",
+      "character": "mira",
+      "expression": "neutral",
+      "position": "left",
+      "x": 120,
+      "y": 160,
+      "layer": 1,
+      "entrance": "none",
+      "frames": 24
+    },
+    {
+      "id": "d0131",
+      "type": "wait",
+      "frames": 2
+    },
+    {
+      "id": "d0132",
+      "type": "fade",
+      "direction": "in",
+      "color": "black",
+      "frames": 12
+    },
+    {
+      "id": "d0133",
+      "type": "say",
+      "speaker": "mira",
+      "expression": "worried",
+      "text": "There you are. Did you hear that? The tram.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0134",
+      "type": "narration",
+      "text": "There has been no tram on this street since we were children.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0142",
+      "type": "choice",
+      "options": [
+        {
+          "text": "\"You're not really here.\"",
+          "commands": [
+            {
+              "id": "d0135",
+              "type": "say",
+              "speaker": "mira",
+              "expression": "smile",
+              "text": "No.{pause 40} But you came out anyway.",
+              "append": false,
+              "noWait": false
+            },
+            {
+              "id": "d0136",
+              "type": "setVariable",
+              "variable": "trust",
+              "operation": "add",
+              "value": 2
+            }
+          ],
+          "condition": null
+        },
+        {
+          "text": "\"Let's fix the lights.\"",
+          "commands": [
+            {
+              "id": "d0137",
+              "type": "say",
+              "speaker": "mira",
+              "expression": "neutral",
+              "text": "Practical. As always.",
+              "append": false,
+              "noWait": false
+            },
+            {
+              "id": "d0138",
+              "type": "setVariable",
+              "variable": "trust",
+              "operation": "add",
+              "value": 1
+            }
+          ],
+          "condition": null
+        },
+        {
+          "text": "\"I kept our photograph.\"",
+          "commands": [
+            {
+              "id": "d0139",
+              "type": "say",
+              "speaker": "mira",
+              "expression": "smile",
+              "text": "Then hold on to it. Åke will ask.",
+              "append": false,
+              "noWait": false
+            },
+            {
+              "id": "d0140",
+              "type": "setVariable",
+              "variable": "mira_knows",
+              "operation": "set",
+              "value": 1
+            },
+            {
+              "id": "d0141",
+              "type": "setVariable",
+              "variable": "trust",
+              "operation": "add",
+              "value": 3
+            }
+          ],
+          "condition": {
+            "var": "kept_photo"
+          }
+        }
+      ],
+      "timeout": 0,
+      "fallback": 1
+    },
+    {
+      "id": "d0143",
+      "type": "say",
+      "speaker": "mira",
+      "expression": "neutral",
+      "text": "The fuse box is by the wall. Three switches. Look at the picture if you forget.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0144",
+      "type": "setVariable",
+      "variable": "talked_to_mira",
+      "operation": "set",
+      "value": 1
+    },
+    {
+      "id": "d0145",
+      "type": "enterExploration",
+      "transition": "fade"
+    }
+  ]
+}

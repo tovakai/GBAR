@@ -1,0 +1,172 @@
+{
+  "id": "opening",
+  "name": "Opening",
+  "commands": [
+    {
+      "id": "d0096",
+      "type": "checkSave",
+      "slot": 1,
+      "variable": "has_save"
+    },
+    {
+      "id": "d0099",
+      "type": "if",
+      "condition": {
+        "var": "has_save"
+      },
+      "then": [
+        {
+          "id": "d0098",
+          "type": "choice",
+          "options": [
+            {
+              "text": "Continue",
+              "commands": [
+                {
+                  "id": "d0097",
+                  "type": "loadGame",
+                  "slot": 1,
+                  "failed": []
+                }
+              ],
+              "condition": null
+            },
+            {
+              "text": "Begin again",
+              "commands": [],
+              "condition": null
+            }
+          ],
+          "timeout": 0,
+          "fallback": 1
+        }
+      ],
+      "else": []
+    },
+    {
+      "id": "d0100",
+      "type": "fade",
+      "direction": "out",
+      "color": "black",
+      "frames": 0
+    },
+    {
+      "id": "d0101",
+      "type": "background",
+      "picture": "apartment_night",
+      "transition": "cut",
+      "keepCharacters": false
+    },
+    {
+      "id": "d0102",
+      "type": "playMusic",
+      "music": "night",
+      "frames": 0
+    },
+    {
+      "id": "d0103",
+      "type": "wait",
+      "frames": 20
+    },
+    {
+      "id": "d0104",
+      "type": "fade",
+      "direction": "in",
+      "color": "black",
+      "frames": 50
+    },
+    {
+      "id": "d0107",
+      "type": "if",
+      "condition": {
+        "var": "been_here"
+      },
+      "then": [
+        {
+          "id": "d0105",
+          "type": "narration",
+          "text": "The clock had stopped three hours ago.{pause 30} Again.",
+          "append": false,
+          "noWait": false
+        }
+      ],
+      "else": [
+        {
+          "id": "d0106",
+          "type": "narration",
+          "text": "The clock had stopped three hours ago.",
+          "append": false,
+          "noWait": false
+        }
+      ]
+    },
+    {
+      "id": "d0108",
+      "type": "narration",
+      "text": "I only noticed when the silence woke me.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0109",
+      "type": "showCharacter",
+      "character": "mira",
+      "expression": "neutral",
+      "position": "right",
+      "x": 120,
+      "y": 160,
+      "layer": 1,
+      "entrance": "from right",
+      "frames": 24
+    },
+    {
+      "id": "d0110",
+      "type": "say",
+      "speaker": "mira",
+      "expression": "",
+      "text": "You're still awake?",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0111",
+      "type": "say",
+      "speaker": "mira",
+      "expression": "worried",
+      "text": "The power is out in the whole building. Come find me in the hallway, okay?",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0112",
+      "type": "hideCharacter",
+      "character": "mira"
+    },
+    {
+      "id": "d0113",
+      "type": "flash",
+      "frames": 16
+    },
+    {
+      "id": "d0114",
+      "type": "wait",
+      "frames": 30
+    },
+    {
+      "id": "d0115",
+      "type": "narration",
+      "text": "Mira moved away {color accent}four years ago{color text}.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0116",
+      "type": "changeMap",
+      "map": "apartment",
+      "x": 6,
+      "y": 6,
+      "direction": "up",
+      "transition": "fade"
+    }
+  ]
+}

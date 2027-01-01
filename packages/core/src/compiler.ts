@@ -1,0 +1,541 @@
+/** Project -> diagnostics, data pack, budget report and ROM image. */
+import { COMMANDS, walkCommands, type Emitter } from './commands.ts'
+import { FONT, FONT_HEIGHT, LINE_HEIGHT } from './font.ts'
+import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, type Rgba } from './image.ts'
+import { Code, type IrItem, type Label } from './ir.ts'
+import { DIRECTIONS, LAYERS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type Project } from './model.ts'
+import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
+import { CHOICE_TEXT_WIDTH, LINES_PER_PAGE, NAME_TEXT_WIDTH, encodeLine, layoutDialogue } from './text.ts'
+
+export interface Location { kind: 'project' | 'scene' | 'map' | 'character' | 'asset' | 'variable'; id: string; object?: string; page?: string; command?: string }
+export interface Diagnostic { severity: 'error' | 'warning'; message: string; at: Location }
+export interface MapBudget { map: string; tiles: number; palettes: number; objects: number; sprites: number; ram: number }
+export interface Report {
+  /** Bytes a save can need at most, and the room one slot has. Null if the game never saves. */
+  save: { need: number; room: number } | null
+  romBytes: number; runtimeBytes: number; packBytes: number
+  sections: Record<string, number>; assets: { id: string; kind: AssetKind; bytes: number; tiles: number; colors: number }[]
+  maps: MapBudget[]; variables: number; scripts: number; strings: number
+}
+export interface CompileResult {
+  diagnostics: Diagnostic[]; ok: boolean; pack: Uint8Array | null; report: Report | null
+  /** [code offset, command id], ascending. */
+  sourceMap: [number, string][]
+  /** Runtime variable index by id. */
+  variables: Map<string, number>
+}
+export interface CompileOptions { readAsset(file: string): Promise<Uint8Array>; startScene?: string; startMap?: { map: string; x: number; y: number }; overrides?: Record<string, number>
+  /** Keeps converted art between builds. Drop entries of a file (key prefix `file|`) when it changes. */
+  cache?: Map<string, unknown> }
+
+const NONE16 = 0xffff, NONE32 = 0xffffffff
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
+
+class Writer {
+  buf = new Uint8Array(1 << 16); len = 0
+  private grow(n: number) {
+    if (this.len + n <= this.buf.length) return
+    const b = new Uint8Array(Math.max(this.buf.length * 2, this.len + n)); b.set(this.buf.subarray(0, this.len)); this.buf = b
+  }
+  align(n = 4) { while (this.len % n) this.u8(0); return this.len }
+  u8(v: number) { this.grow(1); this.buf[this.len++] = v & 255 }
+  u16(v: number) { this.u8(v); this.u8(v >> 8) }
+  u32(v: number) { this.u16(v & 0xffff); this.u16((v >>> 16) & 0xffff) }
+  bytes(b: Uint8Array | number[]) { this.grow(b.length); this.buf.set(b, this.len); this.len += b.length }
+  patch32(at: number, v: number) { for (let k = 0; k < 4; k++) this.buf[at + k] = (v >>> (8 * k)) & 255 }
+  colors(p: number[]) { const at = this.align(); for (let i = 0; i < Math.ceil(p.length / 16) * 16; i++) this.u16(p[i] ?? 0); return at }
+  blob(b: Uint8Array) { const at = this.align(); this.bytes(b); this.align(); return at }
+}
+
+export async function compile(p: Project, opt: CompileOptions): Promise<CompileResult> {
+  const diagnostics: Diagnostic[] = []
+  let at: Location = { kind: 'project', id: p.meta.id }
+  const report = (severity: 'error' | 'warning', message: string, where: Location = at) => { diagnostics.push({ severity, message, at: { ...where } }) }
+
+  // --- Index tables: position in the project lists is the runtime id.
+  const index = <T extends { id: string }>(list: T[], what: Location['kind']) => {
+    const m = new Map<string, number>()
+    list.forEach((x, i) => { if (m.has(x.id)) report('error', `Duplicate id "${x.id}"`, { kind: what, id: x.id }); m.set(x.id, i) })
+    return m
+  }
+  const scenes = index(p.scenes, 'scene'), maps = index(p.maps, 'map'), chars = index(p.characters, 'character'), vars = index(p.variables, 'variable')
+  const assets = new Map(p.assets.map((a) => [a.id, a]))
+  index(p.assets, 'asset')
+  const varInit = p.variables.map((v) => opt.overrides?.[v.id] ?? v.initial)
+  const hidden = new Map<string, number>()
+  // Keys identify things in saved games across builds (FNV-1a; 0 means none).
+  const key = (s: string) => { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) h = Math.imul(h ^ b, 0x01000193) >>> 0; return h || 1 }
+  const slots = p.meta.saves.slots, sites: [Label, number][] = [], siteNames = new Map<string, number>()
+  let saves = false
+  const hiddenVar = (name: string) => {
+    let i = hidden.get(name)
+    if (i === undefined) { i = varInit.length; hidden.set(name, i); varInit.push(0) }
+    return i
+  }
+
+  // --- Asset use is demand driven: only referenced art reaches the ROM.
+  const used: Record<AssetKind, string[]> = { picture: [], sprite: [], sheet: [], tileset: [], music: [], sound: [] }
+  const KIND_NAMES: Record<AssetKind, string> = { picture: 'picture', sprite: 'character sprite', sheet: 'walking sheet', tileset: 'tileset', music: 'piece of music', sound: 'sound' }
+  const useAsset = (kind: AssetKind, id: unknown): number => {
+    const a = assets.get(String(id))
+    if (!a) { report('error', id ? `Missing ${KIND_NAMES[kind]} "${id}"` : `No ${KIND_NAMES[kind]} selected`); return NONE16 }
+    if (a.kind !== kind) { report('error', `"${a.name}" is a ${KIND_NAMES[a.kind]}, but a ${KIND_NAMES[kind]} is needed here`); return NONE16 }
+    const list = used[kind]
+    if (!list.includes(a.id)) list.push(a.id)
+    return list.indexOf(a.id)
+  }
+
+  // --- Strings (deduplicated)
+  const strings: number[][] = [], stringIds = new Map<string, number>()
+  const addString = (b: number[]) => {
+    const k = b.join(); let i = stringIds.get(k)
+    if (i === undefined) { i = strings.length; stringIds.set(k, i); strings.push(b) }
+    return i
+  }
+  const varIndex = (id: string) => vars.get(id)
+
+  // --- Lowering
+  const code = new Code()
+  const sceneRefs = new Set<string>(), mapRefs = new Set<string>()
+  let currentMap: GameMap | null = null, currentObject = -1
+
+  function lower(commands: Command[], tail: 'END' | 'RET'): IrItem[] {
+    const ir: IrItem[] = [], breaks: Label[] = []
+    let source: string | undefined, textEnd: { x: number; line: number } | null = null
+    let nextEnd = null as { x: number; line: number } | null
+    const base = at
+    const e: Emitter = {
+      op(op, ...args) {
+        if (op === 'SAVE') saves = true
+        // A save can resume behind calls and saves, and at text interrupted by the START
+        // menu. Command ids keep the place when the scene is edited.
+        const behind = op === 'SAVE' || op === 'CALL', before = !!p.meta.menuScene && (op === 'SAY' || op === 'CHOICE_BEGIN')
+        const l: Label = { offset: -1 }
+        if (before) ir.push({ label: l })
+        ir.push({ op, args, source })
+        if (behind) ir.push({ label: l })
+        if (!behind && !before) return
+        const name = [base.kind, base.id, base.object, base.page, source, before ? 'text' : ''].join('/'), n = siteNames.get(name) ?? 0
+        siteNames.set(name, n + 1); sites.push([l, key(`${name}#${n}`)])
+      },
+      label: () => ({ offset: -1 }),
+      place(l) { ir.push({ label: l }) },
+      expr: (x) => expr(x, e),
+      block(list) { textEnd = null; run((list as Command[]) ?? []); textEnd = null },
+      loop(l, body) { breaks.push(l); body(); breaks.pop() },
+      breakTarget: () => breaks.at(-1),
+      // Named after the command, so that a saved game finds its loop counters again.
+      hiddenVar, counter: () => { let n = 0; const name = `loop ${[base.kind, base.id, base.object, base.page, source].join('/')}`; while (hidden.has(`${name}#${n}`)) n++; return hiddenVar(`${name}#${n}`) },
+      saveSlot(n) {
+        if (Number(n) > slots) report('error', `This game has ${slots} save slot${slots === 1 ? '' : 's'}; slot ${n} does not exist. Change the number in Project Settings`)
+        return Number(n) - 1
+      },
+      ref(kind, id) {
+        if (kind === 'picture' || kind === 'music' || kind === 'sound') return useAsset(kind, id)
+        const i = { character: chars, scene: scenes, map: maps, variable: vars }[kind].get(String(id))
+        if (i === undefined) { report('error', id ? `Unknown ${kind} "${id}"` : `No ${kind} selected`); return 0 }
+        if (kind === 'scene') sceneRefs.add(String(id))
+        if (kind === 'map') mapRefs.add(String(id))
+        return i
+      },
+      expression(ch, ex) {
+        const c = p.characters[chars.get(String(ch)) ?? -1]
+        if (!c) return 0
+        const x = c.expressions.find((k) => k.id === ex)
+        if (!x) { report('error', ex ? `${c.name} has no expression "${ex}"` : `No expression selected for ${c.name}`); return 0 }
+        const i = useAsset('sprite', x.asset)
+        return i === NONE16 ? 0 : i
+      },
+      dialogue(text, append) {
+        const s = String(text ?? '')
+        if (!s.trim()) report('warning', 'Empty dialogue text')
+        if (append && !textEnd) report('warning', 'Continued text does not directly follow other text; it may not wrap correctly')
+        const r = layoutDialogue(s, varIndex, append && textEnd ? textEnd : undefined)
+        r.problems.forEach((m) => report('error', m))
+        nextEnd = { x: r.endX, line: r.endLine }
+        return addString(r.bytes)
+      },
+      line(text) {
+        const r = encodeLine(String(text ?? ''), CHOICE_TEXT_WIDTH, varIndex)
+        if (!String(text ?? '').trim()) report('error', 'Choice option has no text')
+        r.problems.forEach((m) => report('error', m))
+        return addString(r.bytes)
+      },
+      object(id) {
+        if (id === 'player') return 0
+        if (id === 'self') { if (currentObject < 0) { report('error', '"This object" can only be used in a map object'); return 0 } return currentObject + 1 }
+        const [m, o] = String(id).includes('/') ? String(id).split('/') : [null, String(id)]
+        const map = m ? p.maps[maps.get(m) ?? -1] : currentMap
+        const i = map ? map.objects.findIndex((x) => x.id === o) : -1
+        if (i < 0) { report('error', `Unknown map object "${id}"`); return 0 }
+        return i + 1
+      },
+      spawnCheck(id, x, y) {
+        const m = p.maps[maps.get(String(id)) ?? -1]
+        if (!m) return
+        if (x >= m.width || y >= m.height) report('error', `Position (${x}, ${y}) is outside map ${m.name}`)
+        else if (m.collision[y]![x]) report('warning', `Arrival position (${x}, ${y}) on ${m.name} is solid`)
+      },
+      error: (m) => report('error', m), warn: (m) => report('warning', m),
+    }
+    const run = (list: Command[]) => {
+      for (const c of list) {
+        const def = COMMANDS.get(c.type), outer = source
+        at = { ...base, command: c.id }
+        if (!def) { report('error', `Unknown command "${c.type}"`); continue }
+        let bad = false
+        for (const fd of def.fields) if (fd.kind === 'number' && (!fd.when || fd.when(c))) {
+          const v = c[fd.key]
+          if (typeof v !== 'number' || !Number.isInteger(v) || (fd.min !== undefined && v < fd.min) || (fd.max !== undefined && v > fd.max)) {
+            report('error', `${fd.label} must be a whole number${fd.min !== undefined ? ` from ${fd.min}` : ''}${fd.max !== undefined ? ` to ${fd.max}` : ''}`); bad = true
+          }
+        }
+        if (bad) continue
+        source = c.id; nextEnd = null
+        def.compile(c, e)
+        at = { ...base, command: c.id }
+        if (c.type !== 'comment') textEnd = nextEnd
+        source = outer
+      }
+    }
+    run(commands)
+    at = base
+    ir.push({ op: tail, args: [] })
+    return ir
+  }
+
+  function expr(x: Expr, e: Pick<Emitter, 'op' | 'ref'>, depth = 1): void {
+    if (depth > 12) { report('error', 'Expression is nested too deeply'); return }
+    if (typeof x === 'number' && Number.isInteger(x) && Math.abs(x) <= 0x7fffffff) { e.op('PUSH', x); return }
+    if (x && typeof x === 'object' && 'var' in x) { e.op('LOAD', e.ref('variable', x.var)); return }
+    if (x && typeof x === 'object' && 'op' in x && x.args?.length) {
+      const name = x.op.toUpperCase() as 'ADD'
+      expr(x.args[0]!, e, depth + 1)
+      if (x.op === 'not' || x.op === 'neg' || x.op === 'rand') { e.op(name); return }
+      if (x.args.length < 2 && x.op !== 'and' && x.op !== 'or') { report('error', 'Incomplete expression'); return }
+      for (const a of x.args.slice(1)) { expr(a, e, depth + 1); e.op(name) }
+      return
+    }
+    report('error', 'Invalid expression')
+  }
+  const condition = (x: Expr | null): number => {
+    if (x === null || x === undefined) return NONE32
+    const ir: IrItem[] = []
+    expr(x, {
+      op: (op, ...args) => { ir.push({ op, args }) },
+      ref: (_, id) => { const i = vars.get(String(id)); if (i === undefined) report('error', id ? `Unknown variable "${id}"` : 'No variable selected'); return i ?? 0 },
+    })
+    ir.push({ op: 'END', args: [] })
+    return code.encode(ir)
+  }
+
+  // --- Scenes. Ending a called scene returns; ending an outermost one finishes.
+  const scriptOffsets: number[] = []
+  for (const s of p.scenes) { at = { kind: 'scene', id: s.id }; scriptOffsets.push(code.encode(lower(s.commands, 'RET'))) }
+
+  // --- Maps
+  type Page = { cond: number; script: number; sheet: number; dir: number; trigger: number; flags: number; move: number; speed: number }
+  const compiledMaps: { map: GameMap; pages: Page[][]; patches: number[]; enter: number }[] = []
+  for (const m of p.maps) {
+    at = { kind: 'map', id: m.id }; currentMap = m; currentObject = -1
+    const shape = (g: number[][]) => g.length === m.height && g.every((r) => r.length === m.width)
+    if (!LAYERS.every((l) => shape(m.layers[l])) || !shape(m.collision)) report('error', 'Map layers do not match the map size')
+    if (m.width < 1 || m.height < 1 || m.width * m.height > LIMITS.mapCells) report('error', `Map is ${m.width}x${m.height}; at most ${LIMITS.mapCells} cells fit in memory`)
+    if (m.objects.length > LIMITS.mapObjects) report('error', `Map has ${m.objects.length} objects; the limit is ${LIMITS.mapObjects}`)
+    if (m.patches.length > LIMITS.patches) report('error', `Map has ${m.patches.length} variations; the limit is ${LIMITS.patches}`)
+    let enter = NONE16
+    if (m.onEnter.length) { enter = scriptOffsets.length; scriptOffsets.push(code.encode(lower(m.onEnter, 'RET'))) }
+    const pages = m.objects.map((o, oi) => {
+      at = { kind: 'map', id: m.id, object: o.id }
+      if (o.x < 0 || o.y < 0 || o.x + o.width > m.width || o.y + o.height > m.height) report('error', `${o.name} is outside the map`)
+      if (!o.pages.length) report('warning', `${o.name} has no pages and does nothing`)
+      return o.pages.map((g): Page => {
+        at = { kind: 'map', id: m.id, object: o.id, page: g.id }; currentObject = oi
+        if (!Number.isInteger(g.speed) || g.speed < 1 || g.speed > 8) report('error', 'Speed must be 1 to 8 pixels per frame')
+        const here = at
+        const cond = condition(g.condition)
+        const script = g.commands.length ? code.encode(lower(g.commands, 'RET')) : NONE32
+        at = here
+        return { cond, script, sheet: g.sheet ? useAsset('sheet', g.sheet) : NONE16, dir: DIRECTIONS.indexOf(g.direction), trigger: TRIGGERS.indexOf(g.trigger),
+          flags: (g.solid ? 1 : 0) | (g.facePlayer ? 2 : 0), move: g.movement === 'wander' ? 1 : 0, speed: g.speed }
+      })
+    })
+    at = { kind: 'map', id: m.id }
+    const sprited = m.objects.filter((o) => o.pages.some((g) => g.sheet)).length + 1
+    if (sprited > LIMITS.mapSprites) report('error', `Map has ${sprited} visible characters including the player; the limit is ${LIMITS.mapSprites}`)
+    const sheets = new Set([p.meta.player.sheet, ...m.objects.flatMap((o) => o.pages.map((g) => g.sheet))].filter(Boolean)).size
+    if (sheets > LIMITS.mapSheets) report('error', `Map uses ${sheets} different walking sheets; the limit is ${LIMITS.mapSheets}`)
+    compiledMaps.push({ map: m, pages, patches: m.patches.map((q) => condition(q.condition)), enter })
+  }
+  currentMap = null; currentObject = -1
+  at = { kind: 'project', id: p.meta.id }
+  const playerSheet = p.meta.player.sheet ? useAsset('sheet', p.meta.player.sheet) : NONE16
+  if (p.maps.length && playerSheet === NONE16 && !p.meta.player.sheet) report('warning', 'No walking sheet is set for the player; the player will be invisible')
+  if (![1, 2, 4].includes(p.meta.player.speed)) report('error', 'Player speed must be 1, 2 or 4 pixels per frame')
+
+  // --- Saving
+  let menu = NONE16
+  if (p.meta.menuScene) {
+    const i = scenes.get(p.meta.menuScene)
+    if (i === undefined) report('error', `The START menu scene "${p.meta.menuScene}" does not exist`); else menu = i
+  }
+  const persistent = p.variables.flatMap((v, i) => (v.persistent && opt.overrides?.[v.id] === undefined ? [i] : []))
+  if (persistent.length > LIMITS.persistent) report('error', `${persistent.length} variables are kept between games; the limit is ${LIMITS.persistent}`)
+  if (!Number.isInteger(slots) || slots < 1 || slots > 6) report('error', 'The number of save slots must be 1 to 6')
+  // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
+  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length)) * 2), room: Math.floor((32768 - 2048) / (slots + 1) / 4) * 4 } : null
+  if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
+
+  // --- Start point
+  let start = scenes.get(opt.startScene ?? p.meta.startScene)
+  if (start === undefined) { report('error', `Start scene "${opt.startScene ?? p.meta.startScene}" does not exist`); start = 0 }
+  if (opt.startMap) {
+    start = scriptOffsets.length
+    scriptOffsets.push(code.encode(lower([{ id: '', type: 'changeMap', map: opt.startMap.map, x: opt.startMap.x, y: opt.startMap.y, direction: 'down', transition: 'cut' }], 'RET')))
+  }
+
+  // --- Reachability from the project start, over scene and map references
+  {
+    const seenS = new Set<string>(), seenM = new Set<string>()
+    const visit = (cmds: Command[]) => walkCommands(cmds, (c) => {
+      for (const fd of COMMANDS.get(c.type)?.fields ?? []) {
+        if (fd.kind === 'scene') scene(String(c[fd.key]))
+        if (fd.kind === 'map') map(String(c[fd.key]))
+      }
+    })
+    const scene = (id: string) => { if (seenS.has(id)) return; const i = scenes.get(id); if (i === undefined) return; seenS.add(id); visit(p.scenes[i]!.commands) }
+    const map = (id: string) => { if (seenM.has(id)) return; const i = maps.get(id); if (i === undefined) return; seenM.add(id); const m = p.maps[i]!; visit(m.onEnter); m.objects.forEach((o) => o.pages.forEach((g) => visit(g.commands))) }
+    scene(p.meta.startScene); if (p.meta.menuScene) scene(p.meta.menuScene)
+    for (const s of p.scenes) if (!seenS.has(s.id)) report('warning', `Scene "${s.name}" can never be reached`, { kind: 'scene', id: s.id })
+    for (const m of p.maps) if (!seenM.has(m.id)) report('warning', `Map "${m.name}" can never be reached`, { kind: 'map', id: m.id })
+  }
+
+  // --- Emit
+  const w = new Writer(), sections: Record<string, number> = {}, assetReport: Report['assets'] = [], mapReport: MapBudget[] = []
+  const section = async (name: string, body: () => void | Promise<void>) => { const s = w.align(); await body(); w.align(); sections[name] = (sections[name] ?? 0) + w.len - s }
+  const HEADER = 128
+  w.bytes(new Uint8Array(HEADER))
+  let nStrings = 0
+  const offs = { strings: 0, scripts: 0, pictures: 0, sprites: 0, maps: 0, sheets: 0, vars: 0, speakers: 0, font: 0, ui: 0, code: 0 }
+  const table = (list: number[]) => { const o = w.align(); list.forEach((x) => w.u32(x)); return o }
+
+  await section('Font and interface', () => {
+    offs.font = w.align()
+    w.u8(FONT.glyphs.length); w.u8(FONT_HEIGHT); w.u8(LINE_HEIGHT); w.u8(0)
+    FONT.glyphs.forEach((g) => w.u8(g.width)); FONT.glyphs.forEach((g) => w.bytes(g.rows))
+    offs.ui = w.align()
+    const t = p.meta.theme
+    const pal = [0, hex15(t.box), hex15(t.text), hex15(t.shadow), hex15(t.border), hex15(t.outline), hex15(t.accent), hex15(t.selection)]
+    for (let i = 0; i < 16; i++) w.u16(pal[i] ?? 0)
+    w.bytes([p.meta.text.framesPerChar, 14, 6, 10, 6, LINES_PER_PAGE, 0, 0])
+  })
+  await section('Story text', () => {
+    const o = strings.map((s) => { const a = w.len; w.bytes(s); return a })
+    const names = p.characters.map((c) => {
+      const r = encodeLine(c.displayName, NAME_TEXT_WIDTH, varIndex)
+      r.problems.forEach((m) => report('error', m, { kind: 'character', id: c.id }))
+      const a = w.len; w.bytes(r.bytes); o.push(a); return o.length - 1
+    })
+    offs.strings = table(o); nStrings = o.length
+    offs.speakers = w.align()
+    p.characters.forEach((c, i) => { w.u16(names[i]!); w.u16(hex15(c.color)) })
+  })
+  const extra = { keys: 0, sites: 0, persist: 0 }
+  await section('Story logic', () => {
+    offs.code = w.align(); w.bytes(code.bytes)
+    offs.scripts = table(scriptOffsets)
+    if (varInit.length > LIMITS.variables) report('error', `Too many variables (${varInit.length}; the limit is ${LIMITS.variables})`)
+    offs.vars = table(varInit)
+    const hiddenNames = [...hidden.keys()].map((n) => key(`hidden ${n}`))
+    const spriteKeys = used.sprite.map((id) => key(`asset ${id}`)), names = (kind: string, l: { id: string }[]) => l.map((x) => key(`${kind} ${x.id}`))
+    const groups = [[...names('variable', p.variables), ...hiddenNames], names('map', p.maps), used.picture.map((id) => key(`asset ${id}`)), spriteKeys, names('character', p.characters), used.music.map((id) => key(`asset ${id}`))]
+    if (save) for (const g of [...groups, sites.map((s) => s[1])]) if (new Set(g).size !== g.length) report('error', 'Two ids get the same save key. Give one of the newest items another id')
+    extra.keys = table(groups.flat())
+    extra.sites = w.align(); sites.forEach(([l, k]) => { w.u32(l.offset); w.u32(k) })
+    extra.persist = w.align(); persistent.forEach((i) => w.u16(i)); w.align()
+  })
+
+  let cacheFile = ''
+  const cached = <T>(key: unknown[], make: () => T): T => {
+    const k = `${cacheFile}|${JSON.stringify(key)}`
+    const hit = opt.cache?.get(k) as T | undefined
+    if (hit !== undefined) return hit
+    const v = make(); opt.cache?.set(k, v); return v
+  }
+  const art = async <T>(id: string, fn: (img: Rgba, a: Asset) => T): Promise<T | null> => {
+    const a = assets.get(id)!
+    cacheFile = a.file
+    try {
+      const png = (opt.cache?.get(`${a.file}|`) as Rgba | undefined) ?? decodePng(await opt.readAsset(a.file))
+      opt.cache?.set(`${a.file}|`, png)
+      return fn(png, a)
+    }
+    catch (err) { report('error', `${a.name}: ${(err as Error).message}`, { kind: 'asset', id }); return null }
+  }
+  await section('Pictures', async () => {
+    const o: number[] = []
+    for (const id of used.picture) {
+      const s = w.len
+      await art(id, (img, a) => {
+        if (a.kind !== 'picture') return
+        if (img.width < 240 || img.height < 160) report('warning', `${a.name} is ${img.width}x${img.height} and will be enlarged to 240x160`, { kind: 'asset', id })
+        const c = cached(['picture', a.colors, a.dither], () => convertPicture(img, a.colors, a.dither))
+        const pal = w.colors(c.palette), tiles = w.blob(c.tiles), map = w.align()
+        c.map.forEach((v) => w.u16(v))
+        o.push(w.align())
+        w.u16(c.nTiles); w.u16(Math.ceil(c.palette.length / 16) * 16); w.u16(0); w.u16(0); w.u32(pal); w.u32(tiles); w.u32(map)
+        assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.nTiles, colors: c.palette.length - 1 })
+      })
+    }
+    offs.pictures = table(o)
+  })
+  await section('Characters', async () => {
+    const o: number[] = []
+    for (const id of used.sprite) {
+      const s = w.len
+      await art(id, (img, a) => {
+        if (img.width > 240 || img.height > 160) throw new Error(`${img.width}x${img.height} is larger than the screen (240x160)`)
+        const dither = a.kind === 'sprite' && a.dither
+        const c = cached(['sprite', dither], () => convertSprite(img, dither))
+        if (c.nTiles > LIMITS.spriteTiles) throw new Error(`needs ${c.nTiles} tiles of sprite memory; the limit is ${LIMITS.spriteTiles}. Make the figure smaller (for example 96x128)`)
+        if (c.pieces.length > LIMITS.spritePieces) throw new Error(`needs ${c.pieces.length} hardware objects; the limit is ${LIMITS.spritePieces}. Simplify the outline`)
+        if (!c.pieces.length) throw new Error('the image is completely transparent')
+        const pal = w.colors(c.palette), tiles = w.blob(c.tiles)
+        o.push(w.align())
+        w.u16(c.width); w.u16(c.height); w.u16(c.pieces.length); w.u16(c.nTiles); w.u32(pal); w.u32(tiles)
+        c.pieces.forEach((q) => { w.u16(q.x); w.u16(q.y); w.u16(q.tile); w.u8(q.shape); w.u8(q.size) })
+        assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.nTiles, colors: c.palette.length - 1 })
+      })
+    }
+    offs.sprites = table(o)
+    const so: number[] = []
+    for (const id of used.sheet) {
+      const s = w.len
+      await art(id, (img, a) => {
+        if (a.kind !== 'sheet') return
+        const c = cached(['sheet', a.frameWidth, a.frameHeight], () => convertSheet(img, a.frameWidth, a.frameHeight))
+        const pal = w.colors(c.palette), tiles = w.blob(c.tiles)
+        so.push(w.align())
+        w.bytes([c.width, c.height, c.frames, c.directions, c.shape, c.size, c.tilesPerFrame, a.frameTime]); w.u32(pal); w.u32(tiles)
+        assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.tilesPerFrame * c.frames * c.directions, colors: c.palette.length - 1 })
+      })
+    }
+    offs.sheets = table(so)
+  })
+  await section('Maps', async () => {
+    const o: number[] = []
+    for (const { map: m, pages, patches, enter } of compiledMaps) {
+      at = { kind: 'map', id: m.id }
+      if (useAsset('tileset', m.tileset) === NONE16) continue
+      const blocks = [...new Set([...LAYERS.flatMap((l) => m.layers[l].flat()), ...m.patches.flatMap((q) => q.cells.filter((c) => c.layer !== 'collision').map((c) => c.tile))])].filter((t) => t >= 0).sort((a, b) => a - b)
+      const conv = await art(m.tileset, (img) => {
+        const count = Math.floor(img.width / 16) * Math.floor(img.height / 16)
+        if (blocks.some((b) => b >= count)) throw new Error(`the image has ${count} blocks but map ${m.name} uses block ${blocks.at(-1)}`)
+        return cached(['tiles', blocks], () => convertTileset(img, blocks))
+      })
+      if (!conv) continue
+      if (conv.reducedTo) report('warning', `The tiles need more colours than the hardware has and were reduced to ${conv.reducedTo}`)
+      if (conv.nTiles > LIMITS.mapTiles) { report('error', `Map needs ${conv.nTiles} unique 8x8 tiles; the limit is ${LIMITS.mapTiles}`); continue }
+      const metaOf = new Map(blocks.map((b, i) => [b, i + 1])), meta = (t: number) => (t < 0 ? 0 : metaOf.get(t)!)
+      const pal = w.colors(conv.palettes.flat().length ? conv.palettes.flatMap((q) => [...q, ...Array(16 - q.length).fill(0)]) : [0]), tiles = w.blob(conv.tiles)
+      const metaAt = w.align(); conv.meta.flat().forEach((v) => w.u16(v))
+      const layersAt = w.align(); for (const l of LAYERS) { m.layers[l].flat().forEach((t) => w.u16(meta(t))); w.align() }
+      const collAt = w.align(); m.collision.flat().forEach((c) => w.u8(c ? 1 : 0))
+      const pageAt = pages.map((list) => { const a = w.align(); list.forEach((g) => { w.u32(g.cond); w.u32(g.script); w.u16(g.sheet); w.bytes([g.dir, g.trigger, g.flags, g.move, g.speed, 0]) }); w.align(); return a })
+      const objAt = w.align(); m.objects.forEach((q, i) => { w.u16(q.x); w.u16(q.y); w.bytes([q.width, q.height, q.pages.length, 0]); w.u32(pageAt[i]!); w.u32(key(`object ${q.id}`)) })
+      const cellAt = m.patches.map((q) => {
+        const a = w.align()
+        q.cells.forEach((c) => {
+          if (c.x < 0 || c.y < 0 || c.x >= m.width || c.y >= m.height) { report('error', `Variation "${q.name}" changes a cell outside the map`); return }
+          w.u16(c.layer === 'collision' ? 3 : LAYERS.indexOf(c.layer)); w.u16(c.y * m.width + c.x); w.u16(c.layer === 'collision' ? (c.tile ? 1 : 0) : meta(c.tile)); w.u16(0)
+        })
+        return a
+      })
+      const patchAt = w.align(); m.patches.forEach((q, i) => { w.u32(patches[i]!); w.u32(q.cells.length); w.u32(cellAt[i]!) })
+      o.push(w.align())
+      w.u16(m.width); w.u16(m.height); w.u16(conv.nTiles); w.u16(conv.meta.length); w.u8(Math.max(1, conv.palettes.length)); w.u8(0); w.u16(m.objects.length); w.u16(m.patches.length); w.u16(enter)
+      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt]) w.u32(v)
+      mapReport.push({ map: m.id, tiles: conv.nTiles, palettes: conv.palettes.length, objects: m.objects.length, sprites: m.objects.filter((q) => q.pages.some((g) => g.sheet)).length + 1, ram: m.width * m.height * 7 })
+    }
+    offs.maps = table(o)
+  })
+
+  const audio = { songs: 0, sounds: 0, samples: 0 }
+  await section('Music and sounds', async () => {
+    const samples: { at: number; length: number; loop: number }[] = []
+    const addSample = (s: Sample8) => { const a = w.len; w.bytes(new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.length)); samples.push({ at: a, length: s.data.length, loop: s.loop < 0 ? NONE32 : s.loop }); return samples.length - 1 }
+    const load = async <T>(id: string, settings: unknown[], make: (b: Uint8Array, a: Asset) => T): Promise<T | null> => {
+      const a = assets.get(id)!; cacheFile = a.file
+      try { const b = await opt.readAsset(a.file); return cached([a.kind, ...settings], () => make(b, a)) }
+      catch (err) { report('error', `${a.name}: ${(err as Error).message}`, { kind: 'asset', id }); return null }
+    }
+    const done = (id: string, kind: AssetKind, from: number) => assetReport.push({ id, kind, bytes: w.len - from, tiles: 0, colors: 0 })
+    const so: number[] = []
+    for (const id of used.music) {
+      const a = assets.get(id)!, from = w.len
+      if (a.kind !== 'music') continue
+      const s = await load(id, [a.loop, a.volume], (b) => convertMusic(b, a.loop, a.volume))
+      if (!s) continue
+      s.notes.forEach((n) => report('warning', `${a.name}: ${n}`, { kind: 'asset', id }))
+      const first = samples.length
+      s.samples.forEach(addSample)
+      w.align(); w.u16(first); w.u16(0)
+      so.push(w.len); w.bytes(s.stream); w.align(); done(id, a.kind, from)
+    }
+    const fx: number[][] = []
+    for (const id of used.sound) {
+      const a = assets.get(id)!, from = w.len
+      if (a.kind !== 'sound') continue
+      const s = await load(id, [], (b) => ({ ...convertSound(b), step: soundStep(b) }))
+      if (!s) continue
+      fx.push([addSample(s.sample), s.step, Math.round((a.volume / 100) * 64)]); done(id, a.kind, from)
+    }
+    audio.songs = table(so)
+    audio.sounds = w.align(); fx.forEach(([s, step, v]) => { w.u16(s!); w.u16(step!); w.bytes([v!, 0, 0, 0]) })
+    audio.samples = w.align(); samples.forEach((s) => { w.u32(s.at); w.u32(s.length); w.u32(s.loop) })
+  })
+
+  w.align()
+  const h = new Writer()
+  h.u32(0x45525652); h.u16(3); h.u16(start); h.u32(w.len)
+  for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
+  for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
+  h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
+  for (const v of [extra.keys, extra.sites, sites.length, extra.persist]) h.u32(v)
+  h.u16(persistent.length); h.u16(menu); h.u32(key(`game ${p.meta.id}`)); h.bytes([slots, 0, 0, 0])
+  h.u16(used.music.length); h.u16(used.sound.length); for (const v of [audio.songs, audio.sounds, audio.samples]) h.u32(v)
+  if (h.len > HEADER) throw new Error('header size')
+  w.buf.set(h.buf.subarray(0, h.len), 0)
+
+  const ok = !diagnostics.some((d) => d.severity === 'error')
+  diagnostics.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+  return {
+    diagnostics, ok, pack: ok ? w.buf.slice(0, w.len) : null, sourceMap: code.sourceMap, variables: vars,
+    report: { save, romBytes: 0, runtimeBytes: 0, packBytes: w.len, sections, assets: assetReport, maps: mapReport, variables: p.variables.length, scripts: scriptOffsets.length, strings: strings.length },
+  }
+}
+
+/** Boot bitmap required in every cartridge header by the console's BIOS. */
+const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010464a4af82731ec58c7e83382e3cebf85f4df94ce4b09c194568ac01372a7fc9f844d73a3ca9a615897a327fc039876231dc7610304ae56bf38840040a70efdff52fe036f9530f197fbc08560d68025a963be03014e38e2f9a234ffbb3e0344780090cb88113a9465c07c6387f03cafd625e48b380aac7221d4f807'
+
+/** Joins the prebuilt runtime and a data pack into a bootable cartridge image. */
+export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
+  const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
+  if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
+  if (dv.getUint32(0xd4, true) !== 3) throw new Error('runtime.bin was built for a different data format')
+  const at = dv.getUint32(0xd8, true)
+  const size = at + pack.length
+  if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')
+  if (size > LIMITS.romBytes) throw new Error(`The game is ${(size / 1048576).toFixed(1)} MiB; a cartridge holds at most 32 MiB`)
+  const rom = new Uint8Array(Math.ceil(size / 1024) * 1024).fill(0xff)
+  rom.set(runtime); rom.fill(0, runtime.length, at); rom.set(pack, at)
+  for (let i = 0; i < 156; i++) rom[4 + i] = parseInt(LOGO.slice(i * 2, i * 2 + 2), 16)
+  const ascii = (s: string, n: number, o: number) => { for (let i = 0; i < n; i++) rom[o + i] = s.charCodeAt(i) || 0 }
+  ascii(title.slice(0, 12), 12, 0xa0); ascii(gameCode.padEnd(4, 'X').slice(0, 4), 4, 0xac); ascii('00', 2, 0xb0)
+  rom[0xb2] = 0x96
+  rom.fill(0, 0xb3, 0xc0)
+  let sum = 0
+  for (let i = 0xa0; i < 0xbd; i++) sum -= rom[i]!
+  rom[0xbd] = (sum - 0x19) & 255
+  return rom
+}

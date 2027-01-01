@@ -1,0 +1,56 @@
+# Project format, version 3
+
+A project is a folder of JSON, PNG, XM, MOD and WAV files, made for Git. All TypeScript types are in
+[`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
+
+```
+project.json          name, cartridge title, start scene, player, text, theme, save slots, START menu scene
+variables.json        list of variables
+assets.json           list of graphics, music and sounds with their settings
+story-graph.json      positions of graph boxes that were moved
+assets/*.png          source images
+assets/*.xm|mod|wav   music and sounds; source files are never modified by the engine
+characters/<id>.json
+scenes/<id>.json
+maps/<id>.json        layers, walls, objects with states, variations
+build/                generated; do not commit
+```
+
+## Rules
+
+- **Ids** match `[a-z0-9_]+`, come from the first name an item is given, and never change. Renaming changes
+  only `name`. The file name equals the id.
+- **Paths** are relative to the project folder and use `/`.
+- **Serialisation is deterministic**: two-space indent, fixed key order, numeric arrays on one line. One map
+  row is one line, so painting a tile is a one-line diff. Only changed files are written, atomically.
+- **Text** is UTF-8. Inline tags: `{variable_id}`, `{pause 30}`, `{speed 4}`, `{color text|dim|accent|name}`.
+
+## Commands
+
+```json
+{ "id": "c0k2j9a01", "type": "say", "speaker": "mira", "expression": "", "text": "You're still awake?", "append": false, "noWait": false }
+```
+
+`type` names an entry in [`commands.ts`](packages/core/src/commands.ts), whose `fields` list documents the
+other keys. Blocks nest command lists: `if` has `then` and `else`; `choice` has `options[].commands`.
+Unknown types are kept as they are and reported as errors, never dropped.
+
+## Expressions
+
+A number, `{ "var": "trust" }`, or `{ "op": "ge", "args": [...] }`. Operators: `add sub mul div mod neg not and
+or eq ne lt le gt ge rand`. `and` and `or` take any number of arguments.
+
+## Maps
+
+Layer cells number the 16×16 blocks of the tileset image from the top left; -1 is empty. `collision` is 0
+or 1. An object's `pages` are its states: the last whose `condition` holds is active, `null` always holds. `patches`
+are variations: cells replaced while their condition holds, later ones on top.
+
+## Versions
+
+- 1: first version.
+- 2: `saves.slots` and `menuScene` in `project.json`, optional `persistent` on variables, `story-graph.json`.
+- 3: asset kinds `music` (`loop`, `volume`) and `sound` (`volume`).
+
+`project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
+back on the next save. Newer versions are refused. Any change to stored data needs a version step.

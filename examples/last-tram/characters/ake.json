@@ -1,0 +1,18 @@
+{
+  "id": "ake",
+  "name": "Åke",
+  "displayName": "Åke",
+  "color": "#80b0f0",
+  "expressions": [
+    {
+      "id": "neutral",
+      "name": "neutral",
+      "asset": "ake_neutral"
+    },
+    {
+      "id": "smile",
+      "name": "smile",
+      "asset": "ake_smile"
+    }
+  ]
+}

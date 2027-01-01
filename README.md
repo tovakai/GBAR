@@ -1,0 +1,57 @@
+# Reverie Engine
+
+Make narrative games for the Game Boy Advance without writing code: visual-novel scenes, branching
+dialogue and top-down exploration, exported as a standalone `.gba` ROM.
+
+**Status:** early. Milestones 1 and 2 work, and parts of 3 and 4; see [ROADMAP.md](ROADMAP.md) and [PROGRESS.md](PROGRESS.md).
+ROMs are tested in mGBA, not yet on a physical console.
+
+## Install (Arch Linux)
+
+```sh
+sudo pacman -S --needed nodejs npm rustup webkit2gtk-4.1 mgba-qt
+rustup default stable
+npm install
+```
+
+To change the GBA runtime or run all tests, also install:
+
+```sh
+sudo pacman -S --needed arm-none-eabi-gcc clang lld libmgba chromium libopenmpt
+```
+
+devkitPro is not needed. Authors do not need a compiler at all: the runtime is prebuilt.
+
+## Use
+
+```sh
+npm run desktop                          # desktop editor (first start compiles the shell)
+npm run editor                           # same editor in a browser, http://127.0.0.1:5199, projects in examples/
+npm run demo                             # build the demo to build/last-tram.gba
+npm run reverie -- new my-game           # command line: new, check, build, run
+npm run reverie -- run examples/last-tram
+```
+
+In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
+
+### A first game
+
+1. **Assets:** drop in images. Say what each one is: picture, character sprite, walking sheet or tileset.
+2. **Characters:** create one and give it expressions from your sprites.
+3. **Story:** pick commands on the right. In a text box, Ctrl+Enter starts the next line.
+4. **Maps:** paint tiles, mark walls, double-click with the Objects tool to place things to interact with.
+   An object can have several *states*, and a map several *variations*, chosen by conditions.
+5. **Saving:** make a scene with a choice that runs *Save game*, and select it as the START menu in Project
+   Settings. In the first scene, *Check save* and *Load game* offer to continue. The demo does exactly this.
+6. **Screenplay** in the Story tab shows a scene as plain text: `Mira: Hello.` is dialogue, `- Go in` a choice. Other
+   commands appear as `[[…]]` lines that can be moved or deleted.
+7. **Audio:** import music (MOD, XM) and recordings (WAV, and what your browser can decode). *Play music* and *Play
+   sound* start them.
+8. **Graph** in the Story tab shows how scenes and maps lead to each other; drag between boxes to connect them.
+9. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+
+## Develop
+
+`npm run check` builds the runtime and test runner, type-checks, and runs every test.
+Read [ARCHITECTURE.md](ARCHITECTURE.md) first, then [AGENTS.md](AGENTS.md) for working rules.
+Licence: MIT. The demo's art and text are original and under the same licence.

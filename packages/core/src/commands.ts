@@ -1,0 +1,363 @@
+/** Command registry. A command is defined once, here: its form fields drive the
+ *  editor and reference checking, and `compile` lowers it to IR. Adding a command
+ *  that uses existing opcodes needs no change to the editor or the compiler. */
+import { DIRECTIONS, type Command, type Direction, type Expr } from './model.ts'
+import type { Label, OpName } from './ir.ts'
+
+export type FieldKind =
+  | 'text' | 'longtext' | 'number' | 'bool' | 'enum' | 'character' | 'expression' | 'picture' | 'scene' | 'map'
+  | 'variable' | 'expr' | 'condition' | 'object' | 'music' | 'sound' | 'commands' | 'options' | 'cases' | 'branches'
+export interface Field {
+  key: string; label: string; kind: FieldKind; default: unknown
+  options?: readonly string[]; min?: number; max?: number; optional?: boolean
+  /** The command changes this variable without reading it. */
+  writes?: boolean
+  /** Hide the field unless this returns true. */
+  when?: (c: Command) => boolean
+}
+
+/** What `compile` may use. Implemented by the compiler. */
+export interface Emitter {
+  op(name: OpName, ...args: (number | Label)[]): void
+  label(): Label
+  place(l: Label): void
+  expr(e: Expr): void
+  block(commands: unknown): void
+  /** Runs `body` with `l` as the target of Break. */
+  loop(l: Label, body: () => void): void
+  breakTarget(): Label | undefined
+  hiddenVar(name: string): number
+  saveSlot(n: unknown): number
+  counter(): number
+  ref(kind: 'character' | 'scene' | 'map' | 'variable' | 'picture' | 'music' | 'sound', id: unknown): number
+  expression(character: unknown, expression: unknown): number
+  dialogue(text: unknown, append: boolean): number
+  line(text: unknown): number
+  object(id: unknown): number
+  spawnCheck(map: unknown, x: number, y: number): void
+  error(message: string): void
+  warn(message: string): void
+}
+
+export interface CommandDef {
+  type: string; label: string; group: 'Dialogue' | 'Scene' | 'Logic' | 'Exploration' | 'Audio' | 'Saving' | 'Comment'
+  fields: Field[]
+  /** One-line description for the event list. */
+  summary(c: any): string
+  compile(c: any, e: Emitter): void
+}
+
+const NONE = 0xffff
+const f = (key: string, label: string, kind: FieldKind, def: unknown, extra: Partial<Field> = {}): Field => ({ key, label, kind, default: def, ...extra })
+const frames = (def: number, label = 'Duration (frames)') => f('frames', label, 'number', def, { min: 0, max: 3600 })
+const dirIndex = (d: Direction) => Math.max(0, DIRECTIONS.indexOf(d))
+
+export const POSITIONS = { 'far left': 40, left: 64, center: 120, right: 176, 'far right': 200, custom: -1 } as const
+const posX = (c: any) => (c.position === 'custom' ? c.x : POSITIONS[c.position as keyof typeof POSITIONS] ?? 120)
+const position = [
+  f('position', 'Position', 'enum', 'center', { options: Object.keys(POSITIONS) }),
+  f('x', 'X (centre)', 'number', 120, { min: -64, max: 304, when: (c) => c.position === 'custom' }),
+  f('y', 'Y (feet)', 'number', 160, { min: 0, max: 224 }),
+]
+
+export function exprText(e: Expr | null | undefined): string {
+  if (e === null || e === undefined) return 'always'
+  if (typeof e === 'number') return String(e)
+  if ('var' in e) return e.var || '?'
+  const sym: Record<string, string> = { add: '+', sub: '-', mul: '*', div: '/', mod: '%', and: 'and', or: 'or', eq: '=', ne: '≠', lt: '<', le: '≤', gt: '>', ge: '≥' }
+  if (e.op === 'not') return `not (${exprText(e.args[0])})`
+  if (e.op === 'neg') return `-${exprText(e.args[0])}`
+  if (e.op === 'rand') return `random 0..${typeof e.args[0] === 'number' ? e.args[0] - 1 : exprText(e.args[0]) + '-1'}`
+  const nested = (x: Expr) => (typeof x === 'object' && 'op' in x && (e.op === 'and' || e.op === 'or') && (x.op === 'and' || x.op === 'or') ? `(${exprText(x)})` : exprText(x))
+  return e.args.map(nested).join(` ${sym[e.op]} `)
+}
+const quote = (t: string) => `“${(t ?? '').replace(/\n/g, ' ↵ ')}”`
+
+function say(c: any, e: Emitter, speaker: number) {
+  e.op('SAY', speaker, e.dialogue(c.text, !!c.append), (c.append ? 1 : 0) | (c.noWait ? 2 : 0))
+}
+const sayFlags = [
+  f('append', 'Continue previous text', 'bool', false),
+  f('noWait', 'Do not wait for A', 'bool', false),
+]
+
+const slot = f('slot', 'Slot', 'number', 1, { min: 1, max: 6 })
+
+const DEFS: CommandDef[] = [
+  { type: 'say', label: 'Dialogue', group: 'Dialogue',
+    fields: [f('speaker', 'Speaker', 'character', ''), f('expression', 'Expression', 'expression', '', { optional: true }), f('text', 'Text', 'longtext', ''), ...sayFlags],
+    summary: (c) => `${c.speaker || '?'}${c.expression ? ` (${c.expression})` : ''}: ${quote(c.text)}`,
+    compile(c, e) {
+      const who = e.ref('character', c.speaker)
+      if (c.expression) e.op('EXPRESSION', who, e.expression(c.speaker, c.expression))
+      say(c, e, who)
+    } },
+  { type: 'narration', label: 'Narration', group: 'Dialogue',
+    fields: [f('text', 'Text', 'longtext', ''), ...sayFlags],
+    summary: (c) => quote(c.text), compile: (c, e) => say(c, e, NONE) },
+  { type: 'choice', label: 'Choice', group: 'Dialogue',
+    fields: [
+      f('options', 'Options', 'options', []),
+      f('timeout', 'Time limit (frames, 0 = none)', 'number', 0, { min: 0, max: 3600 }),
+      f('fallback', 'Option when time runs out (1 = first)', 'number', 1, { min: 1, max: 6, when: (c) => Number(c.timeout) > 0 }),
+    ],
+    summary: (c) => `Choice${c.timeout ? ` (${c.timeout} frames)` : ''}`,
+    compile(c, e) {
+      const opts = (c.options ?? []) as { text: string; condition?: Expr | null; commands: Command[] }[]
+      if (!opts.length) { e.error('Choice has no options'); return }
+      if (opts.length > 6) e.error('A choice can show at most 6 options')
+      if (opts.every((o) => o.condition)) e.warn('Every option is conditional; if none applies the choice is skipped')
+      e.op('CHOICE_BEGIN')
+      opts.forEach((o, i) => {
+        const skip = e.label()
+        if (o.condition !== null && o.condition !== undefined) { e.expr(o.condition); e.op('JZ', skip) }
+        e.op('CHOICE_ADD', e.line(o.text), i)
+        e.place(skip)
+      })
+      const fallback = c.timeout ? Math.min(Number(c.fallback) || 1, opts.length) - 1 : 255
+      e.op('CHOICE_SHOW', c.timeout || 0, fallback)
+      const t = e.hiddenVar('choice'), end = e.label()
+      e.op('STORE', t)
+      opts.forEach((o, i) => {
+        const next = e.label()
+        e.op('LOAD', t); e.op('PUSH', i); e.op('EQ'); e.op('JZ', next)
+        e.block(o.commands); e.op('JMP', end); e.place(next)
+      })
+      e.place(end)
+    } },
+  { type: 'textSpeed', label: 'Text speed', group: 'Dialogue',
+    fields: [f('speed', 'Frames per character (0 = instant)', 'number', 2, { min: 0, max: 60 })],
+    summary: (c) => `Text speed ${c.speed}`, compile: (c, e) => e.op('TEXT_SPEED', c.speed) },
+  { type: 'hideBox', label: 'Hide dialogue box', group: 'Dialogue', fields: [], summary: () => 'Hide dialogue box', compile: (_, e) => e.op('HIDE_BOX') },
+
+  { type: 'background', label: 'Background', group: 'Scene',
+    fields: [f('picture', 'Picture (none = black)', 'picture', '', { optional: true }), f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] }), f('keepCharacters', 'Keep characters', 'bool', false)],
+    summary: (c) => `Background ${c.picture || 'black'} (${c.transition})`,
+    compile(c, e) {
+      const pic = c.picture ? e.ref('picture', c.picture) : NONE
+      if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 16) }
+      if (!c.keepCharacters) e.op('HIDE', NONE)
+      e.op('PICTURE', pic)
+      if (c.transition === 'fade') { e.op('WAIT', 2); e.op('FADE', 1, 0, 16) }
+    } },
+  { type: 'showCharacter', label: 'Show character', group: 'Scene',
+    fields: [f('character', 'Character', 'character', ''), f('expression', 'Expression', 'expression', ''), ...position,
+      f('layer', 'Layer (0 = front)', 'number', 1, { min: 0, max: 3 }),
+      f('entrance', 'Entrance', 'enum', 'none', { options: ['none', 'from left', 'from right'] }), frames(24)],
+    summary: (c) => `Show ${c.character || '?'} ${c.expression} at ${c.position}`,
+    compile(c, e) {
+      const n = c.entrance === 'none' ? 0 : c.frames
+      e.op('SHOW', e.ref('character', c.character), e.expression(c.character, c.expression), posX(c), c.y, c.layer, n, c.entrance === 'from left' ? -80 : c.entrance === 'from right' ? 80 : 0)
+    } },
+  { type: 'hideCharacter', label: 'Hide character', group: 'Scene',
+    fields: [f('character', 'Character (none = all)', 'character', '', { optional: true })],
+    summary: (c) => `Hide ${c.character || 'all characters'}`, compile: (c, e) => e.op('HIDE', c.character ? e.ref('character', c.character) : NONE) },
+  { type: 'expression', label: 'Change expression', group: 'Scene',
+    fields: [f('character', 'Character', 'character', ''), f('expression', 'Expression', 'expression', '')],
+    summary: (c) => `${c.character || '?'} looks ${c.expression}`,
+    compile: (c, e) => e.op('EXPRESSION', e.ref('character', c.character), e.expression(c.character, c.expression)) },
+  { type: 'moveCharacter', label: 'Move character', group: 'Scene',
+    fields: [f('character', 'Character', 'character', ''), ...position, frames(30), f('wait', 'Wait until done', 'bool', true)],
+    summary: (c) => `Move ${c.character || '?'} to ${c.position}`,
+    compile: (c, e) => e.op('MOVE', e.ref('character', c.character), posX(c), c.y, c.frames, c.wait ? 1 : 0) },
+  { type: 'fade', label: 'Fade screen', group: 'Scene',
+    fields: [f('direction', 'Direction', 'enum', 'out', { options: ['out', 'in'] }), f('color', 'Colour', 'enum', 'black', { options: ['black', 'white'] }), frames(30)],
+    summary: (c) => `Fade ${c.direction} (${c.color}, ${c.frames})`,
+    compile: (c, e) => e.op('FADE', c.direction === 'in' ? 1 : 0, c.color === 'white' ? 1 : 0, c.frames) },
+  { type: 'flash', label: 'Flash', group: 'Scene', fields: [frames(12)], summary: (c) => `Flash (${c.frames})`, compile: (c, e) => e.op('FLASH', c.frames) },
+  { type: 'shake', label: 'Shake', group: 'Scene',
+    fields: [f('strength', 'Strength (pixels)', 'number', 2, { min: 1, max: 8 }), frames(20)],
+    summary: (c) => `Shake ${c.strength}px (${c.frames})`, compile: (c, e) => e.op('SHAKE', c.strength, c.frames) },
+  { type: 'wait', label: 'Wait', group: 'Scene', fields: [frames(60, 'Frames (60 = 1 second)')], summary: (c) => `Wait ${c.frames} frames`, compile: (c, e) => e.op('WAIT', c.frames) },
+
+  { type: 'setVariable', label: 'Set variable', group: 'Logic',
+    fields: [f('variable', 'Variable', 'variable', ''), f('operation', 'Operation', 'enum', 'set', { options: ['set', 'add', 'subtract', 'toggle'] }), f('value', 'Value', 'expr', 1, { when: (c) => c.operation !== 'toggle' })],
+    summary: (c) => c.operation === 'toggle' ? `Toggle ${c.variable || '?'}` : `${c.variable || '?'} ${{ set: '=', add: '+=', subtract: '-=' }[c.operation as string]} ${exprText(c.value)}`,
+    compile(c, e) {
+      const v = e.ref('variable', c.variable)
+      if (c.operation === 'toggle') { e.op('LOAD', v); e.op('NOT') }
+      else if (c.operation === 'set') e.expr(c.value)
+      else { e.op('LOAD', v); e.expr(c.value); e.op(c.operation === 'add' ? 'ADD' : 'SUB') }
+      e.op('STORE', v)
+    } },
+  { type: 'if', label: 'If / else', group: 'Logic',
+    fields: [f('condition', 'Condition', 'condition', 1), f('then', 'Then', 'commands', []), f('else', 'Else', 'commands', [])],
+    summary: (c) => `If ${exprText(c.condition)}`,
+    compile(c, e) {
+      const no = e.label(), end = e.label()
+      e.expr(c.condition); e.op('JZ', no); e.block(c.then)
+      if ((c.else as Command[] | undefined)?.length) { e.op('JMP', end); e.place(no); e.block(c.else) } else e.place(no)
+      e.place(end)
+    } },
+  { type: 'switch', label: 'Switch', group: 'Logic',
+    fields: [f('variable', 'Variable', 'variable', ''), f('cases', 'Cases', 'cases', []), f('default', 'Otherwise', 'commands', [])],
+    summary: (c) => `Switch on ${c.variable || '?'}`,
+    compile(c, e) {
+      const v = e.ref('variable', c.variable), end = e.label(), t = e.hiddenVar('switch')
+      e.op('LOAD', v); e.op('STORE', t)
+      for (const k of (c.cases ?? []) as { value: number; commands: Command[] }[]) {
+        const next = e.label()
+        e.op('LOAD', t); e.op('PUSH', k.value); e.op('EQ'); e.op('JZ', next)
+        e.block(k.commands); e.op('JMP', end); e.place(next)
+      }
+      e.block(c.default); e.place(end)
+    } },
+  { type: 'random', label: 'Random branch', group: 'Logic',
+    fields: [f('branches', 'Branches', 'branches', [])], summary: () => 'Random branch',
+    compile(c, e) {
+      const bs = (c.branches ?? []) as { weight: number; commands: Command[] }[]
+      const total = bs.reduce((n, b) => n + Math.max(0, b.weight), 0)
+      if (!total) { e.error('Random branch needs at least one branch with weight above 0'); return }
+      const t = e.hiddenVar('random'), end = e.label()
+      e.op('PUSH', total); e.op('RAND'); e.op('STORE', t)
+      let acc = 0
+      for (const b of bs) {
+        acc += Math.max(0, b.weight)
+        const next = e.label()
+        e.op('LOAD', t); e.op('PUSH', acc); e.op('LT'); e.op('JZ', next)
+        e.block(b.commands); e.op('JMP', end); e.place(next)
+      }
+      e.place(end)
+    } },
+  { type: 'repeat', label: 'Repeat', group: 'Logic',
+    fields: [f('mode', 'Mode', 'enum', 'times', { options: ['times', 'while', 'forever'] }), f('times', 'Times', 'number', 3, { min: 1, max: 10000, when: (c) => c.mode === 'times' }),
+      f('condition', 'While', 'condition', 1, { when: (c) => c.mode === 'while' }), f('commands', 'Commands', 'commands', [])],
+    summary: (c) => c.mode === 'times' ? `Repeat ${c.times} times` : c.mode === 'while' ? `While ${exprText(c.condition)}` : 'Repeat forever',
+    compile(c, e) {
+      const top = e.label(), end = e.label()
+      if (c.mode === 'times') {
+        const n = e.counter()
+        e.op('PUSH', c.times); e.op('STORE', n); e.place(top)
+        e.op('LOAD', n); e.op('JZ', end)
+        e.op('LOAD', n); e.op('PUSH', 1); e.op('SUB'); e.op('STORE', n)
+      } else { e.place(top); if (c.mode === 'while') { e.expr(c.condition); e.op('JZ', end) } }
+      e.loop(end, () => e.block(c.commands))
+      if (c.mode !== 'times' && !yields(c.commands)) e.warn('This loop never waits for time or input; the game will appear frozen while it runs')
+      e.op('JMP', top); e.place(end)
+    } },
+  { type: 'break', label: 'Break', group: 'Logic', fields: [], summary: () => 'Break out of loop',
+    compile(_, e) { const l = e.breakTarget(); if (l) e.op('JMP', l); else e.error('Break is not inside a Repeat') } },
+  { type: 'callScene', label: 'Call scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Call ${c.scene || '?'}`, compile: (c, e) => e.op('CALL', e.ref('scene', c.scene)) },
+  { type: 'gotoScene', label: 'Go to scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Go to ${c.scene || '?'}`, compile: (c, e) => e.op('GOTO', e.ref('scene', c.scene)) },
+  { type: 'return', label: 'Return', group: 'Logic', fields: [], summary: () => 'Return', compile: (_, e) => e.op('RET') },
+  { type: 'endGame', label: 'End game', group: 'Logic', fields: [], summary: () => 'End game (restart)',
+    compile(_, e) { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 40); e.op('END_GAME') } },
+
+  { type: 'changeMap', label: 'Change map', group: 'Exploration',
+    fields: [f('map', 'Map', 'map', ''), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 }),
+      f('direction', 'Facing', 'enum', 'keep', { options: ['keep', ...DIRECTIONS] }), f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] })],
+    summary: (c) => `Go to map ${c.map || '?'} (${c.x}, ${c.y})`,
+    compile(c, e) {
+      const m = e.ref('map', c.map)
+      e.spawnCheck(c.map, c.x, c.y)
+      if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 12) }
+      e.op('MAP', m, c.x, c.y, c.direction === 'keep' ? 255 : dirIndex(c.direction))
+      if (c.transition === 'fade') { e.op('WAIT', 3); e.op('FADE', 1, 0, 12) }
+    } },
+  { type: 'enterExploration', label: 'Enter exploration mode', group: 'Exploration',
+    fields: [f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] })], summary: () => 'Return to the map',
+    compile(c, e) {
+      if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 12) }
+      e.op('EXPLORE')
+      if (c.transition === 'fade') { e.op('WAIT', 3); e.op('FADE', 1, 0, 12) }
+    } },
+  { type: 'enterNarrative', label: 'Enter narrative mode', group: 'Scene', fields: [], summary: () => 'Leave the map (black screen)', compile: (_, e) => e.op('NARRATIVE') },
+  { type: 'walk', label: 'Walk', group: 'Exploration',
+    fields: [f('object', 'Who', 'object', 'player'), f('direction', 'Direction', 'enum', 'down', { options: DIRECTIONS }), f('cells', 'Cells', 'number', 1, { min: 1, max: 255 }), f('wait', 'Wait until done', 'bool', true)],
+    summary: (c) => `${c.object} walks ${c.direction} ×${c.cells}`,
+    compile: (c, e) => e.op('WALK', e.object(c.object), dirIndex(c.direction), c.cells, c.wait ? 1 : 0) },
+  { type: 'face', label: 'Turn', group: 'Exploration',
+    fields: [f('object', 'Who', 'object', 'player'), f('direction', 'Direction', 'enum', 'down', { options: [...DIRECTIONS, 'toward player'] })],
+    summary: (c) => `${c.object} faces ${c.direction}`,
+    compile: (c, e) => e.op('FACE', e.object(c.object), c.direction === 'toward player' ? 254 : dirIndex(c.direction)) },
+  { type: 'teleport', label: 'Teleport', group: 'Exploration',
+    fields: [f('object', 'Who', 'object', 'player'), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 })],
+    summary: (c) => `${c.object} jumps to (${c.x}, ${c.y})`, compile: (c, e) => e.op('TELEPORT', e.object(c.object), c.x, c.y) },
+  { type: 'playMusic', label: 'Play music', group: 'Audio',
+    fields: [f('music', 'Music', 'music', ''), f('frames', 'Fade out the old music (frames)', 'number', 30, { min: 0, max: 3600 })],
+    summary: (c) => `Play ${c.music || '?'}`, compile: (c, e) => e.op('MUSIC', e.ref('music', c.music), c.frames) },
+  { type: 'stopMusic', label: 'Stop music', group: 'Audio', fields: [frames(60, 'Fade out (frames)')],
+    summary: (c) => `Stop the music (${c.frames})`, compile: (c, e) => e.op('MUSIC', NONE, c.frames) },
+  { type: 'musicVolume', label: 'Music volume', group: 'Audio',
+    fields: [f('volume', 'Volume (percent)', 'number', 50, { min: 0, max: 100 }), frames(30)],
+    summary: (c) => `Music volume ${c.volume}%`, compile: (c, e) => e.op('MUSIC_VOLUME', c.volume, c.frames) },
+  { type: 'playSound', label: 'Play sound', group: 'Audio',
+    fields: [f('sound', 'Sound', 'sound', ''), f('volume', 'Volume (percent)', 'number', 100, { min: 0, max: 100 }), f('side', 'Side', 'enum', 'center', { options: ['left', 'center', 'right'] })],
+    summary: (c) => `Sound ${c.sound || '?'}`, compile: (c, e) => e.op('SOUND', e.ref('sound', c.sound), c.volume, { left: 16, center: 64, right: 112 }[c.side as string] ?? 64) },
+  { type: 'saveGame', label: 'Save game', group: 'Saving',
+    fields: [slot, f('saved', 'After saving', 'commands', []), f('failed', 'If saving failed', 'commands', [])],
+    summary: (c) => `Save to slot ${c.slot}`,
+    compile(c, e) {
+      const t = e.hiddenVar('save'), bad = e.label(), end = e.label()
+      e.op('SAVE', e.saveSlot(c.slot)); e.op('STORE', t)
+      // 2 means the player has just loaded this save: go straight on.
+      e.op('LOAD', t); e.op('PUSH', 2); e.op('EQ'); e.op('NOT'); e.op('JZ', end)
+      e.op('LOAD', t); e.op('JZ', bad); e.block(c.saved); e.op('JMP', end)
+      e.place(bad); e.block(c.failed); e.place(end)
+    } },
+  { type: 'loadGame', label: 'Load game', group: 'Saving',
+    fields: [slot, f('failed', 'If there is no usable save', 'commands', [])],
+    summary: (c) => `Load slot ${c.slot}`,
+    compile(c, e) {
+      const s = e.saveSlot(c.slot), bad = e.label()
+      e.op('HAS_SAVE', s); e.op('JZ', bad)
+      e.op('HIDE_BOX'); e.op('FADE', 0, 0, 16); e.op('RESTORE', s); e.op('POP'); e.op('FADE', 1, 0, 16)
+      e.place(bad); e.block(c.failed)
+    } },
+  { type: 'checkSave', label: 'Check save', group: 'Saving',
+    fields: [slot, f('variable', 'Store 1 if a save exists, else 0, in', 'variable', '', { writes: true })],
+    summary: (c) => `${c.variable || '?'} = slot ${c.slot} has a save`,
+    compile(c, e) { e.op('HAS_SAVE', e.saveSlot(c.slot)); e.op('STORE', e.ref('variable', c.variable)) } },
+  { type: 'comment', label: 'Comment', group: 'Comment', fields: [f('text', 'Text', 'longtext', '')], summary: (c) => `// ${c.text}`, compile() {} },
+]
+
+const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame'])
+function yields(cmds: unknown): boolean {
+  return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
+}
+
+export const COMMANDS = new Map(DEFS.map((d) => [d.type, d]))
+export const COMMAND_LIST: readonly CommandDef[] = DEFS
+
+export interface ChildList { label: string; commands: Command[]; path: (string | number)[] }
+/** All nested command lists of a command, in display order. */
+export function childLists(c: Command): ChildList[] {
+  const def = COMMANDS.get(c.type), out: ChildList[] = []
+  for (const fd of def?.fields ?? []) {
+    const v = c[fd.key]
+    if (fd.kind === 'commands') out.push({ label: fd.label, commands: (v as Command[]) ?? [], path: [fd.key] })
+    if (fd.kind === 'options') ((v as any[]) ?? []).forEach((o, i) => out.push({ label: `“${o.text}”${o.condition ? ` if ${exprText(o.condition)}` : ''}`, commands: o.commands, path: [fd.key, i, 'commands'] }))
+    if (fd.kind === 'cases') ((v as any[]) ?? []).forEach((o, i) => out.push({ label: `Case ${o.value}`, commands: o.commands, path: [fd.key, i, 'commands'] }))
+    if (fd.kind === 'branches') ((v as any[]) ?? []).forEach((o, i) => out.push({ label: `Weight ${o.weight}`, commands: o.commands, path: [fd.key, i, 'commands'] }))
+  }
+  return out
+}
+export function walkCommands(list: Command[], visit: (c: Command) => void): void {
+  for (const c of list) { visit(c); for (const l of childLists(c)) walkCommands(l.commands, visit) }
+}
+
+/** Evaluates an expression in the editor, with the runtime's semantics. */
+export function evalExpr(e: Expr | null, get: (id: string) => number): number {
+  if (e === null) return 1
+  if (typeof e === 'number') return e
+  if ('var' in e) return get(e.var)
+  const v = e.args.map((a) => evalExpr(a, get)), [a = 0, b = 0] = v
+  switch (e.op) {
+    case 'add': return v.reduce((x, y) => (x + y) | 0)
+    case 'sub': return (a - b) | 0
+    case 'mul': return Math.imul(a, b)
+    case 'div': return b ? (a / b) | 0 : 0
+    case 'mod': return b ? a % b : 0
+    case 'neg': return -a | 0
+    case 'not': return a ? 0 : 1
+    case 'and': return v.every((x) => x) ? 1 : 0
+    case 'or': return v.some((x) => x) ? 1 : 0
+    case 'eq': return +(a === b)
+    case 'ne': return +(a !== b)
+    case 'lt': return +(a < b)
+    case 'le': return +(a <= b)
+    case 'gt': return +(a > b)
+    case 'ge': return +(a >= b)
+    case 'rand': return 0
+  }
+}

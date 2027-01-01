@@ -1,0 +1,409 @@
+/* Top-down exploration: map, actors, conditional pages and patches. */
+#include "rv.h"
+
+enum { DIR_DOWN, DIR_LEFT, DIR_RIGHT, DIR_UP };
+static const s8 DX[4] = {0, -1, 1, 0}, DY[4] = {1, 0, 0, -1};
+
+typedef struct {
+    s16 cx, cy;        /* cell */
+    s16 px, py;        /* pixel position of the cell's top-left */
+    const RvSheet *sheet;
+    const RvPage *page;
+    u8 dir, w, h, speed;
+    u8 anim, moving, steps, walk_dir;
+    u8 slot, pal, idle, script_ctl;
+    u16 drawn;         /* sheet frame currently in VRAM, NONE = reload */
+} Actor;
+
+static EWRAM_BSS Actor act[MAX_OBJECTS + 1]; /* 0 = player */
+static EWRAM_BSS u16 layers[3][MAX_CELLS];
+static EWRAM_BSS u8 solid[MAX_CELLS];
+static const RvMap *map;
+static const RvObject *objs;
+static u16 n_act;
+static u32 patch_mask;
+static u8 vram_ready, enter_pending, menu_pressed;
+static s16 view_tx, view_ty;
+static u8 view_valid;
+static const RvSheet *pal_sheet[12];
+static s8 leave_from; /* object whose region the player is standing in, -1 none */
+
+void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = 0; leave_from = -1; rv_debug.map = RV_NONE16; }
+
+static u32 cell_at(s32 x, s32 y) { return (u32)y * map->w + (u32)x; }
+static int inside(s32 x, s32 y) { return x >= 0 && y >= 0 && x < map->w && y < map->h; }
+
+/* --- Conditional state ---------------------------------------------------- */
+static void set_sheet(Actor *a, u16 id) {
+    const RvSheet *s = id < hdr->n_sheets ? at(table(hdr->o_sheets, id)) : NULL;
+    if (s != a->sheet) { a->sheet = s; a->drawn = RV_NONE16; a->anim = 0; }
+}
+
+static void select_page(u32 i, int reset) {
+    const RvObject *o = &objs[i - 1];
+    const RvPage *p = at(o->o_pages), *best = NULL;
+    for (u32 k = 0; k < o->n_pages; k++) /* last matching page wins */
+        if (p[k].cond == RV_NONE32 || vm_eval(p[k].cond)) best = &p[k];
+    Actor *a = &act[i];
+    if (best == a->page && !reset) return;
+    a->page = best;
+    if (!best) { a->sheet = NULL; return; }
+    set_sheet(a, best->sheet);
+    a->dir = best->dir;
+    a->speed = best->speed;
+    if (reset && best->trigger == TRIG_AUTO) enter_pending = 1;
+}
+
+static void apply_patches(int force) {
+    const RvPatch *p = at(map->o_patches);
+    u32 mask = 0;
+    for (u32 i = 0; i < map->n_patches; i++) if (vm_eval(p[i].cond)) mask |= 1u << i;
+    if (mask == patch_mask && !force) return;
+    patch_mask = mask;
+    u32 cells = (u32)map->w * map->h;
+    const u16 *src = at(map->o_layers);
+    for (u32 l = 0; l < 3; l++) hw_copy(layers[l], src + l * ((cells + 1) & ~1u), (cells * 2 + 3) & ~3u);
+    hw_copy(solid, at(map->o_collision), (cells + 3) & ~3u);
+    for (u32 i = 0; i < map->n_patches; i++) {
+        if (!(mask >> i & 1)) continue;
+        const RvPatchCell *c = at(p[i].o_cells);
+        for (u32 k = 0; k < p[i].n_cells; k++) {
+            if (c[k].layer < 3) layers[c[k].layer][c[k].cell] = c[k].value;
+            else solid[c[k].cell] = c[k].value;
+        }
+    }
+    view_valid = 0;
+}
+
+static void refresh(int reset) {
+    apply_patches(reset);
+    for (u32 i = 1; i < n_act; i++) select_page(i, reset);
+    /* VRAM slots and palette banks follow the set of visible sheets. */
+    u32 slot = 0, pals = 0;
+    for (u32 i = 0; i < n_act; i++) {
+        Actor *a = &act[i];
+        if (!a->sheet) continue;
+        if (slot >= MAX_ACTORS) { rv_debug.error = ERR_NO_SLOT; a->sheet = NULL; continue; }
+        if (a->slot != slot) { a->slot = slot; a->drawn = RV_NONE16; }
+        slot++;
+        u32 k = 0;
+        while (k < pals && pal_sheet[k] != a->sheet) k++;
+        if (k == pals) {
+            if (pals >= ARRAY_LEN(pal_sheet)) { rv_debug.error = ERR_NO_SLOT; k = 0; }
+            else {
+                pal_sheet[pals++] = a->sheet;
+                video_queue(PALRAM + 256 + k * 16, at(a->sheet->o_palette), 32);
+            }
+        }
+        a->pal = k;
+    }
+}
+
+/* --- Map loading ---------------------------------------------------------- */
+static void camera(void) {
+    s32 mw = map->w * 16, mh = map->h * 16;
+    s32 x = act[0].px + 8 - 120, y = act[0].py + 8 - 80;
+    if (x > mw - 240) x = mw - 240;
+    if (x < 0) x = mw < 240 ? (mw - 240) / 2 : 0;
+    if (y > mh - 160) y = mh - 160;
+    if (y < 0) y = mh < 160 ? (mh - 160) / 2 : 0;
+    cam_x = x; cam_y = y;
+}
+
+static void place(Actor *a, s32 x, s32 y) {
+    a->cx = x; a->cy = y; a->px = x * 16; a->py = y * 16;
+    a->moving = a->steps = 0;
+}
+
+static int region_at(s32 x, s32 y, u8 trigger) {
+    for (u32 i = 1; i < n_act; i++) {
+        const Actor *a = &act[i];
+        if (a->page && a->page->trigger == trigger && x >= a->cx && y >= a->cy && x < a->cx + a->w && y < a->cy + a->h) return (int)i;
+    }
+    return -1;
+}
+
+void world_load(u16 id, u16 x, u16 y, u8 dir) {
+    if (id >= hdr->n_maps) { rv_debug.error = ERR_BAD_REF; return; }
+    map = at(table(hdr->o_maps, id));
+    objs = at(map->o_objects);
+    n_act = map->n_objects + 1;
+    rv_debug.map = id;
+    u8 keep = act[0].dir;
+    for (u32 i = 0; i < n_act; i++) { act[i] = (Actor){0}; act[i].drawn = RV_NONE16; act[i].slot = 0xFF; act[i].w = act[i].h = 1; }
+    place(&act[0], x, y);
+    act[0].dir = dir > 3 ? keep : dir;
+    act[0].speed = hdr->player_speed;
+    set_sheet(&act[0], hdr->player_sheet);
+    for (u32 i = 1; i < n_act; i++) {
+        place(&act[i], objs[i - 1].x, objs[i - 1].y);
+        act[i].w = objs[i - 1].w; act[i].h = objs[i - 1].h;
+    }
+    enter_pending = 0;
+    refresh(1);
+    if (map->enter_script != RV_NONE16) enter_pending = 1;
+    vars_dirty = 0;
+    vram_ready = 0;
+    leave_from = region_at(x, y, TRIG_LEAVE);
+    world_show();
+}
+
+/* Puts the loaded map (back) on screen. World state lives in EWRAM, so coming
+ * back from a narrative sequence resumes exactly where the player stood. */
+void world_show(void) {
+    if (!map) { rv_debug.error = ERR_BAD_REF; return; }
+    if (video_mode == MODE_EXPLORE && vram_ready) return;
+    chars_reset();
+    video_set_explore();
+    video_queue(PALRAM, at(map->o_palette), map->n_palettes * 32);
+    video_queue(VRAM, at(map->o_tiles), map->n_tiles * 32);
+    vram_ready = 1;
+    view_valid = 0;
+}
+
+void world_resume(void) { if (map && video_mode != MODE_EXPLORE) world_show(); }
+
+/* --- Background streaming -------------------------------------------------- */
+IWRAM_CODE static void draw_tiles(s32 tx, s32 ty, s32 w, s32 h) {
+    const u16 *meta = (const u16 *)(pack + map->o_meta);
+    s32 mw = map->w, mh = map->h;
+    for (s32 y = ty; y < ty + h; y++)
+        for (s32 x = tx; x < tx + w; x++) {
+            u32 d = (u32)(y & 31) * 32 + (u32)(x & 31);
+            s32 cx = x >> 1, cy = y >> 1;
+            if (cx < 0 || cy < 0 || cx >= mw || cy >= mh) {
+                shadow_map[0][d] = shadow_map[1][d] = shadow_map[2][d] = 0;
+                continue;
+            }
+            s32 c = cy * mw + cx, q = (y & 1) * 2 + (x & 1);
+            /* BG1 = foreground, BG2 = detail, BG3 = ground */
+            shadow_map[2][d] = meta[layers[0][c] * 4 + q];
+            shadow_map[1][d] = meta[layers[1][c] * 4 + q];
+            shadow_map[0][d] = meta[layers[2][c] * 4 + q];
+        }
+    shadow_dirty = 1;
+}
+
+static void stream(void) {
+    s32 tx = cam_x >> 3, ty = cam_y >> 3;
+    s32 dx = tx - view_tx, dy = ty - view_ty;
+    if (!view_valid || dx > 1 || dx < -1 || dy > 1 || dy < -1) draw_tiles(tx - 1, ty - 1, 32, 23);
+    else {
+        if (dx) draw_tiles(dx > 0 ? tx + 30 : tx - 1, ty - 1, 1, 23);
+        if (dy) draw_tiles(tx - 1, dy > 0 ? ty + 21 : ty - 1, 32, 1);
+    }
+    view_tx = tx; view_ty = ty; view_valid = 1;
+}
+
+/* --- Movement -------------------------------------------------------------- */
+static int blocked(u32 self, s32 x, s32 y) {
+    if (!inside(x, y) || solid[cell_at(x, y)]) return 1;
+    for (u32 i = 0; i < n_act; i++) {
+        if (i == self) continue;
+        const Actor *a = &act[i];
+        if (i && !(a->page && (a->page->flags & PAGE_SOLID))) continue;
+        if (x >= a->cx && y >= a->cy && x < a->cx + a->w && y < a->cy + a->h) return 1;
+    }
+    return 0;
+}
+
+static void begin_step(Actor *a, u8 dir) {
+    a->dir = dir; a->walk_dir = dir;
+    a->cx += DX[dir]; a->cy += DY[dir];
+    a->moving = 1;
+}
+
+/* Returns 1 on the frame an actor arrives in its cell. */
+static int glide(Actor *a) {
+    if (!a->moving) { a->anim = 0; return 0; }
+    s32 tx = a->cx * 16, ty = a->cy * 16, v = a->speed ? a->speed : 1;
+    a->anim++;
+    a->px += DX[a->walk_dir] * v; a->py += DY[a->walk_dir] * v;
+    s32 left = (tx - a->px) * DX[a->walk_dir] + (ty - a->py) * DY[a->walk_dir];
+    if (left > 0) return 0;
+    a->px = tx; a->py = ty; a->moving = 0;
+    return 1;
+}
+
+static void run_page(u32 i) {
+    const RvPage *p = act[i].page;
+    if (!p || p->script == RV_NONE32) return;
+    if ((p->flags & PAGE_FACE_PLAYER) && act[i].sheet) world_face(i, 0xFE);
+    vm_start(p->script);
+}
+
+static int interact(void) {
+    s32 fx = act[0].cx + DX[act[0].dir], fy = act[0].cy + DY[act[0].dir];
+    int i = region_at(fx, fy, TRIG_ACTION);
+    if (i < 0) i = region_at(act[0].cx, act[0].cy, TRIG_ACTION);
+    if (i < 0) return 0;
+    run_page(i);
+    return 1;
+}
+
+static int arrived(void) {
+    s32 x = act[0].cx, y = act[0].cy;
+    int now = region_at(x, y, TRIG_LEAVE);
+    if (leave_from >= 0 && leave_from != now) {
+        int i = leave_from;
+        leave_from = now;
+        run_page(i);
+        if (vm_active()) return 1;
+    }
+    leave_from = now;
+    int i = region_at(x, y, TRIG_ENTER);
+    if (i < 0) return 0;
+    run_page(i);
+    return vm_active();
+}
+
+static void player_input(void) {
+    Actor *p = &act[0];
+    if (keys_new & K_START) menu_pressed = 1; /* remembered until the step ends */
+    if (p->moving) return;
+    if (keys_new & K_A && interact()) return;
+    int menu = menu_pressed;
+    menu_pressed = 0;
+    if (menu && hdr->menu_script != RV_NONE16) { vm_menu(); return; }
+    static const u16 K[4] = {K_DOWN, K_LEFT, K_RIGHT, K_UP};
+    int dir = -1;
+    /* Newest press wins; otherwise keep heading the same way while held. */
+    for (int d = 0; d < 4; d++) if (keys_new & K[d]) dir = d;
+    if (dir < 0 && keys & K[p->dir]) dir = p->dir;
+    for (int d = 0; dir < 0 && d < 4; d++) if (keys & K[d]) dir = d;
+    if (dir < 0) return;
+    p->dir = dir;
+    if (!blocked(0, p->cx + DX[dir], p->cy + DY[dir])) begin_step(p, dir);
+}
+
+static void wander(u32 i) {
+    Actor *a = &act[i];
+    if (a->moving || !a->page || a->page->move != MOVE_WANDER) return;
+    if (a->idle) { a->idle--; return; }
+    u32 r = rng_next();
+    a->idle = 40 + (r >> 8 & 63);
+    u8 d = r & 3;
+    a->dir = d;
+    if (!blocked(i, a->cx + DX[d], a->cy + DY[d])) begin_step(a, d);
+}
+
+/* Scripted walking continues while a script runs and ignores collision, so a
+ * cutscene can never stall on a badly placed object. */
+void world_walk(u8 o, u8 dir, u8 cells) {
+    if (o >= n_act || dir > 3) return;
+    act[o].dir = dir;
+    if (act[o].moving) { act[o].px = act[o].cx * 16; act[o].py = act[o].cy * 16; act[o].moving = 0; }
+    act[o].steps = cells;
+}
+int world_walking(void) {
+    for (u32 i = 0; i < n_act; i++) if (act[i].steps || act[i].moving) return 1;
+    return 0;
+}
+void world_face(u8 o, u8 dir) {
+    if (o >= n_act) return;
+    if (dir == 0xFE) {
+        s32 dx = act[0].cx - act[o].cx, dy = act[0].cy - act[o].cy;
+        s32 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+        dir = ax > ay ? (dx < 0 ? DIR_LEFT : DIR_RIGHT) : (dy < 0 ? DIR_UP : DIR_DOWN);
+    }
+    act[o].dir = dir & 3;
+}
+void world_teleport(u8 o, u16 x, u16 y) { if (o < n_act) place(&act[o], x, y); }
+
+void world_update(void) {
+    if (!map) return;
+    if (vars_dirty) { vars_dirty = 0; refresh(0); }
+    if (video_mode != MODE_EXPLORE) return;
+    int player_arrived = 0;
+    for (u32 i = 0; i < n_act; i++) {
+        Actor *a = &act[i];
+        if (a->steps && !a->moving) { a->steps--; begin_step(a, a->dir); }
+        if (glide(a) && !i) player_arrived = 1;
+    }
+    if (!vm_active() && enter_pending) {
+        enter_pending = 0;
+        if (map->enter_script != RV_NONE16) vm_start(table(hdr->o_scripts, map->enter_script));
+        else for (u32 i = 1; i < n_act && !vm_active(); i++)
+            if (act[i].page && act[i].page->trigger == TRIG_AUTO) run_page(i);
+    }
+    if (!vm_active()) {
+        if (!player_arrived || !arrived()) player_input();
+        for (u32 i = 1; i < n_act; i++) wander(i);
+    }
+    camera();
+    rv_debug.player_x = act[0].cx; rv_debug.player_y = act[0].cy;
+}
+
+/* --- Drawing --------------------------------------------------------------- */
+static void draw_actor(Actor *a) {
+    const RvSheet *s = a->sheet;
+    if (!s) return;
+    u32 f = 0;
+    if (a->moving && s->frames > 1) { /* stand, step A, stand, step B, ... */
+        u32 k = (a->anim / (s->frame_time ? s->frame_time : 8)) & 3;
+        f = k & 1 ? (k == 1 || s->frames < 3 ? 1 : 2) : 0;
+    }
+    if (s->dirs == 4) f += a->dir * s->frames;
+    u32 tile = a->slot * 16u;
+    if (a->drawn != f) {
+        a->drawn = f;
+        u32 n = s->tiles_per_frame * 32u;
+        video_queue(OBJ_TILES + tile * 32, (const u8 *)at(s->o_tiles) + f * n, n);
+    }
+    /* Feet stand on the cell: taller art extends upward. */
+    s32 x = a->px + 8 - s->w / 2 - cam_x, y = a->py + 16 - s->h - cam_y;
+    video_obj(x, y, s->shape << 14, s->size << 14, tile | 2 << 10 | a->pal << 12);
+}
+
+void world_draw(void) {
+    if (!map || video_mode != MODE_EXPLORE) return;
+    stream();
+    /* Lower OAM index draws in front: emit actors from bottom to top. */
+    u8 order[MAX_ACTORS]; u32 n = 0;
+    for (u32 i = 0; i < n_act; i++) {
+        if (!act[i].sheet || n >= MAX_ACTORS) continue;
+        u32 k = n++;
+        while (k && act[order[k - 1]].py < act[i].py) { order[k] = order[k - 1]; k--; }
+        order[k] = i;
+    }
+    for (u32 k = 0; k < n; k++) draw_actor(&act[order[k]]);
+}
+
+/* --- Saved state ------------------------------------------------------------ */
+void world_save_ref(void) { sv_put(map ? key_of(KEY_MAP, rv_debug.map) : 0); }
+int world_check(void) { u32 k = sv_get(); return !k || key_find(KEY_MAP, k) != RV_NONE16; }
+
+void world_save(void) {
+    if (!map) return;
+    sv_put(n_act - 1u);
+    sv_put(enter_pending);
+    for (u32 i = 0; i < n_act; i++) {
+        sv_put(i ? objs[i - 1].key : 0);
+        /* Cells fit 13 bits (at most 8192 per map); steps still to walk are not kept. */
+        sv_put((u32)act[i].cx | (u32)act[i].cy << 14 | (u32)act[i].dir << 28);
+    }
+}
+
+void world_load_state(u32 map_key) {
+    world_reset();
+    if (!map_key) return;
+    u32 n = sv_get(), pending = sv_get();
+    sv_get();
+    u32 p = sv_get();
+    u32 id = key_find(KEY_MAP, map_key);
+    const RvMap *m = at(table(hdr->o_maps, id));
+    s32 x = p & 0x3FFF, y = p >> 14 & 0x3FFF;
+    if (x >= m->w) x = m->w - 1; /* the map may have shrunk since */
+    if (y >= m->h) y = m->h - 1;
+    world_load(id, x, y, p >> 28);
+    enter_pending = pending;
+    for (; n; n--) {
+        u32 key = sv_get(), q = sv_get();
+        s32 ox = q & 0x3FFF, oy = q >> 14 & 0x3FFF;
+        for (u32 i = 1; i < n_act; i++) {
+            if (objs[i - 1].key != key || ox >= map->w || oy >= map->h) continue;
+            place(&act[i], ox, oy);
+            act[i].dir = q >> 28 & 3;
+        }
+    }
+}

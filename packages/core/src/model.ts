@@ -1,0 +1,113 @@
+/** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
+export const PROJECT_VERSION = 3
+
+export type Direction = 'down' | 'left' | 'right' | 'up'
+export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
+
+/** Expressions are structured, never source text, so references survive renames. */
+export type Expr = number | { var: string } | { op: ExprOp; args: Expr[] }
+export type ExprOp =
+  | 'add' | 'sub' | 'mul' | 'div' | 'mod' | 'neg' | 'not' | 'and' | 'or'
+  | 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge' | 'rand'
+
+/** `type` selects an entry in the command registry; other keys are its fields. */
+export interface Command { id: string; type: string; [field: string]: unknown }
+
+export interface ProjectMeta {
+  format: 'reverie-project'; version: number
+  id: string; name: string; romTitle: string; gameCode: string
+  startScene: string
+  player: { sheet: string | null; speed: number }
+  text: { framesPerChar: number }
+  theme: Theme
+  /** Number of save slots. Fewer slots leave more room in each. */
+  saves: { slots: number }
+  /** Scene that runs when START is pressed while exploring. */
+  menuScene: string | null
+}
+export interface Theme { box: string; text: string; shadow: string; border: string; outline: string; accent: string; selection: string }
+export const DEFAULT_THEME: Theme = {
+  box: '#181828', text: '#f0f0e8', shadow: '#383850', border: '#7878a0', outline: '#080810', accent: '#f8c860', selection: '#303058',
+}
+
+export interface Variable { id: string; name: string; kind: 'flag' | 'number' | 'enum'; initial: number; values?: string[]; note?: string
+  /** Shared by all save slots and kept when the game restarts. */
+  persistent?: boolean }
+export interface Expression { id: string; name: string; asset: string }
+export interface Character { id: string; name: string; displayName: string; color: string; expressions: Expression[] }
+export interface Scene { id: string; name: string; commands: Command[] }
+
+export type LayerName = 'ground' | 'detail' | 'foreground'
+export const LAYERS: LayerName[] = ['ground', 'detail', 'foreground']
+export type Trigger = 'action' | 'enter' | 'leave' | 'auto' | 'none'
+export const TRIGGERS: Trigger[] = ['action', 'enter', 'leave', 'auto', 'none']
+
+export interface ObjectPage {
+  id: string; condition: Expr | null; sheet: string | null; direction: Direction; trigger: Trigger
+  solid: boolean; facePlayer: boolean; movement: 'still' | 'wander'; speed: number; commands: Command[]
+}
+export interface MapObject { id: string; name: string; x: number; y: number; width: number; height: number; pages: ObjectPage[] }
+export interface PatchCell { layer: LayerName | 'collision'; x: number; y: number; tile: number }
+export interface MapPatch { id: string; name: string; condition: Expr; cells: PatchCell[] }
+/** Layer cells index 16x16 blocks of the tileset image, left-to-right; -1 = empty. */
+export interface GameMap {
+  id: string; name: string; tileset: string; width: number; height: number
+  layers: Record<LayerName, number[][]>; collision: number[][]
+  objects: MapObject[]; patches: MapPatch[]; onEnter: Command[]
+}
+
+interface AssetBase { id: string; name: string; file: string }
+export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boolean; colors: number }
+export interface SpriteAsset extends AssetBase { kind: 'sprite'; dither: boolean }
+export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; frameTime: number }
+export interface TilesetAsset extends AssetBase { kind: 'tileset' }
+/** MOD, XM or WAV. Volumes are percentages. */
+export interface MusicAsset extends AssetBase { kind: 'music'; loop: boolean; volume: number }
+/** WAV. */
+export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number }
+export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | MusicAsset | SoundAsset
+export type AssetKind = Asset['kind']
+
+export interface Project {
+  meta: ProjectMeta; variables: Variable[]; characters: Character[]; scenes: Scene[]; maps: GameMap[]; assets: Asset[]
+  /** Story graph positions of boxes the author has moved, by `scene/<id>` or `map/<id>`. */
+  graph: Record<string, [number, number]>
+}
+
+let counter = 0
+export function newId(): string {
+  const r = globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36).padStart(7, '0')
+  return `c${r}${(counter++ % 1296).toString(36).padStart(2, '0')}`
+}
+
+/** Readable stable id: derived from the first name, then never changed. */
+export function slug(name: string, taken: Iterable<string>): string {
+  const base = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'item'
+  const set = new Set(taken)
+  let id = base
+  for (let n = 2; set.has(id); n++) id = `${base}_${n}`
+  return id
+}
+
+export function emptyPage(): ObjectPage {
+  return { id: newId(), condition: null, sheet: null, direction: 'down', trigger: 'action', solid: true, facePlayer: true, movement: 'still', speed: 1, commands: [] }
+}
+
+export function emptyMap(id: string, name: string, tileset: string, width = 15, height = 10): GameMap {
+  const grid = (v: number) => Array.from({ length: height }, () => Array<number>(width).fill(v))
+  return { id, name, tileset, width, height, layers: { ground: grid(-1), detail: grid(-1), foreground: grid(-1) }, collision: grid(0), objects: [], patches: [], onEnter: [] }
+}
+
+export function emptyProject(name: string): Project {
+  return {
+    meta: {
+      format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
+      romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME },
+      saves: { slots: 3 }, menuScene: null,
+    },
+    variables: [], characters: [], maps: [], assets: [], graph: {},
+    scenes: [{ id: 'opening', name: 'Opening', commands: [{ id: newId(), type: 'narration', text: 'Once upon a time...' }] }],
+  }
+}

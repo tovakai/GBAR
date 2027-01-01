@@ -1,0 +1,81 @@
+# Hardware use and limits
+
+## Rendering
+
+Both presentation modes use **video mode 0** (four tiled backgrounds). Bitmap modes were rejected:
+mode 4 leaves no second background for text and halves sprite memory. A 240×160 picture as 600
+eight-bit tiles costs the same 38,400 bytes and keeps three more layers available.
+
+| Layer | Narrative mode | Exploration mode |
+|---|---|---|
+| BG0, front | text windows | text windows |
+| BG1 | – | foreground (hides actors) |
+| BG2 | picture, 8 bits per pixel | detail |
+| BG3 | – | ground |
+| Objects | standing characters (above BG1) | actors (between BG1 and BG2), and characters |
+
+| VRAM | Contents |
+|---|---|
+| 0x0000–0x9FFF | picture tiles **or** map tiles, reloaded on mode change |
+| 0xA000–0xBFFF | tile maps of BG0–BG3 |
+| 0xC000–0xFFFF | text canvas, 512 tiles; never touched by mode changes |
+| 0x10000–0x17FFF | object tiles: 16 actors × 16 tiles, 4 characters × 192 tiles |
+
+Palettes: BG 0 backdrop, 1–239 picture; or banks 0–14 for maps; bank 15 always text. Objects: banks 0–11
+walking sheets, 12–15 standing characters.
+
+The map stays in EWRAM while narrative mode shows a picture, so returning restores position, camera and
+objects exactly; only VRAM is reloaded.
+
+## Sound
+
+Two 8-bit DirectSound channels (left and right) at 18157 Hz, exactly 304 samples per frame, clocked by timer 0 and
+fed by DMA 1 and 2 from a ring of four frames in IWRAM. The VBlank interrupt restarts the DMA at the start of the ring.
+The mixer works two frames ahead, so one long frame does not interrupt the sound.
+
+## Limits enforced by the compiler
+
+| What | Limit | Reason |
+|---|---|---|
+| Picture colours | 239 | palette entry 0 and the text bank are reserved |
+| Character sprite | 15 colours, 192 tiles, 48 objects | one palette bank, VRAM slot, 128 objects total |
+| Characters on screen | 4 | VRAM slots; a fifth raises a runtime error shown in the preview |
+| Walking sheet | 15 colours; frame up to 32×32 or 16×32 | 16-tile slot |
+| Music | 12 channels; MOD, XM or WAV | mixing time |
+| Map | 8192 cells, 1024 unique tiles, 15 palettes of 15 colours | EWRAM and VRAM budget |
+| Map objects | 64, of which 16 visible including the player | VRAM slots |
+| Map variations | 32 | bit mask |
+| Choice options | 6 | canvas size |
+| Variables | 2048 | 8 KiB EWRAM |
+| Save slots | 1 to 6, sharing 30 KiB | SRAM; 3 slots hold 7680 bytes each, 1 slot 15360 |
+| Persistent variables | 120 | 1 KiB per copy |
+| ROM | 32 MiB | cartridge |
+
+If a map's art needs more colours than the palettes hold, it is reduced stepwise and a warning says so.
+
+Not analysed yet: the per-scanline sprite limit (about 1210 cycles). Four overlapping characters near the
+maximum width can exceed it, and hardware then drops the sprites furthest back.
+
+## Measured
+
+In mGBA 0.10.5, by the test suite:
+
+- Worst case (two incompressible pictures, four 192-tile characters, text box and six-option menu
+  changing together): longest commit 64 of 68 VBlank lines, 2 dropped frames, no differing pixels.
+- Demo playthrough: longest commit 42 lines, 4 dropped frames (1 before there was music), where scenes load.
+- Sound: 12 voices at high pitch with constant saving and text, 400 frames: no dropped frames, no gaps. A sound
+  is heard about 70 ms after its command.
+- Memory: about 106 KiB of 256 KiB EWRAM and about 7 KiB of 32 KiB IWRAM, all static. No heap.
+
+A picture takes one VBlank; one that arrives together with characters may finish a frame or two later. Use
+a fade, which hides this, or accept the brief transition with `cut`.
+
+## Simulation versus emulation
+
+The preview draws with `runtime/sim/ppu.c`, which covers only what the runtime uses. It has no timing, so
+dropped frames never appear there. During fades mGBA's brightness rounding differs from the formula in
+GBATEK, which the simulator follows, by one step in 31; tests allow exactly that.
+
+No test has been run on a physical console yet. Things to look at first: header and boot, wait-state
+setting 0x4317 (3/1 cycles, used by most commercial games), VBlank headroom, and saving. The ROM contains
+`SRAM_V113` so that emulators and flash cartridges select 32 KiB SRAM; some cartridges need this set by hand.

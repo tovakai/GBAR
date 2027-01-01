@@ -1,0 +1,29 @@
+{
+  "format": "reverie-project",
+  "version": 3,
+  "id": "last_tram",
+  "name": "The Last Tram",
+  "romTitle": "LAST TRAM",
+  "gameCode": "BLTE",
+  "startScene": "opening",
+  "player": {
+    "sheet": "walk_player",
+    "speed": 2
+  },
+  "text": {
+    "framesPerChar": 2
+  },
+  "theme": {
+    "box": "#181828",
+    "text": "#f0f0e8",
+    "shadow": "#383850",
+    "border": "#7878a0",
+    "outline": "#080810",
+    "accent": "#f8c860",
+    "selection": "#303058"
+  },
+  "saves": {
+    "slots": 1
+  },
+  "menuScene": "menu"
+}

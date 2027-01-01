@@ -1,0 +1,17 @@
+[package]
+name = "reverie-editor"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Reverie Engine: narrative game editor for the Game Boy Advance"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+
+[profile.release]
+strip = true
+lto = "thin"

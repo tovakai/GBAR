@@ -1,0 +1,90 @@
+{
+  "id": "ending_morning",
+  "name": "Ending: Five Past Seven",
+  "commands": [
+    {
+      "id": "d0169",
+      "type": "say",
+      "speaker": "ake",
+      "expression": "smile",
+      "text": "Hm. Two passengers in this one.{pause 30} Then you already travelled.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0170",
+      "type": "fade",
+      "direction": "out",
+      "color": "white",
+      "frames": 60
+    },
+    {
+      "id": "d0171",
+      "type": "hideCharacter",
+      "character": ""
+    },
+    {
+      "id": "d0172",
+      "type": "background",
+      "picture": "empty_street",
+      "transition": "cut",
+      "keepCharacters": false
+    },
+    {
+      "id": "d0173",
+      "type": "wait",
+      "frames": 30
+    },
+    {
+      "id": "d0174",
+      "type": "fade",
+      "direction": "in",
+      "color": "white",
+      "frames": 60
+    },
+    {
+      "id": "d0175",
+      "type": "narration",
+      "text": "Footprints. Two pairs, leading away from the stop.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0176",
+      "type": "narration",
+      "text": "Upstairs a clock begins to strike seven.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0177",
+      "type": "stopMusic",
+      "frames": 60
+    },
+    {
+      "id": "d0178",
+      "type": "fade",
+      "direction": "out",
+      "color": "black",
+      "frames": 60
+    },
+    {
+      "id": "d0179",
+      "type": "setVariable",
+      "variable": "been_here",
+      "operation": "set",
+      "value": 1
+    },
+    {
+      "id": "d0180",
+      "type": "narration",
+      "text": "{color accent}ENDING 2 – Five Past Seven",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0181",
+      "type": "endGame"
+    }
+  ]
+}

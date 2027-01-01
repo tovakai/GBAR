@@ -1,0 +1,138 @@
+[
+  {
+    "id": "apartment_night",
+    "name": "Apartment at night",
+    "file": "assets/apartment_night.png",
+    "kind": "picture",
+    "dither": true,
+    "colors": 239
+  },
+  {
+    "id": "tram_night",
+    "name": "The tram",
+    "file": "assets/tram_night.png",
+    "kind": "picture",
+    "dither": true,
+    "colors": 239
+  },
+  {
+    "id": "empty_street",
+    "name": "Empty street",
+    "file": "assets/empty_street.png",
+    "kind": "picture",
+    "dither": true,
+    "colors": 239
+  },
+  {
+    "id": "mira_neutral",
+    "name": "mira neutral",
+    "file": "assets/mira_neutral.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "mira_worried",
+    "name": "mira worried",
+    "file": "assets/mira_worried.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "mira_smile",
+    "name": "mira smile",
+    "file": "assets/mira_smile.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "ake_neutral",
+    "name": "ake neutral",
+    "file": "assets/ake_neutral.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "ake_smile",
+    "name": "ake smile",
+    "file": "assets/ake_smile.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "walk_player",
+    "name": "walk player",
+    "file": "assets/walk_player.png",
+    "kind": "sheet",
+    "frameWidth": 16,
+    "frameHeight": 32,
+    "frameTime": 7
+  },
+  {
+    "id": "walk_mira",
+    "name": "walk mira",
+    "file": "assets/walk_mira.png",
+    "kind": "sheet",
+    "frameWidth": 16,
+    "frameHeight": 32,
+    "frameTime": 7
+  },
+  {
+    "id": "walk_ake",
+    "name": "walk ake",
+    "file": "assets/walk_ake.png",
+    "kind": "sheet",
+    "frameWidth": 16,
+    "frameHeight": 32,
+    "frameTime": 7
+  },
+  {
+    "id": "tiles",
+    "name": "Demo tiles",
+    "file": "assets/tiles.png",
+    "kind": "tileset"
+  },
+  {
+    "id": "night",
+    "name": "Five past three",
+    "file": "assets/night.xm",
+    "kind": "music",
+    "loop": true,
+    "volume": 80
+  },
+  {
+    "id": "stop",
+    "name": "Line zero",
+    "file": "assets/stop.xm",
+    "kind": "music",
+    "loop": true,
+    "volume": 80
+  },
+  {
+    "id": "door",
+    "name": "Door",
+    "file": "assets/door.wav",
+    "kind": "sound",
+    "volume": 80
+  },
+  {
+    "id": "switch",
+    "name": "Switch",
+    "file": "assets/switch.wav",
+    "kind": "sound",
+    "volume": 80
+  },
+  {
+    "id": "power",
+    "name": "Power returns",
+    "file": "assets/power.wav",
+    "kind": "sound",
+    "volume": 80
+  },
+  {
+    "id": "bell",
+    "name": "Tram bell",
+    "file": "assets/bell.wav",
+    "kind": "sound",
+    "volume": 80
+  }
+]

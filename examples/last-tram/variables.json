@@ -1,0 +1,81 @@
+[
+  {
+    "id": "kept_photo",
+    "name": "Kept the photograph (hidden)",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "talked_to_mira",
+    "name": "Talked to Mira",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "mira_knows",
+    "name": "Told Mira about the photograph",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "power_on",
+    "name": "Power restored",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "switch_left",
+    "name": "Left switch up",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "switch_middle",
+    "name": "Middle switch up",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "switch_right",
+    "name": "Right switch up",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "saw_street",
+    "name": "Has been outside",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "saw_rails",
+    "name": "Heard the rails",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "trust",
+    "name": "Mira's trust",
+    "kind": "number",
+    "initial": 0
+  },
+  {
+    "id": "suitcase_looks",
+    "name": "Times suitcase checked",
+    "kind": "number",
+    "initial": 0
+  },
+  {
+    "id": "has_save",
+    "name": "A saved game exists",
+    "kind": "flag",
+    "initial": 0
+  },
+  {
+    "id": "been_here",
+    "name": "Has finished the game before",
+    "kind": "flag",
+    "initial": 0,
+    "persistent": true
+  }
+]

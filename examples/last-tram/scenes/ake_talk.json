@@ -1,0 +1,108 @@
+{
+  "id": "ake_talk",
+  "name": "Åke at the tram stop",
+  "commands": [
+    {
+      "id": "d0146",
+      "type": "background",
+      "picture": "tram_night",
+      "transition": "fade",
+      "keepCharacters": false
+    },
+    {
+      "id": "d0147",
+      "type": "playSound",
+      "sound": "bell",
+      "volume": 100,
+      "side": "center"
+    },
+    {
+      "id": "d0148",
+      "type": "narration",
+      "text": "The tram is simply there, as if the street had always been drawn around it.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0149",
+      "type": "showCharacter",
+      "character": "ake",
+      "expression": "neutral",
+      "position": "left",
+      "x": 120,
+      "y": 160,
+      "layer": 1,
+      "entrance": "from left",
+      "frames": 24
+    },
+    {
+      "id": "d0150",
+      "type": "say",
+      "speaker": "ake",
+      "expression": "",
+      "text": "Line zero. Last departure. You're expected.",
+      "append": false,
+      "noWait": false
+    },
+    {
+      "id": "d0155",
+      "type": "choice",
+      "options": [
+        {
+          "text": "Board the tram",
+          "commands": [
+            {
+              "id": "d0151",
+              "type": "gotoScene",
+              "scene": "ending_tram"
+            }
+          ],
+          "condition": null
+        },
+        {
+          "text": "Show him the photograph",
+          "commands": [
+            {
+              "id": "d0152",
+              "type": "gotoScene",
+              "scene": "ending_morning"
+            }
+          ],
+          "condition": {
+            "op": "and",
+            "args": [
+              {
+                "var": "kept_photo"
+              },
+              {
+                "var": "mira_knows"
+              }
+            ]
+          }
+        },
+        {
+          "text": "Not yet",
+          "commands": [
+            {
+              "id": "d0153",
+              "type": "say",
+              "speaker": "ake",
+              "expression": "smile",
+              "text": "It is always five past three. Take your time.",
+              "append": false,
+              "noWait": false
+            },
+            {
+              "id": "d0154",
+              "type": "enterExploration",
+              "transition": "fade"
+            }
+          ],
+          "condition": null
+        }
+      ],
+      "timeout": 0,
+      "fallback": 1
+    }
+  ]
+}

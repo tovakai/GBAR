@@ -1,0 +1,140 @@
+/* Internal interfaces between runtime modules. */
+#ifndef RV_H
+#define RV_H
+#include "rv_format.h"
+#include "rv_hw.h"
+
+#define MAX_VARS 2048
+#define MAX_CELLS 8192
+#define MAX_OBJECTS 64   /* per map, excluding the player */
+#define MAX_ACTORS 16    /* objects with a visible sheet, including the player */
+#define MAX_CHARS 4
+#define MAX_CHOICES 6
+#define MAX_PERSIST 120
+
+/* Fixed-address block at the start of IWRAM, read by test tools & the editor. */
+typedef struct {
+    u32 magic, frame;
+    u8 mode, script_active, wait, error;
+    u32 pc;             /* code offset of the most recently executed command */
+    u16 map, picture;
+    s16 player_x, player_y;
+    const s32 *vars;
+    u32 max_ops;        /* most opcodes executed in one frame */
+    u32 vblank_lines;   /* most scanlines a commit has taken; must stay under 68 */
+} RvDebug;
+extern RvDebug rv_debug;
+#define RV_DEBUG_MAGIC 0x42445652u /* "RVDB" */
+enum { ERR_NONE, ERR_PACK, ERR_OPCODE, ERR_STACK, ERR_CALL_DEPTH, ERR_NO_SLOT, ERR_BAD_REF };
+
+/* main.c */
+extern const u8 *pack;
+extern const RvHeader *hdr;
+extern s32 vars[MAX_VARS];
+extern u8 vars_dirty;
+extern u16 keys, keys_new;
+void game_init(void);
+void game_update(void);
+void game_commit(void);
+void game_reset(void);
+u32 rng_next(void);
+u32 rng_get(void);
+void rng_set(u32 v);
+static inline const void *at(u32 off) { return pack + off; }
+static inline u32 table(u32 off, u32 i) { return ((const u32 *)(pack + off))[i]; }
+
+/* vm.c */
+void vm_reset(void);
+void vm_start(u32 code_off);
+int vm_active(void);
+void vm_update(void);
+void vm_menu(void);
+int vm_eval(u32 code_off);
+int vm_check(void);
+void vm_save(void);
+void vm_load(void);
+
+/* text.c */
+void text_init(void);
+void text_say(u16 speaker, u16 string, u8 flags);
+void text_hide(void);
+void text_update(void);
+int text_busy(void);
+void text_speed(u8 frames);
+u32 text_commit(void);
+void text_save(void);
+void text_load(void);
+void choice_begin(void);
+void choice_add(u16 string, u8 value);
+void choice_show(u16 timeout, u8 fallback);
+int choice_busy(void);
+int choice_timed(void);
+int choice_result(void);
+
+/* video.c */
+enum { MODE_NARRATIVE, MODE_EXPLORE };
+extern u8 video_mode;
+extern s16 cam_x, cam_y;
+extern u16 shadow_map[3][1024]; /* BG1..BG3 */
+extern u8 shadow_dirty;
+void video_reset(void);
+void video_queue(void *dst, const void *src, u32 bytes);
+void video_picture(u16 id);
+void video_set_explore(void);
+void video_fade(u8 in, u8 white, u16 frames);
+int video_fading(void);
+void video_flash(u16 frames);
+void video_shake(u8 mag, u16 frames);
+void video_update(void);
+void video_commit(void);
+void video_obj(s32 x, s32 y, u16 a0, u16 a1, u16 a2);
+void video_save(void);
+void video_load(void);
+void video_load_done(void);
+int video_loading(void);
+void chars_reset(void);
+void chars_show(u16 ch, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx);
+void chars_hide(u16 ch);
+void chars_expression(u16 ch, u16 sprite);
+void chars_move(u16 ch, s16 x, s16 y, u16 frames);
+int chars_moving(void);
+
+/* world.c */
+void world_reset(void);
+void world_load(u16 map, u16 x, u16 y, u8 dir);
+void world_show(void);
+void world_resume(void);
+void world_update(void);
+void world_draw(void);
+void world_walk(u8 obj, u8 dir, u8 cells);
+int world_walking(void);
+void world_face(u8 obj, u8 dir);
+void world_teleport(u8 obj, u16 x, u16 y);
+int world_check(void);
+void world_save_ref(void);
+void world_save(void);
+void world_load_state(u32 map_key);
+
+/* audio.c */
+void audio_reset(void);
+void audio_update(void);
+void audio_music(u16 song, u16 fade);
+void audio_volume(u8 percent, u16 frames);
+void audio_sound(u16 sound, u8 volume, u8 pan);
+void audio_save(void);
+void audio_load(void);
+
+/* save.c */
+enum { KEY_VAR, KEY_MAP, KEY_PICTURE, KEY_SPRITE, KEY_CHARACTER, KEY_SONG };
+extern u8 persist_dirty;
+void sv_put(u32 v);
+u32 sv_get(void);
+u32 key_of(u32 kind, u32 id);   /* 0 for NONE */
+u16 key_find(u32 kind, u32 key); /* NONE if this build lacks it */
+void persist_boot(void);
+void persist_apply(void);
+void persist_update(void);
+int save_usable(u8 slot);
+int save_game(u8 slot);
+int load_game(u8 slot);
+#endif

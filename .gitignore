@@ -1,0 +1,8 @@
+node_modules/
+build/
+dist/
+target/
+*.gba
+*.sav
+.reverie/
+apps/editor/src-tauri/gen/

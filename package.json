@@ -1,0 +1,31 @@
+{
+  "name": "reverie-engine",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "runtime": "make -C runtime",
+    "runner": "make -C tools/mgba-runner",
+    "reverie": "node packages/core/src/cli.ts",
+    "demo:generate": "node examples/generate-demo.ts",
+    "demo": "node packages/core/src/cli.ts build examples/last-tram -o build/last-tram.gba",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'tests/*.test.ts'",
+    "check": "npm run runtime && npm run runner && npm run typecheck && npm test",
+    "editor": "npm run dev -w apps/editor",
+    "desktop": "npm run tauri -w apps/editor -- dev"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

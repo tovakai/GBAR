@@ -1,0 +1,311 @@
+/* Display composition, VBlank transfer queue, fades and standing sprites. */
+#include "rv.h"
+
+u8 video_mode;
+s16 cam_x, cam_y;
+EWRAM_BSS u16 shadow_map[3][1024];
+u8 shadow_dirty;
+
+/* --- VBlank transfer queue ---------------------------------------------- */
+#define QUEUE 48
+/* Budget in bytes copied from ROM (6 cycles per word). EWRAM costs 8 cycles per
+ * word and is charged 4/3. Verified by the VBlank stress test. */
+#define VBLANK_BYTES 46000
+#define EWRAM_COST(n) ((n) + (n) / 3)
+static struct { u8 *dst; const u8 *src; u32 bytes; } queue[QUEUE];
+static u8 q_head, q_count;
+
+void video_queue(void *dst, const void *src, u32 bytes) {
+    if (q_count == QUEUE) { /* never drop: pay the cost immediately instead */
+        hw_copy(dst, src, bytes);
+        return;
+    }
+    u32 i = (q_head + q_count++) % QUEUE;
+    queue[i].dst = dst; queue[i].src = src; queue[i].bytes = (bytes + 3) & ~3u;
+}
+
+static void queue_flush(u32 budget) {
+    while (q_count && budget) {
+        u32 n = queue[q_head].bytes;
+        if (n > budget) n = budget;
+        hw_copy(queue[q_head].dst, queue[q_head].src, n);
+        budget -= n;
+        if (n == queue[q_head].bytes) { q_head = (q_head + 1) % QUEUE; q_count--; }
+        else { queue[q_head].dst += n; queue[q_head].src += n; queue[q_head].bytes -= n; }
+    }
+}
+
+/* --- Objects ------------------------------------------------------------- */
+static u16 oam[128 * 4];
+static u8 n_obj;
+static s8 shake_x, shake_y;
+
+void video_obj(s32 x, s32 y, u16 a0, u16 a1, u16 a2) {
+    x += shake_x; y += shake_y;
+    if (n_obj >= 128 || x <= -64 || x >= 240 || y <= -64 || y >= 160) return;
+    u16 *o = oam + n_obj++ * 4;
+    o[0] = a0 | (y & 0xFF); o[1] = a1 | (x & 0x1FF); o[2] = a2;
+}
+
+/* --- Standing characters -------------------------------------------------- */
+#define CHAR_TILE0 256
+#define CHAR_TILES 192
+#define CHAR_PAL0 12
+static struct {
+    const RvSprite *spr;
+    u16 id, sprite;
+    s16 x, y, x0, y0, x1, y1;
+    u16 t, frames;
+    u8 layer, used;
+} chars[MAX_CHARS];
+
+void chars_reset(void) { for (u32 i = 0; i < MAX_CHARS; i++) chars[i].used = 0; }
+
+static int char_find(u16 id) {
+    for (u32 i = 0; i < MAX_CHARS; i++) if (chars[i].used && chars[i].id == id) return (int)i;
+    return -1;
+}
+
+static void char_art(int i, u16 sprite) {
+    if (sprite >= hdr->n_sprites) { rv_debug.error = ERR_BAD_REF; return; }
+    const RvSprite *s = at(table(hdr->o_sprites, sprite));
+    chars[i].spr = s; chars[i].sprite = sprite;
+    video_queue(OBJ_TILES + (CHAR_TILE0 + i * CHAR_TILES) * 32, at(s->o_tiles), s->n_tiles * 32);
+    video_queue(PALRAM + 256 + (CHAR_PAL0 + i) * 16, at(s->o_palette), 32);
+}
+
+void chars_show(u16 id, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx) {
+    int i = char_find(id);
+    for (int k = 0; i < 0 && k < MAX_CHARS; k++) if (!chars[k].used) i = k;
+    if (i < 0) { rv_debug.error = ERR_NO_SLOT; return; }
+    chars[i].used = 1; chars[i].id = id; chars[i].layer = layer;
+    chars[i].x = chars[i].x1 = x; chars[i].y = chars[i].y1 = y;
+    chars[i].t = chars[i].frames = 0;
+    char_art(i, sprite);
+    if (frames) { chars[i].x = x + dx; chars_move(id, x, y, frames); }
+}
+
+void chars_hide(u16 id) {
+    if (id == RV_NONE16) { chars_reset(); return; }
+    int i = char_find(id);
+    if (i >= 0) chars[i].used = 0;
+}
+
+void chars_expression(u16 id, u16 sprite) {
+    int i = char_find(id);
+    if (i >= 0) char_art(i, sprite);
+}
+
+void chars_move(u16 id, s16 x, s16 y, u16 frames) {
+    int i = char_find(id);
+    if (i < 0) return;
+    chars[i].x0 = chars[i].x; chars[i].y0 = chars[i].y;
+    chars[i].x1 = x; chars[i].y1 = y;
+    chars[i].t = 0; chars[i].frames = frames;
+    if (!frames) { chars[i].x = x; chars[i].y = y; }
+}
+
+int chars_moving(void) {
+    for (u32 i = 0; i < MAX_CHARS; i++) if (chars[i].used && chars[i].frames) return 1;
+    return 0;
+}
+
+static void chars_update(void) {
+    for (u32 i = 0; i < MAX_CHARS; i++) {
+        if (!chars[i].used || !chars[i].frames) continue;
+        s32 t = ++chars[i].t, n = chars[i].frames;
+        /* ease-out: 1-(1-t)^2 in 8-bit fixed point */
+        s32 u = 256 - t * 256 / n, e = 256 - ((u * u) >> 8);
+        chars[i].x = chars[i].x0 + (((chars[i].x1 - chars[i].x0) * e) >> 8);
+        chars[i].y = chars[i].y0 + (((chars[i].y1 - chars[i].y0) * e) >> 8);
+        if (t >= n) { chars[i].x = chars[i].x1; chars[i].y = chars[i].y1; chars[i].frames = 0; }
+    }
+}
+
+static void chars_draw(void) {
+    for (int layer = 3; layer >= 0; layer--)
+        for (int i = MAX_CHARS - 1; i >= 0; i--) {
+            if (!chars[i].used || chars[i].layer != layer) continue;
+            const RvSprite *s = chars[i].spr;
+            if (!s) continue;
+            s32 ox = chars[i].x - s->w / 2, oy = chars[i].y - s->h;
+            for (u32 p = 0; p < s->n_pieces; p++) {
+                const RvPiece *q = &s->pieces[p];
+                video_obj(ox + q->x, oy + q->y, q->shape << 14, q->size << 14,
+                          (CHAR_TILE0 + i * CHAR_TILES + q->tile) | 1 << 10 | (CHAR_PAL0 + i) << 12);
+            }
+        }
+}
+
+/* --- Screen effects ------------------------------------------------------- */
+static struct { u16 t, n; u8 in, white, level; } fade;
+static struct { u16 t, n; } flash;
+static struct { u16 t; u8 mag; } shake;
+
+void video_fade(u8 in, u8 white, u16 frames) {
+    fade.in = in; fade.white = white; fade.t = 0; fade.n = frames;
+    if (!frames) fade.level = in ? 0 : 16;
+}
+int video_fading(void) { return fade.t < fade.n; }
+void video_flash(u16 frames) { flash.t = flash.n = frames; }
+void video_shake(u8 mag, u16 frames) { shake.mag = mag; shake.t = frames; if (!mag) shake.t = 0; }
+
+static void effects_update(void) {
+    if (fade.t < fade.n) {
+        fade.t++;
+        u32 l = 16u * fade.t / fade.n;
+        fade.level = fade.in ? 16 - l : l;
+    }
+    if (flash.t) flash.t--;
+    shake_x = shake_y = 0;
+    if (shake.t) {
+        shake.t--;
+        u32 r = rng_next();
+        shake_x = (s8)((r & 0xFF) % (2u * shake.mag + 1)) - shake.mag;
+        shake_y = (s8)((r >> 8 & 0xFF) % (2u * shake.mag + 1)) - shake.mag;
+    }
+}
+
+/* After a load the screen stays dark while the queue fills VRAM, then returns
+ * to the brightness it was saved with. */
+static struct { u8 hold, level, white; } resume;
+
+/* --- Mode switching ------------------------------------------------------- */
+static u16 picture;
+
+void video_picture(u16 id) {
+    if (id != RV_NONE16 && id >= hdr->n_pictures) { rv_debug.error = ERR_BAD_REF; id = RV_NONE16; }
+    video_mode = MODE_NARRATIVE;
+    picture = rv_debug.picture = id;
+    if (id == RV_NONE16) return;
+    const RvPicture *p = at(table(hdr->o_pictures, id));
+    video_queue(PALRAM, at(p->o_palette), p->n_colors * 2);
+    video_queue(VRAM, at(p->o_tiles), p->n_tiles * 64);
+    const u16 *m = at(p->o_map);
+    for (u32 y = 0; y < 20; y++)
+        for (u32 x = 0; x < 30; x++) shadow_map[1][y * 32 + x] = m[y * 30 + x];
+    /* Shake shows up to 8px beyond the edge; repeat the border tiles there. */
+    for (u32 y = 0; y < 32; y++) {
+        u32 sy = y < 20 ? y : y < 26 ? 19 : 0;
+        u16 *row = shadow_map[1] + y * 32;
+        if (y >= 20) for (u32 x = 0; x < 30; x++) row[x] = shadow_map[1][sy * 32 + x];
+        row[30] = row[29];
+        row[31] = row[0];
+    }
+    shadow_dirty = 1;
+}
+
+void video_set_explore(void) {
+    video_mode = MODE_EXPLORE;
+    picture = rv_debug.picture = RV_NONE16;
+}
+
+void video_reset(void) {
+    q_count = 0;
+    chars_reset();
+    video_mode = MODE_NARRATIVE;
+    picture = rv_debug.picture = RV_NONE16;
+    fade.t = fade.n = 0; fade.level = 0;
+    flash.t = shake.t = 0;
+    cam_x = cam_y = 0;
+    resume.hold = 0;
+    PALRAM[0] = 0;
+}
+
+void video_save(void) {
+    sv_put(video_mode | (u32)fade.level << 8 | (u32)fade.white << 16);
+    sv_put(key_of(KEY_PICTURE, picture));
+    u32 n = 0;
+    for (u32 i = 0; i < MAX_CHARS; i++) n += chars[i].used;
+    sv_put(n);
+    for (u32 i = 0; i < MAX_CHARS; i++) {
+        if (!chars[i].used) continue;
+        sv_put(key_of(KEY_CHARACTER, chars[i].id));
+        sv_put(key_of(KEY_SPRITE, chars[i].sprite));
+        sv_put((u16)chars[i].x1 | (u32)(u16)chars[i].y1 << 16); /* movement is finished */
+        sv_put(chars[i].layer);
+    }
+}
+
+static u8 load_mode, load_n;
+static u16 load_picture;
+static struct { u16 id, sprite; s16 x, y; u8 layer; } load_chars[MAX_CHARS];
+
+/* Loading a map shows it and clears the characters, so the picture and the
+ * characters are put back by video_load_done() once the map is in place. */
+void video_load(void) {
+    u32 m = sv_get();
+    load_mode = m; resume.level = m >> 8; resume.white = m >> 16;
+    load_picture = key_find(KEY_PICTURE, sv_get());
+    load_n = 0;
+    for (u32 n = sv_get(); n && load_n < MAX_CHARS; n--) {
+        u16 id = key_find(KEY_CHARACTER, sv_get()), sprite = key_find(KEY_SPRITE, sv_get());
+        u32 xy = sv_get(), layer = sv_get();
+        if (id == RV_NONE16 || sprite == RV_NONE16) continue;
+        load_chars[load_n].id = id; load_chars[load_n].sprite = sprite;
+        load_chars[load_n].x = (s16)xy; load_chars[load_n].y = (s16)(xy >> 16);
+        load_chars[load_n++].layer = layer;
+    }
+}
+void video_load_done(void) {
+    if (load_mode == MODE_NARRATIVE) video_picture(load_picture);
+    for (u32 i = 0; i < load_n; i++)
+        chars_show(load_chars[i].id, load_chars[i].sprite, load_chars[i].x, load_chars[i].y, load_chars[i].layer, 0, 0);
+    fade.level = 16; fade.white = 0;
+    resume.hold = 4;
+}
+int video_loading(void) {
+    if (resume.hold) {
+        if (--resume.hold) return 1;
+        if (resume.level) { fade.level = resume.level; fade.white = resume.white; return 0; }
+        video_fade(1, 0, 12);
+    }
+    return video_fading();
+}
+
+void video_update(void) {
+    chars_update();
+    effects_update();
+    n_obj = 0;
+    chars_draw();
+}
+
+void video_commit(void) {
+    u32 used = n_obj, budget = VBLANK_BYTES;
+    for (u32 i = used; i < 128; i++) oam[i * 4] = 0x0200; /* disabled */
+    hw_copy(OAMRAM, oam, sizeof oam);
+    if (shadow_dirty) {
+        hw_copy(SB_PTR(1), shadow_map, sizeof shadow_map);
+        shadow_dirty = 0;
+        budget -= EWRAM_COST(sizeof shadow_map);
+    }
+    budget -= EWRAM_COST(text_commit());
+
+    u16 disp = 1 << 6 | 1 << 8 | 1 << 12; /* mode 0, 1D objects, BG0, OBJ */
+    REG16(R_BGCNT(0)) = 0 | 3 << 2 | SB_OF(0) << 8;
+    for (u32 b = 1; b < 4; b++)
+        REG16(R_BGCNT(b)) = b | SB_OF(b) << 8 | (b == 2 && video_mode == MODE_NARRATIVE ? 1 << 7 : 0);
+    if (video_mode == MODE_EXPLORE) disp |= 7 << 9;
+    else if (picture != RV_NONE16) disp |= 1 << 10;
+    s32 sx = video_mode == MODE_EXPLORE ? cam_x : 0, sy = video_mode == MODE_EXPLORE ? cam_y : 0;
+    REG16(R_BGHOFS(0)) = 0; REG16(R_BGVOFS(0)) = 0;
+    for (u32 b = 1; b < 4; b++) {
+        REG16(R_BGHOFS(b)) = (sx - shake_x) & 0x1FF;
+        REG16(R_BGVOFS(b)) = (sy - shake_y) & 0x1FF;
+    }
+
+    /* Brightness never touches BG0, so text stays readable over a fade. */
+    u32 level = fade.level, white = fade.white;
+    if (flash.t && level == 0) { level = 16u * flash.t / flash.n; white = 1; }
+    REG16(R_BLDCNT) = level ? (0x3E | (white ? 2 : 3) << 6) : 0;
+    REG16(R_BLDY) = level;
+    REG16(R_DISPCNT) = disp;
+    queue_flush(budget);
+
+#ifndef RV_SIM
+    u32 line = REG16(0x06); /* VCOUNT */
+    line = line >= 160 ? line - 160 : line + 68;
+    if (line > rv_debug.vblank_lines) rv_debug.vblank_lines = line;
+#endif
+    rv_debug.mode = video_mode;
+}

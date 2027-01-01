@@ -1,0 +1,68 @@
+{
+  "id": "menu",
+  "name": "START menu",
+  "commands": [
+    {
+      "id": "d0095",
+      "type": "choice",
+      "options": [
+        {
+          "text": "Back",
+          "commands": [],
+          "condition": null
+        },
+        {
+          "text": "Save",
+          "commands": [
+            {
+              "id": "d0092",
+              "type": "saveGame",
+              "slot": 1,
+              "saved": [
+                {
+                  "id": "d0090",
+                  "type": "narration",
+                  "text": "You can close your eyes now.",
+                  "append": false,
+                  "noWait": false
+                }
+              ],
+              "failed": [
+                {
+                  "id": "d0091",
+                  "type": "narration",
+                  "text": "Nothing was written down. This cartridge cannot save.",
+                  "append": false,
+                  "noWait": false
+                }
+              ]
+            }
+          ],
+          "condition": null
+        },
+        {
+          "text": "Return to the last save",
+          "commands": [
+            {
+              "id": "d0094",
+              "type": "loadGame",
+              "slot": 1,
+              "failed": [
+                {
+                  "id": "d0093",
+                  "type": "narration",
+                  "text": "There is nothing to return to.",
+                  "append": false,
+                  "noWait": false
+                }
+              ]
+            }
+          ],
+          "condition": null
+        }
+      ],
+      "timeout": 0,
+      "fallback": 1
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+/* Reverie data pack layout. Mirrors packages/core/src/compiler.ts.
+ * All offsets are relative to the start of the pack unless noted; the pack is
+ * little-endian and every structure below is naturally aligned. */
+#ifndef RV_FORMAT_H
+#define RV_FORMAT_H
+#include "rv_types.h"
+
+#define RV_MAGIC 0x45525652u /* "RVRE" */
+#define RV_FORMAT_VERSION 3
+#define RV_NONE16 0xFFFFu
+#define RV_NONE32 0xFFFFFFFFu
+
+typedef struct {
+    u32 magic;
+    u16 version, start_script;
+    u32 total_size;
+    u16 n_strings, n_scripts, n_pictures, n_sprites;
+    u16 n_maps, n_sheets, n_vars, n_speakers;
+    u32 o_strings;   /* u32[n]: offset of encoded string */
+    u32 o_scripts;   /* u32[n]: offset into code */
+    u32 o_pictures;  /* u32[n]: offset of RvPicture */
+    u32 o_sprites;   /* u32[n]: offset of RvSprite */
+    u32 o_maps;      /* u32[n]: offset of RvMap */
+    u32 o_sheets;    /* u32[n]: offset of RvSheet */
+    u32 o_vars;      /* s32[n]: initial values */
+    u32 o_speakers;  /* RvSpeaker[n] */
+    u32 o_font;      /* RvFont */
+    u32 o_ui;        /* RvUi */
+    u32 o_code, code_size;
+    u16 player_sheet; u8 player_speed, pad0;
+    u32 o_keys;      /* u32[]: save keys, see save.c */
+    u32 o_sites, n_sites; /* RvSite[n]: places a save can resume */
+    u32 o_persist;   /* u16[n]: persistent variables */
+    u16 n_persist, menu_script; /* menu: run on START, or NONE */
+    u32 game_key;
+    u8 save_slots, pad1[3];
+    u16 n_songs, n_sounds;
+    u32 o_songs;     /* u32[n]: offset of a song stream */
+    u32 o_sounds;    /* RvSound[n] */
+    u32 o_samples;   /* RvSample[] */
+} RvHeader;
+
+/* Signed 8-bit mono. Loops run from `loop` to the end; RV_NONE32 = play once. */
+typedef struct { u32 o_data, length, loop; } RvSample;
+typedef struct { u16 sample, step; u8 volume, pad[3]; } RvSound; /* step: 4096 = 18157 Hz */
+
+/* Song stream: per tick a u16 mask. SONG_END: u32 offset to continue at (from the
+ * stream start) or RV_NONE32. SONG_TEMPO: u16 samples per tick * 32. Then for each voice
+ * in the mask a u8 of NOTE_* flags with operands in this order: START u8 sample,
+ * OFFSET u32, STEP u16, VOL u8 left, u8 right. The u16 four bytes before the stream
+ * is added to sample numbers. */
+enum { SONG_END = 0x8000, SONG_TEMPO = 0x4000 };
+enum { NOTE_START = 1, NOTE_OFFSET = 2, NOTE_STEP = 4, NOTE_VOL = 8, NOTE_STOP = 16 };
+
+/* `off` follows a CALL or SAVE, or is the start of a SAY or CHOICE_BEGIN. */
+typedef struct { u32 off, key; } RvSite;
+
+typedef struct { u16 name, color; } RvSpeaker;
+
+typedef struct {
+    u8 count, height, line_height, pad;
+    /* u8 widths[count]; u8 rows[count][height]  (bit 0 = leftmost pixel) */
+    u8 data[];
+} RvFont;
+
+typedef struct {
+    u16 palette[16];
+    u8 frames_per_char, box_row, box_rows, pad_x;
+    u8 pad_y, page_lines, pad0, pad1;
+} RvUi;
+
+/* Full-screen 240x160 8bpp illustration using BG palette entries 0..239. */
+typedef struct {
+    u16 n_tiles, n_colors, flags, pad;
+    u32 o_palette, o_tiles, o_map; /* map: u16[600] */
+} RvPicture;
+
+typedef struct { s16 x, y; u16 tile; u8 shape, size; } RvPiece;
+
+/* Standing character art, 4bpp, cut into hardware objects by the compiler. */
+typedef struct {
+    u16 w, h, n_pieces, n_tiles;
+    u32 o_palette, o_tiles;
+    RvPiece pieces[];
+} RvSprite;
+
+/* Overworld sheet: frames for each direction are consecutive. */
+typedef struct {
+    u8 w, h, frames, dirs;
+    u8 shape, size, tiles_per_frame, frame_time;
+    u32 o_palette, o_tiles;
+} RvSheet;
+
+typedef struct {
+    u16 w, h, n_tiles, n_meta;
+    u8 n_palettes, pad; u16 n_objects;
+    u16 n_patches, enter_script;
+    u32 o_palette, o_tiles;
+    u32 o_meta;      /* u16[n_meta][4]: hardware map entries */
+    u32 o_layers;    /* u16[3][w*h]: ground, detail, foreground */
+    u32 o_collision; /* u8[w*h] */
+    u32 o_objects;   /* RvObject[n] */
+    u32 o_patches;   /* RvPatch[n] */
+} RvMap;
+
+typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;
+
+enum { TRIG_ACTION, TRIG_ENTER, TRIG_LEAVE, TRIG_AUTO, TRIG_NONE };
+enum { PAGE_SOLID = 1, PAGE_FACE_PLAYER = 2, PAGE_FIXED_DIR = 4 };
+enum { MOVE_STILL, MOVE_WANDER };
+
+typedef struct {
+    u32 cond;   /* offset into code, or RV_NONE32 = always */
+    u32 script; /* offset into code, or RV_NONE32 */
+    u16 sheet;
+    u8 dir, trigger, flags, move, speed, pad;
+} RvPage;
+
+/* Conditional overlay of map cells: the "world state" mechanism. */
+typedef struct { u32 cond; u32 n_cells; u32 o_cells; } RvPatch;
+typedef struct { u16 layer, cell, value, pad; } RvPatchCell; /* layer 3 = collision */
+
+/* String control codes. Bytes >= 0x20 are glyph index + 0x20. */
+enum { TC_END, TC_NEWLINE, TC_PAGE, TC_PAUSE, TC_COLOR, TC_VAR, TC_SPEED };
+
+/* Bytecode. Operand kinds are listed after each opcode. Append only. */
+enum {
+    OP_END,          /* */
+    OP_WAIT,         /* u16 frames */
+    OP_PUSH,         /* s32 */
+    OP_LOAD,         /* u16 var */
+    OP_STORE,        /* u16 var */
+    OP_POP,
+    OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_NEG,
+    OP_NOT, OP_AND, OP_OR,
+    OP_EQ, OP_NE, OP_LT, OP_LE, OP_GT, OP_GE,
+    OP_RAND,         /* pops n, pushes 0..n-1 */
+    OP_JMP,          /* u32 code offset */
+    OP_JZ,           /* u32 code offset */
+    OP_CALL,         /* u16 script */
+    OP_RET,
+    OP_GOTO,         /* u16 script: replaces the whole call stack */
+    OP_SAY,          /* u16 speaker, u16 string, u8 flags */
+    OP_CHOICE_BEGIN,
+    OP_CHOICE_ADD,   /* u16 string, u8 value */
+    OP_CHOICE_SHOW,  /* u16 timeout frames (0 = none), u8 default; pushes value */
+    OP_HIDE_BOX,
+    OP_TEXT_SPEED,   /* u8 frames per char */
+    OP_PICTURE,      /* u16 picture (NONE = black); enters narrative mode */
+    OP_SHOW,         /* u16 character, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx */
+    OP_HIDE,         /* u16 character (NONE = all) */
+    OP_EXPRESSION,   /* u16 character, u16 sprite */
+    OP_MOVE,         /* u16 character, s16 x, s16 y, u16 frames, u8 wait */
+    OP_FADE,         /* u8 0=out 1=in, u8 0=black 1=white, u16 frames */
+    OP_FLASH,        /* u16 frames */
+    OP_SHAKE,        /* u8 magnitude, u16 frames */
+    OP_MAP,          /* u16 map, u16 x, u16 y, u8 dir (0xFF keep) */
+    OP_EXPLORE,      /* return to the loaded map */
+    OP_NARRATIVE,    /* leave map display, black background */
+    OP_WALK,         /* u8 object (0 = player), u8 dir, u8 cells, u8 wait */
+    OP_FACE,         /* u8 object, u8 dir (0xFE toward player) */
+    OP_TELEPORT,     /* u8 object, u16 x, u16 y */
+    OP_END_GAME,
+    OP_SAVE,         /* u8 slot; pushes 0 failed, 1 saved, 2 when resumed by a load */
+    OP_HAS_SAVE,     /* u8 slot; pushes 1 if a load would succeed */
+    OP_RESTORE,      /* u8 slot; continues after the OP_SAVE, or pushes 0 */
+    OP_MUSIC,        /* u16 song (NONE = stop), u16 fade frames */
+    OP_MUSIC_VOLUME, /* u8 percent, u16 frames */
+    OP_SOUND,        /* u16 sound, u8 volume percent, u8 pan 0..128 */
+    OP_COUNT
+};
+enum { SAY_APPEND = 1, SAY_NO_WAIT = 2 };
+#endif

@@ -1,0 +1,69 @@
+# Progress
+
+Last updated: 2027-01-01
+
+## Done and verified
+
+**Milestone 1.** All items: toolchain, bootable ROM, picture, characters, proportional text with ÅÄÖåäö, advancing
+with A, choices, variables, exploration, movement, interaction, dialogue from a map and back. Two full playthroughs of
+the demo, one per ending, are replayed in mGBA and compared with the simulator: pixels, variables, map, position.
+
+**Milestone 2.** All items. `tests/editor.test.ts` starts from an empty folder and makes a small game only through
+the interface: import, character, flag, dialogue, choice, painted map, object, export, mGBA launch (with a
+stand-in program). It then plays the ROM in emulated mGBA. The desktop shell passed `--smoke-test` in its WebKit
+view on a virtual display: project loaded, preview ran, exported ROM identical to the command line build.
+
+**Saving (milestone 4).** Commands Save game, Load game, Check save; 1 to 6 slots; persistent variables; a START
+menu scene on maps and during dialogue and untimed choices. Tested in mGBA with real save files and identical SRAM
+contents in the preview: resuming inside called scenes and loops, moved objects, power loss at sampled points throughout a
+save, damaged bytes, saves from an older version of a game, a full 900-variable save. The demo uses all of it.
+
+**Story graph (milestone 3).** Derived from commands, with labels, unreachable markers and error counts; drag to
+connect, arrows lead to their commands, stored positions. Tested in Chromium; laying out 2000 scenes takes about 0.1 s.
+
+**Audio (milestone 4).** MOD, XM and WAV music, WAV sounds; commands Play music, Stop music, Music volume, Play
+sound; Audio tab with import and listening; sound in the preview; music position in saves. 20 MOD and 32 XM effects are
+compared with openmpt123. Largest differences: tremolo and looping envelopes, up to 8% of the 25 ms windows.
+mGBA's recorded output matches the preview (similarity above 0.97 per quarter second). Checked by program, not by ear.
+
+**Screenplay view (milestone 3).** Scenes as text and back. All demo scenes and events and 3000 random lists survive
+unchanged; typed in Chromium. Unfinished text is marked, kept while the editor is open, and not applied.
+
+**Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
+values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
+and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
+
+## Not implemented
+
+Node editor, scene composer, UI designer, effects beyond fade, flash
+and shake, localisation, backups, templates. The editor shows no controls for these.
+
+Commands from the specification still missing: change character layer, jump to event, change
+collision, replace tile, change map without the player, pan camera, follow character, trigger interaction, show/hide object. Several can be approximated with flags plus object states or map variations.
+
+## Known issues
+
+- Not tested on a physical GBA, including SRAM. The "If saving failed" branch (no save memory) has no automated test.
+- Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
+- Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
+- Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
+- Projects are upgraded to format 3 on their next save; older copies of the editor then refuse to open them.
+- The desktop window has not been checked by eye, only by the smoke test.
+- Sprites per scanline are not analysed (HARDWARE.md).
+- A fifth simultaneous character is a runtime error in the preview, not a compile-time one.
+- Movement is grid based with four directions. No smooth or diagonal movement.
+- Other objects stand still while a script runs, unless told to walk.
+- Potential endless loops are detected only for `while`/`forever` blocks, not for scenes that jump to each other.
+- Compiling runs on the interface thread; long lists are not virtualised. Large projects are untested.
+- The browser version of the editor lists only projects in `examples/` (or `REVERIE_PROJECTS`).
+
+## Decisions
+
+See ARCHITECTURE.md. Main deviations from the brief: own runtime instead of Butano or libgba, Arch's compiler instead of
+devkitARM, prebuilt runtime with appended data, WebAssembly preview from the same C code.
+
+## Next
+
+1. Scene composer on the preview renderer.
+2. Remaining commands (list above), test presets and execution history.
+3. Test the demo, including saving and sound, on a flash cartridge.

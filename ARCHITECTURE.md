@@ -1,0 +1,99 @@
+# Architecture
+
+```
+apps/editor        React UI + Tauri shell           ─┐ edits
+examples/*         projects: JSON + PNG              ─┤ PROJECT_FORMAT.md
+packages/core      model, commands, compiler, images ─┤ produces a data pack
+runtime            C game runtime ── GBA: runtime.bin  + pack = game.gba
+                                  └─ WebAssembly: runtime.wasm + pack = preview
+tools/mgba-runner  headless mGBA driver for tests
+```
+
+`packages/core` has no UI or Node dependency (except `node.ts` and `cli.ts`), so the editor, the
+command line and the tests all use one compiler.
+
+## Decisions
+
+**Prebuilt runtime plus appended data pack.** The runtime is compiled once. Exporting a game converts
+assets, writes a pack, and appends it to `runtime.bin` at the address stored in a marker at ROM offset
+0xD0. Writers need no toolchain and exports take well under a second. The cost: games cannot contain
+custom C code without rebuilding the runtime (see Extending).
+
+**One runtime, two targets.** The preview is not a reimplementation. The same C sources compile to
+WebAssembly, with `runtime/sim/ppu.c` replacing display hardware behind `rv_hw.h`. Event semantics
+therefore cannot diverge; only drawing can, and tests compare it with mGBA pixel by pixel.
+
+**Bare-metal C instead of Butano or libgba.** Butano is a good engine, but its assets are compiled into
+C++ projects at build time, which conflicts with the prebuilt runtime, and it officially builds on
+devkitARM or Wonderful Toolchain rather than Arch's packaged compiler. Its abstractions would also
+have to be reproduced for the WebAssembly target. libgba offers little beyond register definitions.
+The runtime needs about 20 KiB of code and Arch's `arm-none-eabi-gcc`; devkitARM works via `PREFIX=`.
+
+**Own audio mixer instead of Maxmod.** Maxmod is ARM assembly and could not play in the WebAssembly preview, which
+would then need a second player that sounds different. `runtime/src/audio.c` is one C mixer used by both. The
+compiler (`tracker.ts`) performs a MOD or XM in advance and stores voice changes per tick, so effects cost the
+console nothing and live in testable TypeScript. Price: larger song data than Maxmod's, no S3M or IT (save as XM).
+`tests/tracker.test.ts` compares each effect with openmpt123; `tests/audio.test.ts` compares mGBA's output with the preview's.
+
+**Mode 0 for everything.** See HARDWARE.md.
+
+**TypeScript run directly by Node.** No build step for the core or CLI; Node ≥ 24 strips types.
+
+## Event pipeline
+
+```
+command JSON → registry entry's compile() → IR (ir.ts) → bytecode → vm.c
+```
+
+`commands.ts` defines each command once: form fields, one-line summary, and lowering. The editor builds
+its palette, inspector and reference checks from the same entry. The planned node editor and
+screenplay view must produce the same command lists or the same IR.
+
+The screenplay view (`screenplay.ts`) is text made from the command list, never stored. Commands without a text form are
+`[[… #id]]` lines pointing at the original. Edited lines keep their ids, because saved games refer to them.
+
+The VM is a stack machine with 32-bit values. One script runs at a time and blocks on waits. At most 2000
+opcodes run per frame, so a runaway loop cannot freeze the console. Division by zero gives 0. Choice,
+switch and loop state uses hidden variables, so a loop that calls its own scene recursively shares its counter.
+
+Conditions of object states and map variations are bytecode expressions, re-evaluated when any variable
+changes. The last matching state wins.
+
+## Saving
+
+`save.c` writes 32 KiB SRAM. Saves hold keys (hashes of authoring ids), never indexes or offsets: variables,
+map, objects, picture, characters, and the script position as the keys of the SAVE command and of every pending call.
+The compiler emits the key tables. Adding, removing or reordering content therefore keeps old saves
+working; deleting or moving the command a save resumes at makes that save unusable, and *Check save* says so.
+
+There is one block more than there are slots. A save goes to a block no slot needs, with a sequence number
+and CRC-32, and is read back. Persistent variables have two alternating 1 KiB blocks of their own and are
+written when they change. Variables equal to their initial value are not stored.
+
+A save resumes directly after its *Save game* command. Loading restores the screen in the dark and fades in. Open
+text windows are not stored. START calls the menu scene with the start of the visible text as return
+address, so the text is shown again afterwards and is also where a save made in the menu resumes.
+
+## Story graph
+
+`graph.ts` derives it from the commands each time; only positions of boxes that were moved are stored.
+
+## Frame
+
+`input → text → script → world → effects → wait for VBlank → commit`. Everything visible is prepared in
+RAM and copied during VBlank. Large copies go through a queue with a byte budget and may span frames.
+
+## Editor
+
+`store.ts` holds one immutable project; `edit()` is the only way to change it and provides undo,
+autosave (changed files only) and background checking. `backend.ts` hides Tauri versus browser. The Rust
+shell only does file access confined to the opened folder, folder dialogs, and starting mGBA. The
+browser version's file access exists only in the Vite development server, on 127.0.0.1.
+
+## Extending
+
+- **Command from existing opcodes:** add one entry to `commands.ts`. Nothing else changes.
+- **New opcode:** append to the enum in `rv_format.h`, to `OPS` in `ir.ts` in the same position (a test
+  compares them), handle it in `vm.c`, then add a command.
+- **Asset kind:** `model.ts`, a converter in `image.ts`, a section in `compiler.ts`, a loader in the runtime.
+- **Pack layout change:** raise `RV_FORMAT_VERSION`, the marker in `crt0.s`, and the checks in `compiler.ts`.

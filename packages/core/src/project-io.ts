@@ -1,0 +1,97 @@
+import { PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
+
+/** Minimal storage interface. Implemented by Node, Tauri and the dev server.
+ *  Paths are relative to the project folder and always use '/'. */
+export interface ProjectFS {
+  list(dir: string): Promise<string[]>
+  read(path: string): Promise<Uint8Array>
+  write(path: string, data: Uint8Array): Promise<void>
+  remove(path: string): Promise<void>
+}
+
+const dec = new TextDecoder(), enc = new TextEncoder()
+
+/** Deterministic, diff-friendly JSON: arrays of numbers stay on one line, so a
+ *  map row is one line and painting a tile is a one-line diff. */
+export function stableJson(value: unknown): string {
+  const go = (v: unknown, ind: string): string => {
+    if (Array.isArray(v)) {
+      if (!v.length) return '[]'
+      if (v.every((x) => typeof x === 'number')) return `[${v.join(', ')}]`
+      return `[\n${v.map((x) => ind + '  ' + go(x, ind + '  ')).join(',\n')}\n${ind}]`
+    }
+    if (v && typeof v === 'object') {
+      const keys = Object.entries(v).filter(([, x]) => x !== undefined)
+      if (!keys.length) return '{}'
+      return `{\n${keys.map(([k, x]) => `${ind}  ${JSON.stringify(k)}: ${go(x, ind + '  ')}`).join(',\n')}\n${ind}}`
+    }
+    return JSON.stringify(v)
+  }
+  return go(value, '') + '\n'
+}
+
+type Json = Record<string, any>
+/** migrations[n] upgrades raw project files from version n to n+1. */
+export const migrations: Record<number, (files: Map<string, Json>) => void> = {
+  // 2: saved games, the START menu and story graph positions
+  1(files) { files.set('story-graph.json', {}); Object.assign(files.get('project.json')!, { saves: { slots: 3 }, menuScene: null }) },
+  // 3: music and sound assets; nothing existing changes
+  2() {},
+}
+
+const SAFE_ID = /^[a-z0-9_]+$/
+const DIRS = ['characters', 'scenes', 'maps'] as const
+
+export async function loadProject(fs: ProjectFS): Promise<Project> {
+  const files = new Map<string, Json>()
+  const load = async (p: string) => {
+    try { files.set(p, JSON.parse(dec.decode(await fs.read(p)))) }
+    catch (e) { throw new Error(`${p}: ${(e as Error).message}`) }
+  }
+  await load('project.json')
+  const meta = files.get('project.json') as ProjectMeta & Json
+  if (meta.format !== 'reverie-project') throw new Error('project.json is not a Reverie project')
+  if (meta.version > PROJECT_VERSION) throw new Error(`Project uses format ${meta.version}; this version supports up to ${PROJECT_VERSION}. Please update Reverie.`)
+  await load('variables.json')
+  await load('assets.json')
+  for (const d of DIRS) for (const f of (await fs.list(d)).filter((f) => f.endsWith('.json')).sort()) await load(`${d}/${f}`)
+  for (let v = meta.version; v < PROJECT_VERSION; v++) {
+    const m = migrations[v]
+    if (!m) throw new Error(`No migration from project format ${v}`)
+    m(files)
+  }
+  if (!files.has('story-graph.json')) await load('story-graph.json')
+  meta.version = PROJECT_VERSION
+  const all = <T>(d: string) => [...files].filter(([p]) => p.startsWith(d + '/')).map(([p, j]) => {
+    if (`${d}/${j.id}.json` !== p) throw new Error(`${p}: id "${j.id}" does not match the file name`)
+    return j as T
+  })
+  return {
+    meta, variables: files.get('variables.json') as unknown as Variable[], assets: files.get('assets.json') as unknown as Asset[],
+    characters: all<Character>('characters'), scenes: all<Scene>('scenes'), maps: all<GameMap>('maps'),
+    graph: files.get('story-graph.json') as Project['graph'],
+  }
+}
+
+/** Serialises to path -> text. Used for saving, backups and change detection. */
+export function serializeProject(p: Project): Map<string, string> {
+  const out = new Map<string, string>()
+  out.set('project.json', stableJson(p.meta))
+  out.set('variables.json', stableJson(p.variables))
+  out.set('assets.json', stableJson(p.assets))
+  out.set('story-graph.json', stableJson(p.graph))
+  for (const d of DIRS) for (const item of p[d]) {
+    if (!SAFE_ID.test(item.id)) throw new Error(`Invalid id "${item.id}"`)
+    out.set(`${d}/${item.id}.json`, stableJson(item))
+  }
+  return out
+}
+
+/** Writes changed files only, then deletes files of removed items.
+ *  Returns the new snapshot to pass as `previous` next time. */
+export async function saveProject(fs: ProjectFS, p: Project, previous?: Map<string, string>): Promise<Map<string, string>> {
+  const next = serializeProject(p)
+  for (const [path, text] of next) if (previous?.get(path) !== text) await fs.write(path, enc.encode(text))
+  if (previous) for (const path of previous.keys()) if (!next.has(path)) await fs.remove(path)
+  return next
+}

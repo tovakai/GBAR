@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { spawn } from 'node:child_process'
+import { buildRom, compile } from './compiler.ts'
+import { emptyProject } from './model.ts'
+import { nodeFS, runtimeBin } from './node.ts'
+import { loadProject, saveProject } from './project-io.ts'
+
+const [cmd, dir, ...rest] = process.argv.slice(2)
+const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest[i + 1] }
+const usage = `Usage:
+  reverie new <folder> [--name "My Game"]
+  reverie check <folder>
+  reverie build <folder> [-o game.gba]
+  reverie run <folder>             build, then open in mGBA`
+
+async function build(root: string, out: string | null): Promise<string | null> {
+  const fs = nodeFS(root), project = await loadProject(fs)
+  const r = await compile(project, { readAsset: (f) => fs.read(f) })
+  for (const d of r.diagnostics) {
+    const where = [d.at.kind, d.at.id, d.at.object, d.at.command].filter(Boolean).join('/')
+    console.log(`${d.severity}: ${d.message}  [${where}]`)
+  }
+  if (!r.ok) { process.exitCode = 1; return null }
+  const kb = (n: number) => `${(n / 1024).toFixed(1)} KiB`
+  for (const [k, v] of Object.entries(r.report!.sections)) console.log(`  ${k.padEnd(20)} ${kb(v).padStart(12)}`)
+  if (!out) return null
+  const rom = buildRom(await runtimeBin(), r.pack!, project.meta.romTitle, project.meta.gameCode)
+  await mkdir(dirname(out), { recursive: true })
+  await writeFile(out, rom)
+  console.log(`  ${'ROM'.padEnd(20)} ${kb(rom.length).padStart(12)}   ${out}`)
+  return out
+}
+
+if (cmd === 'new' && dir) {
+  const fs = nodeFS(dir)
+  if ((await fs.list('.')).length) throw new Error(`${dir} is not empty`)
+  await saveProject(fs, emptyProject(flag('--name') ?? dir.split('/').at(-1)!))
+  console.log(`Created ${dir}`)
+} else if (cmd === 'check' && dir) await build(dir, null)
+else if (cmd === 'build' && dir) await build(dir, resolve(flag('-o') ?? `${dir}/build/game.gba`))
+else if (cmd === 'run' && dir) {
+  const rom = await build(dir, resolve(`${dir}/build/game.gba`))
+  if (rom) spawn(process.env.MGBA ?? 'mgba-qt', [rom], { stdio: 'ignore', detached: true }).unref()
+} else { console.log(usage); process.exitCode = 1 }

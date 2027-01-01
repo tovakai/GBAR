@@ -1,0 +1,191 @@
+/** Vertical event list with nested blocks, command palette and inspector. */
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { COMMANDS, COMMAND_LIST, childLists, layoutDialogue, newId, walkCommands, type Command, type CommandDef, type Field } from '@reverie/core'
+import { ConditionEditor, FieldInput, Num, Row, STRUCTURAL, Text } from './fields.tsx'
+import { get, locate, select, set, useProject, useStore } from './store.ts'
+
+export type Mutate = (fn: (list: Command[]) => void, merge?: string) => void
+/** Where a new command goes: into a nested list of `parent`, or the root list. */
+interface Slot { parent: string | null; path: (string | number)[]; index: number }
+
+function slotList(root: Command[], s: Slot): Command[] | null {
+  if (!s.parent) return root
+  const hit = locate(root, s.parent)
+  if (!hit) return null
+  let v: any = hit.list[hit.index]
+  for (const k of s.path) v = v?.[k]
+  return Array.isArray(v) ? v : null
+}
+
+export function createCommand(def: CommandDef): Command {
+  const c: Command = { id: newId(), type: def.type }
+  for (const f of def.fields) c[f.key] = structuredClone(f.default)
+  const p = get().project!
+  if (def.type === 'choice') c.options = [{ text: 'Yes', condition: null, commands: [] }, { text: 'No', condition: null, commands: [] }]
+  if (def.type === 'switch') c.cases = [{ value: 0, commands: [] }, { value: 1, commands: [] }]
+  if (def.type === 'random') c.branches = [{ weight: 1, commands: [] }, { weight: 1, commands: [] }]
+  for (const f of def.fields) {
+    if (f.optional || c[f.key] !== '') continue
+    if (f.kind === 'character') c[f.key] = p.characters[0]?.id ?? ''
+    if (f.kind === 'variable') c[f.key] = p.variables[0]?.id ?? ''
+    if (f.kind === 'music' || f.kind === 'sound') c[f.key] = p.assets.find((a) => a.kind === f.kind)?.id ?? ''
+    if (f.kind === 'map') c[f.key] = p.maps[0]?.id ?? ''
+    if (f.kind === 'expression') c[f.key] = p.characters.find((x) => x.id === (c.character ?? c.speaker))?.expressions[0]?.id ?? ''
+  }
+  if (def.fields.some((f) => f.kind === 'condition') && p.variables[0]) c.condition = { var: p.variables[0].id }
+  return c
+}
+const withNewIds = (c: Command): Command => { const x = structuredClone(c); walkCommands([x], (k) => { k.id = newId() }); return x }
+
+export function EventEditor({ list, mutate, empty }: { list: Command[]; mutate: Mutate; empty: string }) {
+  const selected = useStore((s) => s.sel.command), running = useStore((s) => s.running), result = useStore((s) => s.result)
+  const [slot, setSlot] = useState<Slot | null>(null), [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [drop, setDrop] = useState('')
+  const root = useRef<HTMLDivElement>(null), drag = useRef<string | null>(null)
+  const problems = useMemo(() => new Map(result?.diagnostics.filter((d) => d.at.command).map((d) => [d.at.command!, d])), [result])
+  useEffect(() => { root.current?.querySelector('.cmd.running')?.scrollIntoView({ block: 'nearest' }) }, [running])
+  const current = selected ? locate(list, selected) : null
+
+  const insert = (c: Command) => {
+    mutate((l) => {
+      const target = slot && slotList(l, slot)
+      if (target) { target.splice(slot.index, 0, c); return }
+      const at = selected ? locate(l, selected) : null
+      if (at) at.list.splice(at.index + 1, 0, c); else l.push(c)
+    })
+    setSlot(null); select({ command: c.id })
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.inspector [data-main-text]')?.focus())
+  }
+  const nextLine = () => {
+    const c = current?.list[current.index]; if (!c) return
+    const n = createCommand(COMMANDS.get(c.type)!)
+    if (c.type === 'say') n.speaker = c.speaker
+    n.text = ''; insert(n)
+  }
+  const move = (delta: number) => selected && mutate((l) => {
+    const at = locate(l, selected); if (!at) return
+    const to = at.index + delta; if (to < 0 || to >= at.list.length) return
+    const [c] = at.list.splice(at.index, 1); at.list.splice(to, 0, c!)
+  })
+  const removeSelected = () => {
+    if (!current) return
+    const next = current.list[current.index + 1] ?? current.list[current.index - 1]
+    mutate((l) => { const at = locate(l, selected!); at?.list.splice(at.index, 1) }); select({ command: next?.id })
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).matches('input,textarea,select')) return
+    const mod = e.ctrlKey || e.metaKey, cmd = current?.list[current.index]
+    const hit = () => { e.preventDefault(); e.stopPropagation() }
+    if (e.key === 'Delete' || e.key === 'Backspace') { hit(); removeSelected() }
+    else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { hit(); move(e.key === 'ArrowUp' ? -1 : 1) }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      hit()
+      const ids = [...root.current!.querySelectorAll<HTMLElement>('.cmd')].map((x) => x.dataset.id!), i = ids.indexOf(selected ?? '')
+      const id = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1)))]
+      if (id) { select({ command: id }); setSlot(null); root.current!.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' }) }
+    } else if (e.key === 'Enter') { hit(); document.querySelector<HTMLElement>('.inspector textarea, .inspector input, .inspector select')?.focus() }
+    else if (mod && e.key === 'c' && cmd) { hit(); set({ clipboard: cmd }) }
+    else if (mod && e.key === 'x' && cmd) { hit(); set({ clipboard: cmd }); removeSelected() }
+    else if (mod && e.key === 'v' && get().clipboard) { hit(); insert(withNewIds(get().clipboard!)) }
+    else if (mod && e.key === 'd' && cmd) { hit(); insert(withNewIds(cmd)) }
+  }
+  const dropAt = (s: Slot) => {
+    const id = drag.current; drag.current = null; setDrop('')
+    if (!id) return
+    mutate((l) => {
+      const from = locate(l, id); if (!from) return
+      const moved = from.list[from.index]!
+      if (s.parent && (s.parent === id || locate(childLists(moved).flatMap((x) => x.commands), s.parent))) return // not into itself
+      const to = slotList(l, s); if (!to) return
+      const index = to === from.list && from.index < s.index ? s.index - 1 : s.index
+      from.list.splice(from.index, 1); to.splice(index, 0, moved)
+    })
+  }
+  const gap = (s: Slot) => {
+    const key = `${s.parent}/${s.path}/${s.index}`, active = slot && key === `${slot.parent}/${slot.path}/${slot.index}`
+    return <div className={`gap${active ? ' active' : ''}${drop === key ? ' drop' : ''}`} title="Click to insert here" onClick={(e) => { e.stopPropagation(); setSlot(active ? null : s) }}
+      onDragOver={(e: DragEvent) => { if (drag.current) { e.preventDefault(); setDrop(key) } }} onDragLeave={() => setDrop('')} onDrop={(e) => { e.preventDefault(); dropAt(s) }} />
+  }
+  const render = (cmds: Command[], parent: string | null, path: (string | number)[]) => <>
+    {cmds.map((c, i) => {
+      const def = COMMANDS.get(c.type), kids = childLists(c), bad = problems.get(c.id), closed = collapsed.has(c.id)
+      return <Fragment key={c.id}>
+        {gap({ parent, path, index: i })}
+        <div className={`cmd g-${def?.group ?? 'Unknown'}${selected === c.id ? ' sel' : ''}${running === c.id ? ' running' : ''}`} data-id={c.id} draggable
+          onDragStart={(e) => { drag.current = c.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id) }} onDragEnd={() => { drag.current = null; setDrop('') }}
+          onClick={(e) => { e.stopPropagation(); select({ command: c.id }); setSlot(null); root.current?.focus({ preventScroll: true }) }}>
+          {kids.length > 0 && <button type="button" className="icon fold" title={closed ? 'Expand' : 'Collapse'} onClick={(e) => { e.stopPropagation(); const n = new Set(collapsed); if (closed) n.delete(c.id); else n.add(c.id); setCollapsed(n) }}>{closed ? '▸' : '▾'}</button>}
+          <b>{def?.label ?? `Unknown command: ${c.type}`}</b><span className="sum">{def?.summary(c)}</span>
+          {bad && <span className={`flag ${bad.severity}`} title={bad.message}>!</span>}
+        </div>
+        {!closed && kids.map((k, n) => <div className="block" key={n}>
+          <div className="blockhead">{k.label}</div>
+          {render(k.commands, c.id, k.path)}
+        </div>)}
+      </Fragment>
+    })}
+    {gap({ parent, path, index: cmds.length })}
+    {!cmds.length && parent && <div className="hint" onClick={(e) => { e.stopPropagation(); setSlot({ parent, path, index: 0 }) }}>empty – click, then add a command</div>}
+  </>
+
+  return <div className="events">
+    <div className="eventlist" ref={root} tabIndex={0} onKeyDown={onKey} onClick={() => { select({ command: undefined }); setSlot(null) }}>
+      {!list.length && <p className="hint">{empty}</p>}
+      {render(list, null, [])}
+    </div>
+    <Palette onAdd={(d) => insert(createCommand(d))} where={slot ? 'at the marked position' : current ? 'after the selected command' : 'at the end'} />
+    <Inspector list={list} mutate={mutate} onNext={nextLine} />
+  </div>
+}
+
+function Palette({ onAdd, where }: { onAdd(d: CommandDef): void; where: string }) {
+  const [q, setQ] = useState('')
+  const hits = COMMAND_LIST.filter((d) => d.label.toLowerCase().includes(q.toLowerCase()))
+  const groups = [...new Set(hits.map((d) => d.group))]
+  return <div className="palette">
+    <input type="search" id="palette-search" placeholder="Add command… ( / )" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { onAdd(hits[0]); setQ('') } if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
+    <div className="hint">Adds {where}</div>
+    {groups.map((g) => <div key={g} className="pgroup"><h4>{g}</h4>{hits.filter((d) => d.group === g).map((d) => <button type="button" key={d.type} className={`g-${g}`} onClick={() => onAdd(d)}>{d.label}</button>)}</div>)}
+  </div>
+}
+
+function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; onNext(): void }) {
+  const id = useStore((s) => s.sel.command), result = useStore((s) => s.result), p = useProject()
+  const hit = id ? locate(list, id) : null, c = hit?.list[hit.index], def = c && COMMANDS.get(c.type)
+  if (!c || !def) return <aside className="inspector"><p className="hint">Select a command to edit it.<br /><br />↑↓ select · Alt+↑↓ move · Ctrl+D duplicate · Ctrl+C/X/V copy, cut, paste · Del remove · drag to rearrange</p></aside>
+  const change = (key: string, v: unknown) => mutate((l) => { const h = locate(l, c.id); if (h) h.list[h.index]![key] = v }, `${c.id}.${key}`)
+  const long = def.fields.some((f) => f.kind === 'longtext') && c.type !== 'comment'
+  const vars = new Map(p.variables.map((v, i) => [v.id, i])), lay = long ? layoutDialogue(String(c.text ?? ''), (v) => vars.get(v)) : null
+  return <aside className="inspector" key={c.id}>
+    <h3>{def.label}</h3>
+    {result?.diagnostics.filter((d) => d.at.command === c.id).map((d, i) => <p key={i} className={`note ${d.severity}`}>{d.message}</p>)}
+    {def.fields.filter((f) => !f.when || f.when(c)).map((f) => STRUCTURAL.has(f.kind)
+      ? f.kind !== 'commands' && <Branches key={f.key} field={f} value={(c[f.key] as any[]) ?? []} onChange={(v) => change(f.key, v)} />
+      : f.kind === 'condition' || f.kind === 'expr' ? <div className="stack" key={f.key}><span>{f.label}</span><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} /></div>
+      : <Row key={f.key} label={f.label}><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} onNext={onNext} /></Row>)}
+    {lay && <>
+      <div className="pages" aria-label="Line breaks on screen">{lay.pages.map((pg, i) => <pre key={i}>{pg.join('\n') || ' '}</pre>)}</div>
+      <p className="hint">{lay.pages.length > 1 ? `${lay.pages.length} pages; the player presses A between them. ` : ''}Ctrl+Enter adds the next line.<br />Insert values with {'{variable_id}'}, and {'{pause 30}'}, {'{speed 4}'}, {'{color accent}'}, {'{color text}'}.</p>
+    </>}
+  </aside>
+}
+
+function Branches({ field, value, onChange }: { field: Field; value: any[]; onChange(v: any[]): void }) {
+  const patch = (i: number, o: object) => onChange(value.map((x, k) => (k === i ? { ...x, ...o } : x)))
+  const swap = (i: number, j: number) => { const n = [...value];[n[i], n[j]] = [n[j], n[i]]; onChange(n) }
+  const full = field.kind === 'options' && value.length >= 6
+  return <div className="stack"><span>{field.label}</span>
+    {value.map((o, i) => <div className="branch" key={i}>
+      <div className="condhead">
+        {field.kind === 'options' && <Text aria-label={`Option ${i + 1}`} value={o.text} onChange={(text) => patch(i, { text })} />}
+        {field.kind === 'cases' && <>When it is <Num aria-label="Case value" value={o.value} onChange={(v) => patch(i, { value: v })} /></>}
+        {field.kind === 'branches' && <>Weight <Num aria-label="Weight" min={0} max={1000} value={o.weight} onChange={(v) => patch(i, { weight: Math.max(0, v) })} /></>}
+        <button type="button" className="icon" title="Move up" disabled={!i} onClick={() => swap(i, i - 1)}>↑</button>
+        <button type="button" className="icon" title="Remove" disabled={value.length < 2} onClick={() => { if (!o.commands.length || confirm('Remove this branch and the commands in it?')) onChange(value.filter((_, k) => k !== i)) }}>✕</button>
+      </div>
+      {field.kind === 'options' && (o.condition === null || o.condition === undefined
+        ? <button type="button" className="link" onClick={() => patch(i, { condition: { var: get().project!.variables[0]?.id ?? '' } })}>Only show if…</button>
+        : <ConditionEditor value={o.condition} onChange={(condition) => patch(i, { condition })} onRemove={() => patch(i, { condition: null })} />)}
+    </div>)}
+    <button type="button" disabled={full} onClick={() => onChange([...value, { ...(field.kind === 'options' ? { text: 'Option', condition: null } : field.kind === 'cases' ? { value: Math.max(-1, ...value.map((x) => x.value)) + 1 } : { weight: 1 }), commands: [] }])}>+ Add</button>
+  </div>
+}

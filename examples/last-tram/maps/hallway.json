@@ -1,0 +1,957 @@
+{
+  "id": "hallway",
+  "name": "Hallway",
+  "tileset": "tiles",
+  "width": 20,
+  "height": 6,
+  "layers": {
+    "ground": [
+      [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
+      [3, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 22, 3],
+      [3, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 3],
+      [3, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 3],
+      [3, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 3],
+      [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+    ],
+    "detail": [
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, 6, -1, -1, -1, -1, 23, 23, 23, -1, -1, -1, -1, -1, -1, 7, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+    ],
+    "foreground": [
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
+      [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+    ]
+  },
+  "collision": [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  ],
+  "objects": [
+    {
+      "id": "home",
+      "name": "Door to apartment",
+      "x": 2,
+      "y": 1,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0037",
+          "condition": null,
+          "sheet": null,
+          "direction": "down",
+          "trigger": "enter",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0036",
+              "type": "changeMap",
+              "map": "apartment",
+              "x": 11,
+              "y": 3,
+              "direction": "down",
+              "transition": "fade"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fuse_left",
+      "name": "Left switch",
+      "x": 7,
+      "y": 1,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0044",
+          "condition": null,
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0038",
+              "type": "setVariable",
+              "variable": "switch_left",
+              "operation": "toggle",
+              "value": 1
+            },
+            {
+              "id": "d0039",
+              "type": "playSound",
+              "sound": "switch",
+              "volume": 100,
+              "side": "center"
+            },
+            {
+              "id": "d0042",
+              "type": "if",
+              "condition": {
+                "var": "switch_left"
+              },
+              "then": [
+                {
+                  "id": "d0040",
+                  "type": "narration",
+                  "text": "Click. Up.",
+                  "append": false,
+                  "noWait": false
+                }
+              ],
+              "else": [
+                {
+                  "id": "d0041",
+                  "type": "narration",
+                  "text": "Click. Down.",
+                  "append": false,
+                  "noWait": false
+                }
+              ]
+            },
+            {
+              "id": "d0043",
+              "type": "callScene",
+              "scene": "check_fuses"
+            }
+          ]
+        },
+        {
+          "id": "p0046",
+          "condition": {
+            "var": "power_on"
+          },
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0045",
+              "type": "narration",
+              "text": "The switches hum. Better leave them alone.",
+              "append": false,
+              "noWait": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fuse_middle",
+      "name": "Middle switch",
+      "x": 8,
+      "y": 1,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0053",
+          "condition": null,
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0047",
+              "type": "setVariable",
+              "variable": "switch_middle",
+              "operation": "toggle",
+              "value": 1
+            },
+            {
+              "id": "d0048",
+              "type": "playSound",
+              "sound": "switch",
+              "volume": 100,
+              "side": "center"
+            },
+            {
+              "id": "d0051",
+              "type": "if",
+              "condition": {
+                "var": "switch_middle"
+              },
+              "then": [
+                {
+                  "id": "d0049",
+                  "type": "narration",
+                  "text": "Click. Up.",
+                  "append": false,
+                  "noWait": false
+                }
+              ],
+              "else": [
+                {
+                  "id": "d0050",
+                  "type": "narration",
+                  "text": "Click. Down.",
+                  "append": false,
+                  "noWait": false
+                }
+              ]
+            },
+            {
+              "id": "d0052",
+              "type": "callScene",
+              "scene": "check_fuses"
+            }
+          ]
+        },
+        {
+          "id": "p0055",
+          "condition": {
+            "var": "power_on"
+          },
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0054",
+              "type": "narration",
+              "text": "The switches hum. Better leave them alone.",
+              "append": false,
+              "noWait": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fuse_right",
+      "name": "Right switch",
+      "x": 9,
+      "y": 1,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0062",
+          "condition": null,
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0056",
+              "type": "setVariable",
+              "variable": "switch_right",
+              "operation": "toggle",
+              "value": 1
+            },
+            {
+              "id": "d0057",
+              "type": "playSound",
+              "sound": "switch",
+              "volume": 100,
+              "side": "center"
+            },
+            {
+              "id": "d0060",
+              "type": "if",
+              "condition": {
+                "var": "switch_right"
+              },
+              "then": [
+                {
+                  "id": "d0058",
+                  "type": "narration",
+                  "text": "Click. Up.",
+                  "append": false,
+                  "noWait": false
+                }
+              ],
+              "else": [
+                {
+                  "id": "d0059",
+                  "type": "narration",
+                  "text": "Click. Down.",
+                  "append": false,
+                  "noWait": false
+                }
+              ]
+            },
+            {
+              "id": "d0061",
+              "type": "callScene",
+              "scene": "check_fuses"
+            }
+          ]
+        },
+        {
+          "id": "p0064",
+          "condition": {
+            "var": "power_on"
+          },
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0063",
+              "type": "narration",
+              "text": "The switches hum. Better leave them alone.",
+              "append": false,
+              "noWait": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exit",
+      "name": "Street door",
+      "x": 16,
+      "y": 1,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0066",
+          "condition": null,
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0065",
+              "type": "narration",
+              "text": "The lock is electric, and the power is out.",
+              "append": false,
+              "noWait": false
+            }
+          ]
+        },
+        {
+          "id": "p0068",
+          "condition": {
+            "var": "power_on"
+          },
+          "sheet": null,
+          "direction": "down",
+          "trigger": "enter",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0067",
+              "type": "changeMap",
+              "map": "street",
+              "x": 4,
+              "y": 4,
+              "direction": "down",
+              "transition": "fade"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mira",
+      "name": "Mira",
+      "x": 12,
+      "y": 3,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0070",
+          "condition": null,
+          "sheet": "walk_mira",
+          "direction": "down",
+          "trigger": "action",
+          "solid": true,
+          "facePlayer": true,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0069",
+              "type": "callScene",
+              "scene": "mira_talk"
+            }
+          ]
+        },
+        {
+          "id": "p0072",
+          "condition": {
+            "var": "talked_to_mira"
+          },
+          "sheet": "walk_mira",
+          "direction": "down",
+          "trigger": "action",
+          "solid": true,
+          "facePlayer": true,
+          "movement": "wander",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0071",
+              "type": "say",
+              "speaker": "mira",
+              "expression": "",
+              "text": "Left, middle, right. You always forget the middle one.",
+              "append": false,
+              "noWait": false
+            }
+          ]
+        },
+        {
+          "id": "p0073",
+          "condition": {
+            "var": "power_on"
+          },
+          "sheet": null,
+          "direction": "down",
+          "trigger": "action",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": []
+        }
+      ]
+    }
+  ],
+  "patches": [
+    {
+      "id": "lit",
+      "name": "Lights on",
+      "condition": {
+        "var": "power_on"
+      },
+      "cells": [
+        {
+          "layer": "ground",
+          "x": 1,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 2,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 3,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 4,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 5,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 6,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 7,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 8,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 9,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 10,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 11,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 12,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 13,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 14,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 15,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 16,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 17,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 18,
+          "y": 1,
+          "tile": 21
+        },
+        {
+          "layer": "ground",
+          "x": 1,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 2,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 3,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 4,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 5,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 6,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 7,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 8,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 9,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 10,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 11,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 12,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 13,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 14,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 15,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 16,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 17,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 18,
+          "y": 2,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 1,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 2,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 3,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 4,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 5,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 6,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 7,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 8,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 9,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 10,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 11,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 12,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 13,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 14,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 15,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 16,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 17,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 18,
+          "y": 3,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 1,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 2,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 3,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 4,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 5,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 6,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 7,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 8,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 9,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 10,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 11,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 12,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 13,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 14,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 15,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 16,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 17,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "ground",
+          "x": 18,
+          "y": 4,
+          "tile": 19
+        },
+        {
+          "layer": "collision",
+          "x": 16,
+          "y": 1,
+          "tile": 0
+        }
+      ]
+    },
+    {
+      "id": "left_up",
+      "name": "Switch left up",
+      "condition": {
+        "var": "switch_left"
+      },
+      "cells": [
+        {
+          "layer": "detail",
+          "x": 7,
+          "y": 1,
+          "tile": 24
+        }
+      ]
+    },
+    {
+      "id": "middle_up",
+      "name": "Switch middle up",
+      "condition": {
+        "var": "switch_middle"
+      },
+      "cells": [
+        {
+          "layer": "detail",
+          "x": 8,
+          "y": 1,
+          "tile": 24
+        }
+      ]
+    },
+    {
+      "id": "right_up",
+      "name": "Switch right up",
+      "condition": {
+        "var": "switch_right"
+      },
+      "cells": [
+        {
+          "layer": "detail",
+          "x": 9,
+          "y": 1,
+          "tile": 24
+        }
+      ]
+    }
+  ],
+  "onEnter": []
+}

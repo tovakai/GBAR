@@ -31,7 +31,7 @@ export function MapsTab() {
 
 function MapEditor({ m }: { m: GameMap }) {
   const p = useProject(), sel = useStore((s) => s.sel), overrides = useStore((s) => s.overrides)
-  const [tool, setTool] = useState<Tool>('paint'), [layer, setLayer] = useState<LayerName>('ground'), [tile, setTile] = useState(0), [zoom, setZoom] = useState(2)
+  const [tool, setTool] = useState<Tool>(sel.object ? 'object' : 'paint' /* arriving from the list of problems */), [layer, setLayer] = useState<LayerName>('ground'), [tile, setTile] = useState(0), [zoom, setZoom] = useState(2)
   const [patch, setPatch] = useState<string | undefined>(), [hover, setHover] = useState<Cell | null>(null), [grid, setGrid] = useState(true)
   const canvas = useRef<HTMLCanvasElement>(null), stroke = useRef<{ key: string; start: Cell; last: Cell; value: number; obj?: Cell } | null>(null), [box, setBox] = useState<[Cell, Cell] | null>(null)
   const img = useImage(findAsset(p, m.tileset)?.file), sheet = useMemo(() => (img ? toCanvas(img) : null), [img])
@@ -213,7 +213,8 @@ function ObjectPanel({ m, o, change }: { m: GameMap; o: MapObject; change: Chang
           : <ConditionEditor value={g.condition} onChange={(e) => obj((x) => { x.pages[i]!.condition = e }, 'cond')} onRemove={() => obj((x) => { x.pages[i]!.condition = null })} />}
         <Row label="Appearance"><Pick value={g.sheet} none="Invisible" options={p.assets.filter((a) => a.kind === 'sheet')} onChange={(v) => obj((x) => { x.pages[i]!.sheet = v || null })} /></Row>
         <Row label="Facing"><Pick value={g.direction} options={DIRECTIONS} onChange={(v) => obj((x) => { x.pages[i]!.direction = v as typeof g.direction })} /></Row>
-        <Row label="Runs when"><Pick value={g.trigger} options={TRIGGERS.map((t) => ({ id: t, name: { action: 'Player presses A', enter: 'Player steps on it', leave: 'Player leaves it', auto: 'Map loads', none: 'Never' }[t] }))} onChange={(v) => obj((x) => { x.pages[i]!.trigger = v as typeof g.trigger })} /></Row>
+        <Row label="Runs when"><Pick value={g.trigger} options={TRIGGERS.map((t) => ({ id: t, name: { action: 'Player presses A', enter: 'Player steps on it', leave: 'Player leaves it', auto: 'Map loads', none: 'Never', beside: 'All the time' }[t] }))} onChange={(v) => obj((x) => { x.pages[i]!.trigger = v as typeof g.trigger })} /></Row>
+        {g.trigger === 'beside' && <p className="hint">Runs beside the story and starts over whenever it ends, while this state is active and the map is shown, also during dialogue. To move somebody the player can talk to, put the walking into a second, invisible object.</p>}
         <Row label="Blocks the way"><Check value={g.solid} onChange={(v) => obj((x) => { x.pages[i]!.solid = v })} /></Row>
         <Row label="Turns to player"><Check value={g.facePlayer} onChange={(v) => obj((x) => { x.pages[i]!.facePlayer = v })} /></Row>
         <Row label="Movement"><Pick value={g.movement} options={[{ id: 'still', name: 'Stands still' }, { id: 'wander', name: 'Wanders' }]} onChange={(v) => obj((x) => { x.pages[i]!.movement = v as typeof g.movement })} /></Row>
@@ -228,6 +229,6 @@ function PageEvents({ m, o, change }: { m: GameMap; o: MapObject; change: Change
   const pageId = useStore((s) => s.sel.page), g = o.pages.find((x) => x.id === pageId) ?? o.pages[0]
   useEffect(() => { if (g && g.id !== pageId) set({ sel: { ...{ map: m.id, object: o.id }, page: g.id } }) }, [g, pageId, m.id, o.id])
   if (!g) return null
-  return <EventEditor key={g.id} list={g.commands} empty={`What happens when the player uses ${o.name}? Add commands from the palette.`}
+  return <EventEditor key={g.id} list={g.commands} beside={g.trigger === 'beside'} empty={g.trigger === 'beside' ? `What does ${o.name} do all the time? The commands repeat; add a Wait so that they take time.` : `What happens when the player uses ${o.name}? Add commands from the palette.`}
     mutate={(fn, merge) => change((d) => { const x = d.objects.find((k) => k.id === o.id)?.pages.find((k) => k.id === g.id); if (x) fn(x.commands) }, merge)} />
 }

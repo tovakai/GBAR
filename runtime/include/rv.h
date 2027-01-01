@@ -11,6 +11,7 @@
 #define MAX_CHARS 4
 #define MAX_CHOICES 7 /* authors get 6; the title lists 6 saves and Back */
 #define MAX_PERSIST 120
+#define MAX_BESIDE 8      /* events of a map that run beside the story */
 #define MAX_EDITS 64      /* cells changed by commands while a map is loaded */
 
 /* Fixed-address block at the start of IWRAM, read by test tools & the editor. */
@@ -47,6 +48,8 @@ static inline u32 table(u32 off, u32 i) { return ((const u32 *)(pack + off))[i];
 /* vm.c */
 void vm_reset(void);
 void vm_start(u32 code_off);
+void vm_beside(u8 owner, u32 code_off); /* NONE32 ends the event of this object */
+void vm_beside_clear(void);
 int vm_active(void);
 void vm_update(void);
 void vm_menu(void);
@@ -131,10 +134,13 @@ void world_show(void);
 void world_resume(void);
 void world_update(void);
 void world_draw(void);
-void world_walk(u8 obj, u8 dir, u8 cells);
+/* beside: by an event beside the story */
+void world_walk(u8 obj, u8 dir, u8 cells, int beside);
 int world_walking(void);
+int world_walks(u8 obj);
+int world_held(u8 obj);
 void world_face(u8 obj, u8 dir);
-void world_teleport(u8 obj, u16 x, u16 y);
+void world_teleport(u8 obj, u16 x, u16 y, int beside);
 void world_visible(u8 obj, u8 visible);
 void world_tile(u16 map, u8 layer, u16 cell, u16 block);
 void world_camera(u8 obj, s16 x, s16 y, u16 frames);

@@ -53,6 +53,7 @@ Text (BG0) and objects are not affected, so standing characters stay straight.
 | Cells changed by *Change tile* | 64 per map | memory, and room in saves |
 | Map variations | 32 | bit mask |
 | Choice options | 6 | canvas size |
+| Events beside the story | 8 per map, 64 operations each per frame | processor time, EWRAM |
 | Variables | 2048 | 8 KiB EWRAM |
 | Save slots | 1 to 6, sharing 30 KiB | SRAM; 3 slots hold 7680 bytes each, 1 slot 15360 |
 | Persistent variables | 120 | 1 KiB per copy |

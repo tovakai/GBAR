@@ -54,6 +54,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   // 11: frame pictures
   10(files) { const m = files.get('project.json')!; m.ui = { ...m.ui, framePicture: null } },
   // 12: colour filters, weather, more ways to cover the screen
+  // 14: events that run beside the story; nothing existing changes
+  13() {},
   // 13: waves, colour cycling, shaking text; walking pictures follow the distance instead of the time
   12(files) {
     const walk = (v: any): void => { if (!v || typeof v !== 'object') return; if (v.type === 'shake' && typeof v.id === 'string') v.target ??= 'picture'; Object.values(v).forEach(walk) }

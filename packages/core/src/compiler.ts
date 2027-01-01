@@ -1,5 +1,5 @@
 /** Project -> diagnostics, data pack, budget report and ROM image. */
-import { COMMANDS, effectClashes, walkCommands, type Emitter, type Line } from './commands.ts'
+import { COMMANDS, besideProblem, effectClashes, walkCommands, type Emitter, type Line } from './commands.ts'
 import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
@@ -40,7 +40,7 @@ export const TITLE_ID = 'title_screen'
 export const LANGUAGE_ID = 'first_language'
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
-export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, cycles: 4, cycled: 96, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, cycles: 4, cycled: 96, beside: 8, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
 
 class Writer {
   buf = new Uint8Array(1 << 16); len = 0
@@ -84,7 +84,11 @@ export function mapBefore(p: Project, scene: string): { map: string; x: number; 
 export async function compile(p: Project, opt: CompileOptions): Promise<CompileResult> {
   const diagnostics: Diagnostic[] = []
   let at: Location = { kind: 'project', id: p.meta.id }
-  const report = (severity: 'error' | 'warning', message: string, where: Location = at) => { diagnostics.push({ severity, message, at: { ...where } }) }
+  let copying = false // a scene is compiled once more, for an event beside the story
+  const report = (severity: 'error' | 'warning', message: string, where: Location = at) => {
+    if (copying && diagnostics.some((d) => d.severity === severity && d.message === message && JSON.stringify(d.at) === JSON.stringify(where))) return
+    diagnostics.push({ severity, message, at: { ...where } })
+  }
 
   // --- Index tables: position in the project lists is the runtime id.
   const index = <T extends { id: string }>(list: T[], what: Location['kind']) => {
@@ -186,7 +190,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
 
   // --- Lowering
-  const code = new Code()
+  const code = new Code(), scriptOffsets: number[] = []
   const sceneRefs = new Set<string>(), mapRefs = new Set<string>()
   let currentMap: GameMap | null = null, currentObject = -1
   /** Drops take the place of one walking character. */
@@ -194,13 +198,30 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   /** Cells that commands change, per map, and the blocks they need. */
   const edited = new Map<string, { cells: Set<string>; blocks: Set<number> }>()
 
-  function lower(commands: Command[], tail: 'END' | 'RET'): IrItem[] {
+  /** Copies of scenes for events beside the story, by event and scene. */
+  const copies = new Map<string, number>()
+  /** `beside` names the event beside the story these commands belong to. */
+  function lower(commands: Command[], tail: 'END' | 'RET', beside?: { key: string; name: string }): IrItem[] {
     const ir: IrItem[] = [], breaks: Label[] = [], marks = new Map<string, { label: Label; at: number }>(), jumps: { name: string; label: Label; at: Location }[] = []
     let source: string | undefined, textEnd: { x: number; line: number }[] | null = null
     let nextEnd = null as { x: number; line: number }[] | null
     const base = at
+    const ownVar = (name: string) => hiddenVar(beside ? `${beside.key} ${name}` : name)
     const e: Emitter = {
+      beside: !!beside,
+      call(scene) {
+        const i = e.ref('scene', scene)
+        if (!beside) { e.op('CALL', i); return }
+        const k = `${beside.key} ${i}`, from = { at, currentMap, currentObject, copying }, s = p.scenes[i]
+        if (!copies.has(k) && s) {
+          const n = scriptOffsets.push(0) - 1; copies.set(k, n)
+          at = { kind: 'scene', id: s.id }; currentMap = null; currentObject = -1; copying = true
+          const ir = lower(s.commands, 'RET', beside); scriptOffsets[n] = code.encode(ir); ({ at, currentMap, currentObject, copying } = from)
+        }
+        e.op('CALL', copies.get(k) ?? i)
+      },
       op(op, ...args) {
+        if (beside) { ir.push({ op, args, source }); return } // saves never resume here
         if (op === 'SAVE') saves = true
         // A save can resume behind calls and saves, and at text interrupted by the START
         // menu. Command ids keep the place when the scene is edited.
@@ -220,7 +241,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       loop(l, body) { breaks.push(l); body(); breaks.pop() },
       breakTarget: () => breaks.at(-1),
       // Named after the command, so that a saved game finds its loop counters again.
-      hiddenVar, counter: () => { let n = 0; const name = `loop ${[base.kind, base.id, base.object, base.page, source].join('/')}`; while (hidden.has(`${name}#${n}`)) n++; return hiddenVar(`${name}#${n}`) },
+      hiddenVar: ownVar, counter: () => { let n = 0; const name = `loop ${[base.kind, base.id, base.object, base.page, source].join('/')}`; while (hidden.has(`${beside ? `${beside.key} ` : ''}${name}#${n}`)) n++; return ownVar(`${name}#${n}`) },
       saveSlot(n) {
         if (Number(n) > slots) report('error', `This game has ${slots} save slot${slots === 1 ? '' : 's'}; slot ${n} does not exist. Change the number in Project Settings`)
         return Number(n) - 1
@@ -274,13 +295,14 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       },
       menuWidth: (options) => menuSize(Math.max(...all.flatMap((n) => options.map((o) => encodeLine(textOf(n, o), 9999, varIndex, face).width))), 1, row).width,
       settings: p.meta.settings,
-      object(id) {
+      object(id, run) {
         if (id === 'player') return 0
         if (id === 'self') { if (currentObject < 0) { report('error', '"This object" can only be used in a map object'); return 0 } return currentObject + 1 }
         const [m, o] = String(id).includes('/') ? String(id).split('/') : [null, String(id)]
         const map = m ? p.maps[maps.get(m) ?? -1] : currentMap
         const i = map ? map.objects.findIndex((x) => x.id === o) : -1
         if (i < 0) { report('error', `Unknown map object "${id}"`); return 0 }
+        if (run && map!.objects[i]!.pages.some((g) => g.trigger === 'beside')) report('error', `${map!.objects[i]!.name} has events beside the story, which the story cannot run as well. Put the commands into a scene and call it from both`)
         return i + 1
       },
       mark(name) {
@@ -291,7 +313,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       },
       jump(name) {
         const n = String(name ?? '').trim(), back = marks.get(n), label = { offset: -1 }
-        if (back && !ir.slice(back.at).some((i) => 'op' in i && WAITS.has(i.op))) report('warning', 'This jump goes back without ever waiting for time or input; the game will appear frozen while it repeats')
+        if (back && !beside && !ir.slice(back.at).some((i) => 'op' in i && WAITS.has(i.op))) report('warning', 'This jump goes back without ever waiting for time or input; the game will appear frozen while it repeats')
         jumps.push({ name: n, label, at: { ...at } }); ir.push({ op: 'JMP', args: [label], source })
       },
       cell(id, x, y, layer, value) {
@@ -318,6 +340,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const def = COMMANDS.get(c.type), outer = source
         at = { ...base, command: c.id }
         if (!def) { report('error', `Unknown command "${c.type}"`); continue }
+        const no = beside ? besideProblem(c) : null
+        if (beside && no) { report('error', base.kind === 'scene' ? `${no}. This scene is called by such an event (${beside.name})` : no); continue }
         let bad = false
         for (const fd of def.fields) if (fd.kind === 'number' && (!fd.when || fd.when(c))) {
           const v = c[fd.key]
@@ -371,7 +395,6 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
 
   // --- Scenes. Ending a called scene returns; ending an outermost one finishes.
-  const scriptOffsets: number[] = []
   for (const s of p.scenes) { at = { kind: 'scene', id: s.id }; scriptOffsets.push(code.encode(lower(s.commands, 'RET'))) }
 
   // --- Maps
@@ -395,13 +418,16 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (!Number.isInteger(g.speed) || g.speed < 1 || g.speed > 8) report('error', 'Speed must be 1 to 8 pixels per frame')
         const here = at
         const cond = condition(g.condition)
-        const script = g.commands.length ? code.encode(lower(g.commands, 'RET')) : NONE32
+        if (g.trigger === 'beside' && !g.commands.length) report('warning', `${o.name} runs beside the story, but has no commands`)
+        const script = g.commands.length ? code.encode(lower(g.commands, 'RET', g.trigger === 'beside' ? { key: `beside ${m.id}/${o.id}/${g.id}`, name: `${m.name}: ${o.name}${o.pages.length > 1 ? `, state ${o.pages.indexOf(g) + 1}` : ''}` } : undefined)) : NONE32
         at = here
         return { cond, script, sheet: g.sheet ? useAsset('sheet', g.sheet) : NONE16, dir: DIRECTIONS.indexOf(g.direction), trigger: TRIGGERS.indexOf(g.trigger),
           flags: (g.solid ? 1 : 0) | (g.facePlayer ? 2 : 0), move: g.movement === 'wander' ? 1 : 0, speed: g.speed }
       })
     })
     at = { kind: 'map', id: m.id }
+    const running = m.objects.filter((o) => o.pages.some((g) => g.trigger === 'beside'))
+    if (running.length > LIMITS.beside) report('error', `Map has ${running.length} objects with events beside the story; the limit is ${LIMITS.beside}. Put several into one event`)
     const sprited = m.objects.filter((o) => o.pages.some((g) => g.sheet)).length + 1
     if (weather && sprited === LIMITS.mapSprites) report('error', `Map has ${sprited} visible characters including the player; in a game with weather the limit is ${LIMITS.mapSprites - 1}. Remove one, or the Weather command`)
     if (sprited > LIMITS.mapSprites) report('error', `Map has ${sprited} visible characters including the player; the limit is ${LIMITS.mapSprites}`)
@@ -742,12 +768,12 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(12); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(13); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
   for (const v of [extra.keys, extra.sites, sites.length, extra.persist]) h.u32(v)
-  h.u16(persistent.length); h.u16(menu); h.u32(key(`game ${p.meta.id}`)); h.bytes([slots, 0, 0, 0])
+  h.u16(persistent.length); h.u16(menu); h.u32(key(`game ${p.meta.id}`)); h.bytes([slots, 0]); h.u16(p.variables.length)
   h.u16(used.music.length); h.u16(used.sound.length); for (const v of [audio.songs, audio.sounds, audio.samples, offs.languages]) h.u32(v)
   h.bytes([names.length, opt.language ?? 255]); h.u16(galleryIds.length); h.u32(extra.gallery)
   if (h.len > HEADER) throw new Error('header size')
@@ -768,7 +794,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 12) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 13) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

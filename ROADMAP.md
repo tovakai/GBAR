@@ -16,7 +16,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 2. ~~Screenplay view~~ done for scenes; not for map objects
 3. ~~Scene composer~~ done for scenes; not over maps
 4. ~~Node editor for logic~~ done; missing: reusable blocks with parameters
-5. ~~Remaining commands~~ done, except parallel events
+5. ~~Remaining commands, events beside the story~~ done
 6. Debugging: ~~test setups, execution history, tried commands~~ done; list of variable uses is missing
 7. ~~Localisation: string ids, CSV export and import~~ done
 

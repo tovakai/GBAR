@@ -55,6 +55,7 @@ const blocks: [string, (c: Canvas) => void][] = [
   ['bench', (c) => { c.rect(0, 4, 16, 3, '#8a5a30'); c.rect(0, 8, 16, 3, '#a87444'); c.rect(2, 11, 2, 4, '#181c28'); c.rect(12, 11, 2, 4, '#181c28') }],
   ['sign', (c) => { c.rect(7, 7, 2, 9, '#707890'); c.rect(2, 1, 12, 7, '#2858a8'); c.rect(3, 2, 10, 5, '#f8f8f8'); c.rect(5, 3, 6, 1, '#2858a8'); c.rect(7, 3, 2, 3, '#2858a8') }],
   ['suitcase', (c) => { c.rect(2, 6, 12, 8, '#5c3418'); c.rect(3, 7, 10, 6, '#8a5428'); c.rect(6, 4, 4, 2, '#3c200c'); c.rect(5, 7, 1, 6, '#d8b050'); c.rect(10, 7, 1, 6, '#d8b050') }],
+  ['lamp_off', (c) => { c.rect(7, 6, 2, 10, '#181c28'); c.rect(3, 4, 10, 2, '#181c28'); c.ellipse(8, 9, 4, 3, '#585868'); c.ellipse(8, 9, 2, 1.5, '#484858') }],
 ]
 const T = Object.fromEntries(blocks.map(([n], i) => [n, i])) as Record<string, number>
 const tiles = new Canvas(COLS * 16, Math.ceil(blocks.length / COLS) * 16)
@@ -363,6 +364,9 @@ const scenes = [
 
 const GALLERY = ['apartment_night', 'tram_night', 'empty_street']
 const flag = (id: string, name: string) => ({ id, name, kind: 'flag' as const, initial: 0 })
+const lamp = (tile: string, ...wait: number[]) => [c('changeTile', { x: 16, y: 3, layer: 'foreground', tile: T[tile]! }), ...wait.map((frames) => c('wait', { frames }))]
+street.objects.push(obj('lamp', 'Broken lamp', 16, 3, [page({ trigger: 'beside', commands: [...lamp('lamp_off', 5), ...lamp('lamp_top', 9), ...lamp('lamp_off', 4), ...lamp('lamp_top', 90),
+  c('random', { branches: [{ weight: 2, commands: [c('wait', { frames: 70 })] }, { weight: 1, commands: [...lamp('lamp_off', 40), ...lamp('lamp_top')] }] })] })]))
 const project: Project = {
   meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: { ...DEFAULT_UI, menu: 'center' }, font: null, title: { picture: 'empty_street', music: null, heading: 'The Last Tram', headingSize: 2, headingY: 2, menuY: 11, newGame: 'Begin', continueGame: 'Continue', slot: 'Save', back: 'Back', language: 'Language' }, settings: { ...DEFAULT_SETTINGS, title: true }, gallery: { ...newGallery(), pictures: GALLERY }, language: 'English', askLanguage: false, reading: { skip: 'read', auto: 'select', autoDelay: 60, history: 'l' }, saves: { slots: 1 }, menuScene: 'menu' },
   variables: [

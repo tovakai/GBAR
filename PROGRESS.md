@@ -90,16 +90,24 @@ alternating feet. A direction pressed between two cells now wins over the older 
 by frame in mGBA. The demo's figures got a longer stride and a shadow. The author tried the result and
 approved it, effects included (2027-01-01).
 
+**Events beside the story.** An object's event can repeat while its state is active, also during walking, dialogue and
+choices: up to 8 per map. Checked in mGBA: each keeps its own pace; states switch them on and off; pictures pause them; a
+patrol waits for the player in its way and stands still while talked to; the same scene called by the story and two events at
+once counts correctly; loading starts them over without moving anyone off their place. 8 events with rain, waves, shaking and
+music: 30/68 lines, no dropped frames. This first dropped 29 frames, because each changed tile redrew the whole map;
+now only its cell is redrawn. Commands that belong to the story are errors, also inside called scenes, and are not
+offered in the editor. The demo's tram stop has a broken lamp.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
 
 ## Not implemented
 
-Flickering, interrupted dialogue, parallel events, backups, templates. The editor shows no controls for these.
+Flickering as a command, interrupted dialogue, backups, templates. The editor shows no controls for these.
 
 Every command in the specification now exists. *Change map* without the player hides the player; the author moves
-back with a second *Change map*, since the previous place is not remembered. Parallel events are missing.
+back with a second *Change map*, since the previous place is not remembered.
 
 ## Known issues
 
@@ -126,12 +134,13 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 13 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 14 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
 - Movement is grid based with four directions. No smooth or diagonal movement.
-- Other objects stand still while a script runs, unless told to walk.
+- Objects that wander stand still while a script runs; those moved by an event beside the story go on.
+- Events beside the story pass through walls if told to, like every *Walk*. They do not appear in the preview's history.
 - Potential endless loops are detected only for `while`/`forever` blocks, not for scenes that jump to each other.
 - Compiling runs on the interface thread; long lists are not virtualised. Large projects are untested.
 - The browser version of the editor lists only projects in `examples/` (or `REVERIE_PROJECTS`).
@@ -143,4 +152,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Parallel events.
+1. Flickering and interrupted dialogue.

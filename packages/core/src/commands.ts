@@ -42,6 +42,10 @@ export interface Emitter {
   expression(character: unknown, expression: unknown): number
   /** Names of all languages, the original first. */
   languages: string[]
+  /** Calls a scene; an event beside the story gets a copy of it, so that the two never share counters. */
+  call(scene: unknown): void
+  /** In an event that runs beside the story. */
+  beside: boolean
   /** In an event of a map, not in a scene. */
   onMap: boolean
   /** Some picture or tileset has cycling colours. */
@@ -57,7 +61,8 @@ export interface Emitter {
   /** Tiles the widest of these options needs as a menu, in any language. */
   menuWidth(options: Line[]): number
   settings: SettingsMenu
-  object(id: unknown): number
+  /** `run`: its commands are about to be run by the story. */
+  object(id: unknown, run?: boolean): number
   /** Declares or jumps to a named place in the same script. */
   mark(name: unknown): void
   jump(name: unknown): void
@@ -366,14 +371,14 @@ const DEFS: CommandDef[] = [
         e.op('LOAD', n); e.op('PUSH', 1); e.op('SUB'); e.op('STORE', n)
       } else { e.place(top); if (c.mode === 'while') { e.expr(c.condition); e.op('JZ', end) } }
       e.loop(end, () => e.block(c.commands))
-      if (c.mode !== 'times' && !yields(c.commands)) e.warn('This loop never waits for time or input; the game will appear frozen while it runs')
+      if (c.mode !== 'times' && !e.beside && !yields(c.commands)) e.warn('This loop never waits for time or input; the game will appear frozen while it runs')
       e.op('JMP', top); e.place(end)
     } },
   { type: 'break', label: 'Break', group: 'Logic', fields: [], summary: () => 'Break out of loop',
     compile(_, e) { const l = e.breakTarget(); if (l) e.op('JMP', l); else e.error('Break is not inside a Repeat') } },
   { type: 'label', label: 'Label', group: 'Logic', fields: [f('name', 'Name', 'text', 'here')], summary: (c) => c.name || '?', compile: (c, e) => e.mark(c.name) },
   { type: 'jump', label: 'Jump to label', group: 'Logic', fields: [f('name', 'Label (in the same scene or event)', 'text', 'here')], summary: (c) => `Jump to ${c.name || '?'}`, compile: (c, e) => e.jump(c.name) },
-  { type: 'callScene', label: 'Call scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Call ${c.scene || '?'}`, compile: (c, e) => e.op('CALL', e.ref('scene', c.scene)) },
+  { type: 'callScene', label: 'Call scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Call ${c.scene || '?'}`, compile: (c, e) => e.call(c.scene) },
   { type: 'gotoScene', label: 'Go to scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Go to ${c.scene || '?'}`, compile: (c, e) => e.op('GOTO', e.ref('scene', c.scene)) },
   { type: 'return', label: 'Return', group: 'Logic', fields: [], summary: () => 'Return', compile: (_, e) => e.op('RET') },
   { type: 'endGame', label: 'End game', group: 'Logic', fields: [], summary: () => 'End game (restart)',
@@ -414,7 +419,7 @@ const DEFS: CommandDef[] = [
   { type: 'runObject', label: 'Run object events', group: 'Exploration',
     fields: [f('object', 'Object', 'object', '')],
     summary: (c) => `Run the events of ${c.object || '?'}`,
-    compile(c, e) { if (c.object === 'player') e.error('The player has no events to run'); e.op('INTERACT', e.object(c.object)) } },
+    compile(c, e) { if (c.object === 'player') e.error('The player has no events to run'); e.op('INTERACT', e.object(c.object, true)) } },
   { type: 'changeTile', label: 'Change tile', group: 'Exploration',
     fields: [f('map', 'Map', 'map', '', { optional: true, passive: true }), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 }),
       f('layer', 'Layer', 'enum', 'ground', { options: [...LAYERS, 'none'] }), f('tile', 'New tile', 'tile', -1, { when: (c) => c.layer !== 'none' }),
@@ -476,6 +481,17 @@ const DEFS: CommandDef[] = [
 const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'chooseLanguage', 'settingsMenu', 'panCamera', 'followCamera'])
 function yields(cmds: unknown): boolean {
   return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
+}
+
+/** Commands for events beside the story. Dialogue, pictures, fades, the camera, saving and changing map belong
+ *  to the story: there is one screen and one player. */
+const BESIDE = new Set(['wait', 'setVariable', 'if', 'switch', 'random', 'repeat', 'break', 'label', 'jump', 'callScene', 'return', 'walk', 'face', 'teleport', 'showObject', 'changeTile',
+  'flash', 'shake', 'filter', 'weather', 'waves', 'colorCycle', 'playMusic', 'stopMusic', 'musicVolume', 'playSound', 'comment'])
+/** Why a command cannot run beside the story, or null if it can. */
+export function besideProblem(c: { type: string; object?: unknown }): string | null {
+  if (!BESIDE.has(c.type)) return `“${COMMANDS.get(c.type)?.label ?? c.type}” belongs to the story and cannot be used in an event that runs beside it`
+  if (c.object === 'player' && ['walk', 'face', 'teleport', 'showObject'].includes(c.type)) return 'An event beside the story cannot move, turn or hide the player, who is free to walk meanwhile'
+  return null
 }
 
 /** Effects that need the same part of the hardware at the same time. Only what is certain from one

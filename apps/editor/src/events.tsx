@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useFace } from './art.ts'
 import { NodeView } from './nodes.tsx'
-import { COMMANDS, COMMAND_LIST, childLists, disconnect, slotList, type Slot, layoutDialogue, newId, textArea, walkCommands, type Command, type CommandDef, type Field } from '@reverie/core'
+import { besideProblem, COMMANDS, COMMAND_LIST, childLists, disconnect, slotList, type Slot, layoutDialogue, newId, textArea, walkCommands, type Command, type CommandDef, type Field } from '@reverie/core'
 import { ConditionEditor, FieldInput, Num, Row, STRUCTURAL, Text } from './fields.tsx'
 import { get, locate, notify, select, set, useProject, useStore } from './store.ts'
 
@@ -33,7 +33,7 @@ export function createCommand(def: CommandDef): Command {
 const withNewIds = (c: Command): Command => { const x = structuredClone(c); walkCommands([x], (k) => { k.id = newId() }); return x }
 
 /** `nodes` shows boxes and arrows; without it the view has a switch of its own. */
-export function EventEditor({ list, mutate, empty, nodes }: { list: Command[]; mutate: Mutate; empty: string; nodes?: boolean }) {
+export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Command[]; mutate: Mutate; empty: string; nodes?: boolean; /** Runs beside the story: offer only what can. */ beside?: boolean }) {
   const own = useStore((s) => s.eventNodes), boxes = nodes ?? own
   const selected = useStore((s) => s.sel.command), running = useStore((s) => s.running), ran = useStore((s) => s.ran), result = useStore((s) => s.result)
   const [slot, setSlot] = useState<Slot | null>(null), [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [drop, setDrop] = useState('')
@@ -134,14 +134,14 @@ export function EventEditor({ list, mutate, empty, nodes }: { list: Command[]; m
       {!list.length && <p className="hint">{empty}</p>}
       {boxes ? <NodeView list={list} mutate={mutate} selected={selected} running={running} row={row} gap={gap} slot={slot} onSlot={(s) => { setSlot(s); select({ command: undefined }); document.querySelector<HTMLInputElement>('#palette-search')?.select(); notify('Now pick a command') }} /> : render(list, null, [])}
     </div>
-    <Palette onAdd={(d) => insert(createCommand(d))} where={slot ? 'at the marked position' : current ? 'after the selected command' : 'at the end'} />
+    <Palette beside={!!beside} onAdd={(d) => insert(createCommand(d))} where={slot ? 'at the marked position' : current ? 'after the selected command' : 'at the end'} />
     <Inspector list={list} mutate={mutate} onNext={nextLine} />
   </div>
 }
 
-function Palette({ onAdd, where }: { onAdd(d: CommandDef): void; where: string }) {
+function Palette({ onAdd, where, beside }: { onAdd(d: CommandDef): void; where: string; beside: boolean }) {
   const [q, setQ] = useState('')
-  const hits = COMMAND_LIST.filter((d) => d.label.toLowerCase().includes(q.toLowerCase()))
+  const hits = COMMAND_LIST.filter((d) => d.label.toLowerCase().includes(q.toLowerCase()) && !(beside && besideProblem(d)))
   const groups = [...new Set(hits.map((d) => d.group))]
   return <div className="palette">
     <input type="search" id="palette-search" placeholder="Add command… ( / )" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { onAdd(hits[0]); setQ('') } if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />

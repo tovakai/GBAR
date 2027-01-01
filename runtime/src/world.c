@@ -11,6 +11,7 @@ typedef struct {
     const RvPage *page;
     u8 dir, w, h, speed;
     u8 anim, moving, steps, walk_dir;
+    u8 go, beside;     /* direction of the steps; last moved by an event beside the story */
     u8 slot, pal, idle, hidden;
     u16 drawn;         /* sheet frame currently in VRAM, NONE = reload */
 } Actor;
@@ -31,9 +32,10 @@ static EWRAM_BSS struct { u16 cell, value, block; u8 layer; } edits[MAX_EDITS];
 static u32 n_edits;
 /* What the camera looks at: an object, or a fixed point (obj = NONE). */
 static struct { u8 obj; s16 x, y, x0, y0; u16 t, n; } cam;
+static u8 talking; /* object whose commands the story runs, 0 none */
 static s8 leave_from; /* object whose region the player is standing in, -1 none */
 
-void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = use_pressed = 0; newest = -1; leave_from = -1; n_edits = 0; cam.obj = 0; cam.n = 0; rv_debug.map = RV_NONE16; }
+void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = use_pressed = 0; newest = -1; leave_from = -1; n_edits = 0; cam.obj = 0; cam.n = 0; rv_debug.map = RV_NONE16; talking = 0; vm_beside_clear(); }
 
 static u32 cell_at(s32 x, s32 y) { return (u32)y * map->w + (u32)x; }
 static int inside(s32 x, s32 y) { return x >= 0 && y >= 0 && x < map->w && y < map->h; }
@@ -52,6 +54,8 @@ static void select_page(u32 i, int reset) {
     Actor *a = &act[i];
     if (best == a->page && !reset) return;
     a->page = best;
+    if (a->beside) a->steps = 0;
+    vm_beside(i, best && best->trigger == TRIG_BESIDE ? best->script : RV_NONE32);
     if (!best) { a->sheet = NULL; return; }
     set_sheet(a, best->sheet);
     a->dir = best->dir;
@@ -127,7 +131,7 @@ static void camera(void) {
 
 static void place(Actor *a, s32 x, s32 y) {
     a->cx = x; a->cy = y; a->px = x * 16; a->py = y * 16;
-    a->moving = a->steps = 0;
+    a->moving = a->steps = a->beside = 0;
 }
 
 static int region_at(s32 x, s32 y, u8 trigger) {
@@ -144,6 +148,7 @@ void world_load(u16 id, u16 x, u16 y, u8 dir) {
     objs = at(map->o_objects);
     n_act = map->n_objects + 1;
     rv_debug.map = id;
+    vm_beside_clear(); talking = 0;
     u8 keep = act[0].dir;
     for (u32 i = 0; i < n_act; i++) { act[i] = (Actor){0}; act[i].drawn = RV_NONE16; act[i].slot = 0xFF; act[i].w = act[i].h = 1; }
     place(&act[0], x, y);
@@ -215,8 +220,8 @@ static void stream(void) {
 }
 
 /* --- Movement -------------------------------------------------------------- */
-static int blocked(u32 self, s32 x, s32 y) {
-    if (!inside(x, y) || solid[cell_at(x, y)]) return 1;
+/* By the player or an object that blocks the way. */
+static int occupied(u32 self, s32 x, s32 y) {
     for (u32 i = 0; i < n_act; i++) {
         if (i == self) continue;
         const Actor *a = &act[i];
@@ -225,6 +230,8 @@ static int blocked(u32 self, s32 x, s32 y) {
     }
     return 0;
 }
+
+static int blocked(u32 self, s32 x, s32 y) { return !inside(x, y) || solid[cell_at(x, y)] || occupied(self, x, y); }
 
 static void begin_step(Actor *a, u8 dir) {
     a->dir = dir; a->walk_dir = dir;
@@ -255,6 +262,7 @@ static void run_page(u32 i) {
     if (!p || p->script == RV_NONE32) return;
     if ((p->flags & PAGE_FACE_PLAYER) && act[i].sheet) world_face(i, 0xFE);
     vm_start(p->script);
+    talking = i;
 }
 
 static int interact(void) {
@@ -307,7 +315,7 @@ static void player_input(void) {
 
 static void wander(u32 i) {
     Actor *a = &act[i];
-    if (a->moving || a->hidden || !a->page || a->page->move != MOVE_WANDER) return;
+    if (a->moving || a->steps || a->hidden || !a->page || a->page->move != MOVE_WANDER) return;
     if (a->idle) { a->idle--; return; }
     u32 r = rng_next();
     a->idle = 40 + (r >> 8 & 63);
@@ -317,16 +325,30 @@ static void wander(u32 i) {
 }
 
 /* Scripted walking continues while a script runs and ignores collision, so a
- * cutscene can never stall on a badly placed object. */
-void world_walk(u8 o, u8 dir, u8 cells) {
+ * cutscene can never stall on a badly placed object. Events beside the story go through
+ * walls too, but wait for the player and for objects that are in the way. */
+void world_walk(u8 o, u8 dir, u8 cells, int beside) {
     if (o >= n_act || dir > 3) return;
-    act[o].dir = dir;
-    if (act[o].moving) { act[o].px = act[o].cx * 16; act[o].py = act[o].cy * 16; act[o].moving = 0; }
-    act[o].steps = cells;
+    Actor *a = &act[o];
+    a->go = dir;
+    if (!beside && !a->beside) {
+        a->dir = dir;
+        if (a->moving) { a->px = a->cx * 16; a->py = a->cy * 16; a->moving = 0; }
+    }
+    a->steps = cells; a->beside = beside;
+}
+int world_walks(u8 o) { return o < n_act && (act[o].steps || act[o].moving); }
+/* Talking, or moved by the story: events beside it have to wait. */
+int world_held(u8 o) { return o && o < n_act && vm_active() && (talking == o || (!act[o].beside && act[o].steps)); }
+static int must_wait(u32 i) {
+    const Actor *a = &act[i];
+    if (!a->beside) return 0;
+    if (world_held(i)) return 1;
+    return a->page && a->page->flags & PAGE_SOLID && occupied(i, a->cx + DX[a->go], a->cy + DY[a->go]);
 }
 int world_walking(void) {
     if (video_mode != MODE_EXPLORE) return 0; /* nobody moves while the map is away */
-    for (u32 i = 0; i < n_act; i++) if (act[i].steps || act[i].moving) return 1;
+    for (u32 i = 0; i < n_act; i++) if (!act[i].beside && (act[i].steps || act[i].moving)) return 1;
     return 0;
 }
 void world_face(u8 o, u8 dir) {
@@ -338,7 +360,7 @@ void world_face(u8 o, u8 dir) {
     }
     act[o].dir = dir & 3;
 }
-void world_teleport(u8 o, u16 x, u16 y) { if (o < n_act) place(&act[o], x, y); }
+void world_teleport(u8 o, u16 x, u16 y, int beside) { if (o < n_act) { place(&act[o], x, y); act[o].beside = beside; } }
 
 void world_visible(u8 o, u8 visible) {
     if (o >= n_act) return;
@@ -359,8 +381,16 @@ void world_tile(u16 m, u8 layer, u16 cell, u16 block) {
     if (i == MAX_EDITS) { rv_debug.error = ERR_NO_SLOT; return; }
     if (i == n_edits) n_edits++;
     edits[i].cell = cell; edits[i].layer = layer; edits[i].value = v; edits[i].block = block;
-    if (layer < 3) layers[layer][cell] = v; else solid[cell] = v;
-    view_valid = 0;
+    if (layer == 3) { solid[cell] = v; return; }
+    layers[layer][cell] = v;
+    if (video_mode != MODE_EXPLORE) { view_valid = 0; return; }
+    if (!view_valid) return;
+    /* Only this cell: events beside the story may do this all the time. */
+    s32 x = cell % map->w * 2, y = cell / map->w * 2;
+    for (s32 i = 0; i < 4; i++) {
+        s32 dx = x + (i & 1) - (view_tx - 1), dy = y + (i >> 1) - (view_ty - 1);
+        if (dx >= 0 && dx < 32 && dy >= 0 && dy < 23) draw_tiles(x + (i & 1), y + (i >> 1), 1, 1);
+    }
 }
 
 void world_camera(u8 obj, s16 x, s16 y, u16 frames) {
@@ -376,11 +406,12 @@ void world_skip_enter(void) { enter_pending = 0; }
 void world_update(void) {
     if (!map) return;
     if (vars_dirty) { vars_dirty = 0; refresh(0); }
+    if (!vm_active()) talking = 0;
     if (video_mode != MODE_EXPLORE) return;
     int player_arrived = 0;
     for (u32 i = 0; i < n_act; i++) {
         Actor *a = &act[i];
-        if (a->steps && !a->moving) { a->steps--; begin_step(a, a->dir); }
+        if (a->steps && !a->moving && !must_wait(i)) { a->steps--; begin_step(a, a->go); }
         if (glide(a) && !i) player_arrived = 1;
     }
     if (!vm_active() && enter_pending) {
@@ -444,7 +475,10 @@ void world_save(void) {
     for (u32 i = 0; i < n_act; i++) {
         sv_put(i ? objs[i - 1].key : 0);
         /* Cells fit 13 bits (at most 8192 per map); steps still to walk are not kept. */
-        sv_put((u32)act[i].cx | (u32)act[i].cy << 14 | (u32)act[i].dir << 28);
+        /* Events beside the story start over after loading, so what they move goes back to its place. */
+        const Actor *a = &act[i];
+        u32 x = a->beside ? objs[i - 1].x : a->cx, y = a->beside ? objs[i - 1].y : a->cy;
+        sv_put(x | y << 14 | (u32)a->dir << 28);
     }
 }
 

@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 12
+#define RV_FORMAT_VERSION 13
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -33,7 +33,8 @@ typedef struct {
     u32 o_persist;   /* u16[n]: persistent variables */
     u16 n_persist, menu_script; /* menu: run on START, or NONE */
     u32 game_key;
-    u8 save_slots, pad1[3];
+    u8 save_slots, pad1;
+    u16 n_named;     /* variables of the author; those after them belong to the compiler */
     u16 n_songs, n_sounds;
     u32 o_songs;     /* u32[n]: offset of a song stream */
     u32 o_sounds;    /* RvSound[n] */
@@ -131,7 +132,7 @@ typedef struct {
 
 typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;
 
-enum { TRIG_ACTION, TRIG_ENTER, TRIG_LEAVE, TRIG_AUTO, TRIG_NONE };
+enum { TRIG_ACTION, TRIG_ENTER, TRIG_LEAVE, TRIG_AUTO, TRIG_NONE, TRIG_BESIDE };
 enum { PAGE_SOLID = 1, PAGE_FACE_PLAYER = 2, PAGE_FIXED_DIR = 4 };
 enum { MOVE_STILL, MOVE_WANDER };
 

@@ -223,6 +223,135 @@
           ]
         }
       ]
+    },
+    {
+      "id": "lamp",
+      "name": "Broken lamp",
+      "x": 16,
+      "y": 3,
+      "width": 1,
+      "height": 1,
+      "pages": [
+        {
+          "id": "p0195",
+          "condition": null,
+          "sheet": null,
+          "direction": "down",
+          "trigger": "beside",
+          "solid": false,
+          "facePlayer": false,
+          "movement": "still",
+          "speed": 1,
+          "commands": [
+            {
+              "id": "d0182",
+              "type": "changeTile",
+              "map": "",
+              "x": 16,
+              "y": 3,
+              "layer": "foreground",
+              "tile": 36,
+              "wall": "keep"
+            },
+            {
+              "id": "d0183",
+              "type": "wait",
+              "frames": 5
+            },
+            {
+              "id": "d0184",
+              "type": "changeTile",
+              "map": "",
+              "x": 16,
+              "y": 3,
+              "layer": "foreground",
+              "tile": 31,
+              "wall": "keep"
+            },
+            {
+              "id": "d0185",
+              "type": "wait",
+              "frames": 9
+            },
+            {
+              "id": "d0186",
+              "type": "changeTile",
+              "map": "",
+              "x": 16,
+              "y": 3,
+              "layer": "foreground",
+              "tile": 36,
+              "wall": "keep"
+            },
+            {
+              "id": "d0187",
+              "type": "wait",
+              "frames": 4
+            },
+            {
+              "id": "d0188",
+              "type": "changeTile",
+              "map": "",
+              "x": 16,
+              "y": 3,
+              "layer": "foreground",
+              "tile": 31,
+              "wall": "keep"
+            },
+            {
+              "id": "d0189",
+              "type": "wait",
+              "frames": 90
+            },
+            {
+              "id": "d0194",
+              "type": "random",
+              "branches": [
+                {
+                  "weight": 2,
+                  "commands": [
+                    {
+                      "id": "d0190",
+                      "type": "wait",
+                      "frames": 70
+                    }
+                  ]
+                },
+                {
+                  "weight": 1,
+                  "commands": [
+                    {
+                      "id": "d0191",
+                      "type": "changeTile",
+                      "map": "",
+                      "x": 16,
+                      "y": 3,
+                      "layer": "foreground",
+                      "tile": 36,
+                      "wall": "keep"
+                    },
+                    {
+                      "id": "d0192",
+                      "type": "wait",
+                      "frames": 40
+                    },
+                    {
+                      "id": "d0193",
+                      "type": "changeTile",
+                      "map": "",
+                      "x": 16,
+                      "y": 3,
+                      "layer": "foreground",
+                      "tile": 31,
+                      "wall": "keep"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "patches": [],

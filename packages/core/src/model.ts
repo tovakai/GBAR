@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 13
+export const PROJECT_VERSION = 14
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -101,8 +101,9 @@ export interface Scene { id: string; name: string; commands: Command[] }
 
 export type LayerName = 'ground' | 'detail' | 'foreground'
 export const LAYERS: LayerName[] = ['ground', 'detail', 'foreground']
-export type Trigger = 'action' | 'enter' | 'leave' | 'auto' | 'none'
-export const TRIGGERS: Trigger[] = ['action', 'enter', 'leave', 'auto', 'none']
+/** `beside`: again and again while the state is active, without stopping the story or the player. */
+export type Trigger = 'action' | 'enter' | 'leave' | 'auto' | 'none' | 'beside'
+export const TRIGGERS: Trigger[] = ['action', 'enter', 'leave', 'auto', 'none', 'beside']
 
 export interface ObjectPage {
   id: string; condition: Expr | null; sheet: string | null; direction: Direction; trigger: Trigger

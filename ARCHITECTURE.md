@@ -103,9 +103,16 @@ stored. An arrow drawn by the author becomes a jump to a label, so both views co
 The screenplay view (`screenplay.ts`) is text made from the command list, never stored. Commands without a text form are
 `[[… #id]]` lines pointing at the original. Edited lines keep their ids, because saved games refer to them.
 
-The VM is a stack machine with 32-bit values. One script runs at a time and blocks on waits. At most 2000
+The VM is a stack machine with 32-bit values. One script tells the story and blocks on waits. At most 2000
 opcodes run per frame, so a runaway loop cannot freeze the console. Division by zero gives 0. Choice,
 switch and loop state uses hidden variables, so a loop that calls its own scene recursively shares its counter.
+
+Beside the story, up to 8 map objects run events of their own (`beside[]` in `vm.c`), 64 opcodes each per frame, in
+the order they started and only while the map is on screen. They use the same interpreter; the compiler refuses
+commands that need the one text box, screen, camera or player (`besideProblem()`). They share no hidden variables with the
+story: names carry the event's key, and scenes they call are compiled once more for them. What they move (`Actor.beside`)
+waits for whoever is in the way, and yields to the story. They are not saved: a loaded map starts them again, and objects
+they moved are saved at their original place. Only the author's variables (`n_named`) make conditions be evaluated again.
 
 Conditions of object states and map variations are bytecode expressions, re-evaluated when any variable
 changes. The last matching state wins.

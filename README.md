@@ -42,6 +42,7 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
    shows the screen at the selected command; drag characters there, and add people and backgrounds.
 4. **Maps:** paint tiles, mark walls, double-click with the Objects tool to place things to interact with.
    An object can have several *states*, and a map several *variations*, chosen by conditions.
+   *Runs when: All the time* repeats an event beside the story, while the player walks and reads: a flickering lamp, a patrol.
 5. **Saving:** make a scene with a choice that runs *Save game*, and select it as the START menu in Project
    Settings. In the first scene, *Check save* and *Load game* offer to continue. The demo does exactly this.
 6. **Nodes** in the Story tab shows the same commands as boxes and arrows; events on maps have a switch for it. Commands

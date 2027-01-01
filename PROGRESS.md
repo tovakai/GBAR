@@ -118,6 +118,13 @@ Tested: variables renamed in conditions, calculations and texts; equal pictures 
 kept apart; missing expressions added to a character; translations; references that lead nowhere become errors; a chest
 inserted twice works in mGBA; the library is upgraded with the project format.
 
+**Limits of the screen and uses.** The compiler follows every way through the events and reports a fifth character, more
+than 128 sprites, or too many in one line, before anybody plays; Build and Test shows the fullest moments with a way
+there. Tested: hand-made cases (branches, loops, calls, jumps, maps, menu, weather); 1,200 random games played in the
+simulator never showed more than was worked out; overfull lines look the same in mGBA. 2,000 scenes compile in under
+half a second here, but with that many branches the analysis gives up early and says so.
+Variables, characters, pictures and audio list every place where they are used, with a way there.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -158,8 +165,11 @@ back with a second *Change map*, since the previous place is not remembered.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
   undone stay in `assets/`. Deleting from the library leaves an empty folder.
 - The desktop window has not been checked by eye, only by the smoke test.
-- Sprites per scanline are not analysed (HARDWARE.md).
-- A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
+- *Narration* or *Say* that continues the last text, but follows a choice or a jump, can run over the edge of the box in the
+  game and leave traces on the frame. The compiler warns; the composer's stage shows it wrapped.
+- The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
+  fifth character can go unreported; the preview then shows the runtime error. The limit for one line has been compared
+  with mGBA, not with a console.
 - Movement is grid based with four directions. No smooth or diagonal movement.
 - Objects that wander stand still while a script runs; those moved by an event beside the story go on.
 - Events beside the story pass through walls if told to, like every *Walk*. They do not appear in the preview's history.
@@ -174,5 +184,5 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Full budget analyser (sprites per scanline), a list of where a variable is used.
-2. Packaging (AUR) and an author guide.
+1. Packaging (AUR) and an author guide.
+2. Compile in a worker, virtual lists.

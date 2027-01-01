@@ -17,7 +17,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 3. ~~Scene composer~~ done for scenes; not over maps
 4. ~~Node editor for logic~~ done; missing: reusable blocks with parameters
 5. ~~Remaining commands, events beside the story~~ done
-6. Debugging: ~~test setups, execution history, tried commands~~ done; list of variable uses is missing
+6. Debugging: ~~test setups, execution history, tried commands, where things are used~~ done
 7. ~~Localisation: string ids, CSV export and import~~ done
 
 ## 4. Production features
@@ -28,7 +28,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
    skipping read text, auto-advance~~ done; ~~custom fonts~~ done; ~~settings menu, gallery, frame pictures~~ done
 4. Effects: ~~colour filters, weather, transitions, palette cycling, scanline waves, text shake and corruption, with conflict checks~~ done; ~~flickering, blackout, glitches, sliding apart, interrupted dialogue~~ done
 5. Conversion: compression, palette editing, layered expressions, animated tiles
-6. Full budget analyser, including sprites per scanline; compile in a worker; virtual lists
+6. ~~Full budget analyser, including sprites per scanline~~ done; compile in a worker; virtual lists
 
 ## 5. Refinement
 

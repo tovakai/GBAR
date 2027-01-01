@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { Face, TEMPLATE, convertFont, encodePng, hex15, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, COMMANDS, type Asset, type AssetKind, type Command, type Expr, type Project, type Rgba, type Variable } from '@reverie/core'
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Face, TEMPLATE, convertFont, encodePng, hex15, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, SCREEN, usesOf, type ScreenUse, type Asset, type AssetKind, type Project, type Rgba, type Variable } from '@reverie/core'
 import { convertAsset, importFile, toCanvas, useImage, type Converted, useFont } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { ScriptEditor } from './script.tsx'
 import { GraphTools, StoryGraphView } from './graph.tsx'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { TemplateForm } from './pieces.tsx'
+import { UsedIn, UseList, useUses } from './uses.tsx'
 import { BackupList } from './backups.tsx'
 import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, useProject, useStore } from './store.ts'
 
@@ -54,6 +55,7 @@ export function CharactersTab() {
       </div>)}
         <button type="button" className="card add" disabled={!sprites.length} title={sprites.length ? '' : 'Import a character sprite in Assets first'} onClick={() => edit((d) => { const x = d.characters[i]!; const used = new Set(x.expressions.map((e) => e.asset)); x.expressions.push({ id: slug('expression', x.expressions.map((e) => e.id)), name: 'New expression', asset: (sprites.find((s) => !used.has(s.id)) ?? sprites[0]!).id }) })}>+ Add expression</button>
       </div>
+      <h3>Where</h3><UsedIn kind="character" id={c.id} none="Not used in any scene or map yet." />
       {!sprites.length && <p className="hint">Import character images as “Character sprite” in the Assets tab, then add them here as expressions.</p>}
     </main> : <main className="blank"><p>Create a character to give your story a voice.</p></main>}
   </div>
@@ -180,6 +182,7 @@ function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => vo
   }
   const conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks) } catch (e) { return (e as Error).message } }, [img, a, looks])
   return <main className="form">
+    <UsedIn kind="asset" id={a.id} none="Not used in the game, so it takes no space on the cartridge." />
     <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>
     {(a.kind === 'picture' || a.kind === 'sprite') && <Row label="Dithering"><Check value={a.dither} onChange={(v) => change((x) => { x.dither = v })} /></Row>}
     {a.kind === 'picture' && <Row label="Colours (2–239)"><Num min={2} max={239} value={a.colors} onChange={(v) => change((x) => { x.colors = Math.max(2, Math.min(239, v)) })} /></Row>}
@@ -200,40 +203,21 @@ function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => vo
   </main>
 }
 
-function usage(p: Project): Map<string, { read: number; write: number }> {
-  const m = new Map(p.variables.map((v) => [v.id, { read: 0, write: 0 }]))
-  const hit = (id: unknown, k: 'read' | 'write') => { const u = m.get(String(id)); if (u) u[k]++ }
-  const ex = (e: Expr | null | undefined): void => { if (e && typeof e === 'object') { if ('var' in e) hit(e.var, 'read'); else e.args.forEach(ex) } }
-  const text = (t: unknown) => { for (const x of String(t ?? '').matchAll(/\{\s*([a-z0-9_]+)\s*\}/g)) hit(x[1], 'read') }
-  const cmds = (l: Command[]) => walkCommands(l, (c) => {
-    for (const f of COMMANDS.get(c.type)?.fields ?? []) {
-      if (f.when && !f.when(c)) continue
-      if (f.kind === 'variable') { hit(c[f.key], c.type === 'setVariable' || f.writes ? 'write' : 'read'); if (c.type === 'setVariable' && c.operation !== 'set') hit(c[f.key], 'read') }
-      if (f.kind === 'expr' || f.kind === 'condition') ex(c[f.key] as Expr)
-      if (f.kind === 'longtext' && c.type !== 'comment') text(c[f.key])
-      if (f.kind === 'options') for (const o of (c[f.key] as any[]) ?? []) { ex(o.condition); text(o.text) }
-    }
-  })
-  text(p.meta.title?.heading)
-  p.scenes.forEach((s) => cmds(s.commands))
-  p.maps.forEach((x) => { cmds(x.onEnter); x.patches.forEach((q) => ex(q.condition)); x.objects.forEach((o) => o.pages.forEach((g) => { ex(g.condition); cmds(g.commands) })) })
-  return m
-}
 export function VariablesTab() {
-  const p = useProject(), overrides = useStore((s) => s.overrides), uses = useMemo(() => usage(p), [p])
+  const p = useProject(), overrides = useStore((s) => s.overrides), uses = useUses(), [open, setOpen] = useState('')
   const add = (kind: Variable['kind']) => edit((d) => { const name = kind === 'flag' ? 'New flag' : 'New number'; d.variables.push({ id: slug(name, d.variables.map((v) => v.id)), name, kind, initial: 0 }) })
   const force = (id: string, v: number | null) => { const o = { ...overrides }; if (v === null) delete o[id]; else o[id] = v; set({ overrides: o }) }
   return <main className="form wide">
     <div className="toolbar"><button type="button" onClick={() => add('flag')}>+ Flag</button><button type="button" onClick={() => add('number')}>+ Number</button>{Object.keys(overrides).length > 0 && <button type="button" className="push" onClick={() => set({ overrides: {} })}>Clear test values</button>}</div>
     <table><thead><tr><th>Name</th><th>Id (use in text as {'{id}'})</th><th>Type</th><th>Starts as</th><th title="Shared by all save slots and kept when the game restarts, for example for endings found">Keep after restart</th><th>Read</th><th>Changed</th><th title="Used by the preview and by map views, never saved">Test value</th><th /></tr></thead><tbody>
-      {p.variables.map((v, i) => { const u = uses.get(v.id)!, f = overrides[v.id]; return <tr key={v.id}>
+      {p.variables.map((v, i) => { const l = usesOf(uses, 'variable', v.id), u = { read: l.filter((x) => x.how === 'read').length, write: l.filter((x) => x.how === 'write').length }, f = overrides[v.id], count = (k: 'read' | 'write', none: string) => <td><button type="button" className="link" aria-label={`${k === 'read' ? 'Read' : 'Changed'} in ${u[k]} places: ${v.name}`} aria-expanded={open === v.id} disabled={!l.length} title={u[k] ? 'Show where' : none} onClick={() => setOpen(open === v.id ? '' : v.id)}>{u[k] || <span className="flag warning">0</span>}</button></td>; return <Fragment key={v.id}><tr>
         <td><Text aria-label="Name" value={v.name} onChange={(x) => edit((d) => { d.variables[i]!.name = x }, `var.${v.id}`)} /></td><td><code>{v.id}</code></td><td>{v.kind}</td>
         <td>{v.kind === 'flag' ? <Check value={!!v.initial} onChange={(x) => edit((d) => { d.variables[i]!.initial = +x })} /> : <Num aria-label="Starts as" value={v.initial} onChange={(x) => edit((d) => { d.variables[i]!.initial = x }, `var.${v.id}.i`)} />}</td>
         <td><Check aria-label="Keep after restart" value={!!v.persistent} onChange={(x) => edit((d) => { d.variables[i]!.persistent = x || undefined })} /></td>
-        <td>{u.read || <span className="flag warning" title="Nothing reads this variable">0</span>}</td><td>{u.write || <span className="flag warning" title="Nothing changes this variable">0</span>}</td>
+        {count('read', 'Nothing reads this variable')}{count('write', 'Nothing changes this variable')}
         <td><Check value={f !== undefined} onChange={(x) => force(v.id, x ? (v.kind === 'flag' ? 1 : v.initial) : null)} />{f !== undefined && <Num aria-label="Test value" value={f} onChange={(x) => force(v.id, x)} />}</td>
         <td><button type="button" className="icon" title="Delete variable" onClick={() => { if (!(u.read + u.write) || confirm(`${v.name} is used in ${u.read + u.write} places, which will show errors. Delete it?`)) { force(v.id, null); edit((d) => { d.variables.splice(i, 1); d.tests.forEach((t) => { delete t.values[v.id] }) }) } }}>✕</button></td>
-      </tr> })}</tbody></table>
+      </tr>{open === v.id && l.length > 0 && <tr><td colSpan={9}><UseList uses={l} variable /></td></tr>}</Fragment> })}</tbody></table>
     {!p.variables.length && <p className="hint">Variables remember what happened: flags for yes/no, numbers for counting.</p>}
   </main>
 }
@@ -289,6 +273,12 @@ function Coverage() {
   })}</tbody></table><p className="hint">Counted since the project was opened. Commands that have run are marked ✓ in the event list.</p></>
 }
 
+/** The fullest moments the game can have. */
+function OnScreen({ s }: { s: ScreenUse }) {
+  const rows = [['Characters', s.characters, SCREEN.characters, 'Standing characters'], ['Sprites', s.objects, SCREEN.objects, 'Pieces of characters, figures on maps, and weather'], ['Widest line', s.line, SCREEN.line, 'Width of all pieces that share a line, in pixels']] as const
+  return <><h3>At once on the screen</h3><table><tbody>{rows.map(([name, x, max, text]) => <tr key={name}><td title={text}>{name}</td><td className="num">{x.value} of {max}</td><td><meter aria-label={name} min={0} max={max} high={max * 0.9} value={Math.min(x.value, max)} /></td><td>{x.value > 0 && x.at.id && <button type="button" className="link" onClick={() => goTo(x.at)}>Show where</button>}</td></tr>)}</tbody></table>
+    <p className="hint">{s.complete ? 'The most that any way through the game can show, whatever the conditions.' : `This game has too many ways through it to follow them all. These are the highest found, and a fuller moment may have been missed. Nowhere can it need more than ${s.bound.objects} sprites or ${s.bound.line} pixels in a line.`}</p></>
+}
 export function BuildTab() {
   const r = useStore((s) => s.result), building = useStore((s) => s.building), rep = r?.report, kib = (n: number) => `${(n / 1024).toFixed(1)} KiB`
   return <main className="form wide">
@@ -297,6 +287,7 @@ export function BuildTab() {
     <h3>Problems</h3>
     {!r ? <p className="hint">Checking…</p> : !r.diagnostics.length ? <p className="note good">No problems found.</p> : <ul className="problems">{r.diagnostics.map((d, i) => <li key={i}><button type="button" className={`note ${d.severity}`} onClick={() => goTo(d.at)}><b>{d.severity === 'error' ? 'Error' : 'Warning'}</b> {d.message} <span className="hint">{d.at.kind} {d.at.id}{d.at.object ? ` / ${d.at.object}` : ''}</span></button></li>)}</ul>}
     <TestSetups /><Coverage />
+    {rep && !errorsOf(r?.diagnostics) && <OnScreen s={rep.screen} />}
     {rep && !errorsOf(r?.diagnostics) && <><h3>Space on the cartridge</h3>
       <table><tbody>{Object.entries(rep.sections).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{kib(v)}</td></tr>)}<tr><th>Game data</th><th className="num">{kib(rep.packBytes)} of 32 MiB</th></tr>{rep.save && <tr><td>Largest possible save</td><td className="num">{kib(rep.save.need)} of {kib(rep.save.room)}</td></tr>}</tbody></table>
       <h3>Maps</h3><table><thead><tr><th>Map</th><th>Tiles (max 1024)</th><th>Palettes (max 15)</th><th>Objects (max 64)</th><th>Visible (max 16)</th></tr></thead><tbody>{rep.maps.map((m) => <tr key={m.map}><td>{m.map}</td><td className="num">{m.tiles}</td><td className="num">{m.palettes}</td><td className="num">{m.objects}</td><td className="num">{m.sprites}</td></tr>)}</tbody></table>

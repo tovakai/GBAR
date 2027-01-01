@@ -88,7 +88,9 @@ complete little games with pictures to replace. To begin with nothing:
 18. **For other games:** *Save for other games* keeps a scene, a command with those after it, or a map object, with the
     pictures, characters and variables it needs. *Insert* puts it into any project and asks what should stand for them
     there. *Save as template* in Project Settings keeps a whole project for new ones to start from.
-19. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+19. **Where is it used?** Variables, characters, pictures and audio list their places; click one to go there. Build and Test
+    shows the fullest moments of the game and warns if the console could not draw them.
+20. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

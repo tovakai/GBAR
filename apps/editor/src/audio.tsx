@@ -6,6 +6,7 @@ import { Check, Num, Pick, Row } from './fields.tsx'
 import { SideList, makeAsset } from './panels.tsx'
 import { loadWasm } from './preview.tsx'
 import { edit, findAsset, guard, readAsset, select, setAssetFile, useProject, useStore } from './store.ts'
+import { UsedIn } from './uses.tsx'
 
 type Audio = MusicAsset | SoundAsset
 const isAudio = (a: Asset): a is Audio => a.kind === 'music' || a.kind === 'sound'
@@ -76,6 +77,7 @@ export function AudioTab() {
     <input ref={input} type="file" accept=".mod,.xm,.rvsong,.it,.s3m,audio/*" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
     {a ? <main className="form" key={a.id}>
       <div className="toolbar"><Listen a={a} /></div>
+      <UsedIn kind="asset" id={a.id} none="Not used in the game, so it takes no space on the cartridge." />
       {info && <p data-testid="audio-info" className={info.bad ? 'note error' : 'hint'}>{info.text}</p>}{info?.notes.map((n) => <p key={n} className="note warning">{n}</p>)}
       {wav && <Row label="Used as"><Pick value={a.kind} options={[{ id: 'music', name: 'Music' }, { id: 'sound', name: 'Sound effect' }]} onChange={(k) => edit((d) => { const i = d.assets.findIndex((x) => x.id === a.id); d.assets[i] = makeAsset({ id: a.id, name: a.name, file: a.file }, k as Audio['kind']) })} /></Row>}
       <Row label="Volume (percent)"><Num min={0} max={100} value={a.volume} onChange={(v) => change((x) => { x.volume = Math.max(0, Math.min(100, v)) }, 'volume')} /></Row>

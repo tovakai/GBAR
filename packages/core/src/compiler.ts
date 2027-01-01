@@ -4,6 +4,7 @@ import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type Rgba } from './image.ts'
+import { SCREEN, screenUse, widestLine, type Program, type ScreenUse } from './screen.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
 import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
@@ -18,6 +19,8 @@ export interface Report {
   save: { need: number; room: number } | null
   romBytes: number; runtimeBytes: number; packBytes: number
   sections: Record<string, number>; assets: { id: string; kind: AssetKind; bytes: number; tiles: number; colors: number }[]
+  /** The most that can be on screen at once, and where. */
+  screen: ScreenUse
   maps: MapBudget[]; variables: number; scripts: number; strings: number
 }
 export interface CompileResult {
@@ -396,8 +399,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     return code.encode(ir)
   }
 
+  const programs = new Map<number, Program>(), keep = (ir: IrItem[]): number => { const o = code.encode(ir); programs.set(o, { ir, at }); return o }
+
   // --- Scenes. Ending a called scene returns; ending an outermost one finishes.
-  for (const s of p.scenes) { at = { kind: 'scene', id: s.id }; scriptOffsets.push(code.encode(lower(s.commands, 'RET'))) }
+  for (const s of p.scenes) { at = { kind: 'scene', id: s.id }; scriptOffsets.push(keep(lower(s.commands, 'RET'))) }
 
   // --- Maps
   type Page = { cond: number; script: number; sheet: number; dir: number; trigger: number; flags: number; move: number; speed: number }
@@ -410,7 +415,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     if (m.objects.length > LIMITS.mapObjects) report('error', `Map has ${m.objects.length} objects; the limit is ${LIMITS.mapObjects}`)
     if (m.patches.length > LIMITS.patches) report('error', `Map has ${m.patches.length} variations; the limit is ${LIMITS.patches}`)
     let enter = NONE16
-    if (m.onEnter.length) { enter = scriptOffsets.length; scriptOffsets.push(code.encode(lower(m.onEnter, 'RET'))) }
+    if (m.onEnter.length) { enter = scriptOffsets.length; scriptOffsets.push(keep(lower(m.onEnter, 'RET'))) }
     const pages = m.objects.map((o, oi) => {
       at = { kind: 'map', id: m.id, object: o.id }
       if (o.x < 0 || o.y < 0 || o.x + o.width > m.width || o.y + o.height > m.height) report('error', `${o.name} is outside the map`)
@@ -421,7 +426,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const here = at
         const cond = condition(g.condition)
         if (g.trigger === 'beside' && !g.commands.length) report('warning', `${o.name} runs beside the story, but has no commands`)
-        const script = g.commands.length ? code.encode(lower(g.commands, 'RET', g.trigger === 'beside' ? { key: `beside ${m.id}/${o.id}/${g.id}`, name: `${m.name}: ${o.name}${o.pages.length > 1 ? `, state ${o.pages.indexOf(g) + 1}` : ''}` } : undefined)) : NONE32
+        const script = g.commands.length ? keep(lower(g.commands, 'RET', g.trigger === 'beside' ? { key: `beside ${m.id}/${o.id}/${g.id}`, name: `${m.name}: ${o.name}${o.pages.length > 1 ? `, state ${o.pages.indexOf(g) + 1}` : ''}` } : undefined)) : NONE32
         at = here
         return { cond, script, sheet: g.sheet ? useAsset('sheet', g.sheet) : NONE16, dir: DIRECTIONS.indexOf(g.direction), trigger: TRIGGERS.indexOf(g.trigger),
           flags: (g.solid ? 1 : 0) | (g.facePlayer ? 2 : 0), move: g.movement === 'wander' ? 1 : 0, speed: g.speed }
@@ -478,11 +483,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const from = opt.startScene !== undefined && opt.startScene !== p.meta.startScene ? mapBefore(p, opt.startScene) : null
   if (from) {
     const into = start; start = scriptOffsets.length
-    scriptOffsets.push(code.encode([{ op: 'MAP', args: [maps.get(from.map)!, from.x, from.y, 0] }, { op: 'SKIP_ENTER', args: [] }, { op: 'GOTO', args: [into] }]))
+    scriptOffsets.push(keep([{ op: 'MAP', args: [maps.get(from.map)!, from.x, from.y, 0] }, { op: 'SKIP_ENTER', args: [] }, { op: 'GOTO', args: [into] }]))
   }
   if (opt.startMap) {
     start = scriptOffsets.length
-    scriptOffsets.push(code.encode(lower([{ id: '', type: 'changeMap', map: opt.startMap.map, x: opt.startMap.x, y: opt.startMap.y, direction: 'down', transition: 'cut' }], 'RET')))
+    scriptOffsets.push(keep(lower([{ id: '', type: 'changeMap', map: opt.startMap.map, x: opt.startMap.x, y: opt.startMap.y, direction: 'down', transition: 'cut' }], 'RET')))
   }
 
   if (p.meta.title && opt.startScene === undefined && !opt.startMap) {
@@ -491,7 +496,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     if (!ok) report('error', 'Positions on the title screen must be whole numbers from 0 to 19')
     else {
       const ir = lower([{ id: TITLE_ID, type: 'titleScreen', title: t, gallery: p.meta.gallery, slots: saves || opt.sampleTitle ? slots : 0, sample: !!opt.sampleTitle, start }], 'RET')
-      start = scriptOffsets.length; scriptOffsets.push(code.encode(ir))
+      start = scriptOffsets.length; scriptOffsets.push(keep(ir))
     }
     at = { kind: 'project', id: p.meta.id }
   }
@@ -499,7 +504,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   if (names.length > 1 && p.meta.askLanguage && opt.language === undefined && opt.startScene === undefined && !opt.startMap) {
     at = { kind: 'language', id: p.languages[0]!.id }
     const ir = lower([{ id: LANGUAGE_ID, type: 'firstLanguage', start }], 'RET')
-    start = scriptOffsets.length; scriptOffsets.push(code.encode(ir))
+    start = scriptOffsets.length; scriptOffsets.push(keep(ir))
     at = { kind: 'project', id: p.meta.id }
   }
 
@@ -652,6 +657,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     }
     offs.pictures = table(o)
   })
+  const spriteCosts: { pieces: number; line: number }[] = []
   await section('Characters', async () => {
     const o: number[] = []
     for (const id of used.sprite) {
@@ -663,6 +669,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (c.nTiles > LIMITS.spriteTiles) throw new Error(`needs ${c.nTiles} tiles of sprite memory; the limit is ${LIMITS.spriteTiles}. Make the figure smaller (for example 96x128)`)
         if (c.pieces.length > LIMITS.spritePieces) throw new Error(`needs ${c.pieces.length} hardware objects; the limit is ${LIMITS.spritePieces}. Simplify the outline`)
         if (!c.pieces.length) throw new Error('the image is completely transparent')
+        spriteCosts[used.sprite.indexOf(id)] = { pieces: c.pieces.length, line: widestLine(c.pieces) }
         const pal = w.colors(c.palette), tiles = w.blob(c.tiles)
         o.push(w.align())
         w.u16(c.width); w.u16(c.height); w.u16(c.pieces.length); w.u16(c.nTiles); w.u32(pal); w.u32(tiles)
@@ -733,6 +740,28 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     offs.maps = table(o)
   })
 
+  // --- What is on screen together
+  const screen = (() => {
+    const wide = (id: string | null) => { const a = id && assets.get(id); return a && a.kind === 'sheet' ? a.frameWidth : 0 }, called = (i: number) => p.characters[i]?.name ?? '?', list = (l: number[]) => l.map(called).join(', ').replace(/, ([^,]*)$/, ' and $1')
+    const r = screenUse({
+      programs, scripts: scriptOffsets, start, menu: menu === NONE16 ? null : menu, sprites: spriteCosts,
+      maps: compiledMaps.map(({ map: m, pages, enter }) => {
+        const own = pages.map((l, i) => l.filter((_, k) => m.objects[i]!.pages[k]!.trigger !== 'beside').map((g) => g.script).filter((x) => x !== NONE32)), sizes = [wide(p.meta.player.sheet), ...m.objects.map((x) => Math.max(0, ...x.pages.map((g) => wide(g.sheet))))].filter(Boolean)
+        return { events: [...(enter === NONE16 ? [] : [scriptOffsets[enter]!]), ...own.flat()], objects: own, figures: sizes.length, width: sizes.reduce((a, b) => a + b, 0) }
+      }),
+    })
+    const MANY = 20 // of one kind, and then how many more
+    for (const c of r.crowds.slice(0, MANY)) report(c.always ? 'error' : 'warning', `${called(c.character)} ${c.always ? 'does not fit' : 'may not fit'} on the screen here: ${list(c.others)} ${c.always ? 'are' : 'can be'} there already, and only ${SCREEN.characters} characters can be shown at once. Hide one before`, c.at)
+    if (r.crowds.length > MANY) report('warning', `${r.crowds.length - MANY} more places may show more than ${SCREEN.characters} characters at once`, { kind: 'project', id: p.meta.id })
+    for (const x of r.overloads.slice(0, MANY)) {
+      const who = [x.characters.length ? list(x.characters) : '', x.map === null ? '' : 'the figures on the map'].filter(Boolean).join(' with '), max = SCREEN[x.kind]
+      const lost = x.solid <= max ? 'some of the weather will be missing' : 'parts of them will be missing'
+      report('warning', x.kind === 'objects' ? `${who} can need ${x.value} of the console’s ${max} sprites here, and ${lost}. Show fewer characters at once, or pictures with simpler outlines` : `${who} can be ${x.value} pixels wide together in one line here; the console draws ${max}, and ${lost}. Show fewer or narrower characters at once`, x.at)
+    }
+    if (r.overloads.length > MANY) report('warning', `${r.overloads.length - MANY} more places may need more sprites than the console has`, { kind: 'project', id: p.meta.id })
+    return r.use
+  })()
+
   const audio = { songs: 0, sounds: 0, samples: 0 }
   await section('Music and sounds', async () => {
     const samples: { at: number; length: number; loop: number }[] = []
@@ -785,7 +814,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   diagnostics.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
   return {
     diagnostics, ok, pack: ok ? w.buf.slice(0, w.len) : null, sourceMap: code.sourceMap, variables: vars,
-    report: { save, romBytes: 0, runtimeBytes: 0, packBytes: w.len, sections, assets: assetReport, maps: mapReport, variables: p.variables.length, scripts: scriptOffsets.length, strings: strings.length },
+    report: { save, romBytes: 0, runtimeBytes: 0, packBytes: w.len, sections, assets: assetReport, screen, maps: mapReport, variables: p.variables.length, scripts: scriptOffsets.length, strings: strings.length },
   }
 }
 

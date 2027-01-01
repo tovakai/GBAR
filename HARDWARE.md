@@ -49,7 +49,8 @@ colour filters, so they work during fades and flashes, which use the one brightn
 |---|---|---|
 | Picture colours | 239 | palette entry 0 and the text bank are reserved |
 | Character sprite | 15 colours, 192 tiles, 48 objects | one palette bank, VRAM slot, 128 objects total |
-| Characters on screen | 4 | VRAM slots; a fifth raises a runtime error shown in the preview |
+| Characters on screen | 4 | VRAM slots; a certain fifth is a build error, a possible one a warning |
+| Sprites | 128 at once, 1210 pixels wide together in any line | object memory and drawing time; more gives a warning |
 | Walking sheet | 15 colours; frame up to 32×32 or 16×32 | 16-tile slot |
 | Music | 12 channels; MOD, XM, WAV or song file | mixing time |
 | Map | 8192 cells, 1024 unique tiles, 15 palettes of 15 colours | EWRAM and VRAM budget |
@@ -70,8 +71,14 @@ colour filters, so they work during fades and flashes, which use the one brightn
 
 If a map's art needs more colours than the palettes hold, it is reduced stepwise and a warning says so.
 
-Not analysed yet: the per-scanline sprite limit (about 1210 cycles). Four overlapping characters near the
-maximum width can exceed it, and hardware then drops the sprites furthest back.
+**Sprites in one line.** The console has 1210 cycles per line for sprites, and each costs its width, also where it is
+transparent or covered. What does not fit is left out, from the back: weather first, then figures on the map, then
+standing characters. The preview leaves out the same and says so (compared with mGBA, not with a console).
+
+`packages/core/src/screen.ts` works out the fullest moments without playing. It follows every way through the finished event
+code, including calls, map events, the START menu and weather, and takes every condition as open. So it can warn about a
+moment the author's variables rule out. All pieces of a picture are counted as if they shared its widest line and all
+figures as if they stood in one row. Very large games are followed with less detail, and the report says when it gave up.
 
 ## Measured
 

@@ -17,6 +17,7 @@ const cmd = (type: string, f: object = {}): Command => ({ id: `t${n++}`, type, .
 /** Plays a scene with the first option everywhere; compares at every text and choice. */
 async function play(p: Project, scene: string, skipUnsure: boolean): Promise<number> {
   const r = await compile(p, { readAsset: (f) => fs.read(f), cache, startScene: scene }); assert.ok(r.pack, r.diagnostics.map((d) => d.message).join())
+  const loose = new Set(r.diagnostics.filter((d) => d.message.startsWith('Continued text does not directly follow')).map((d) => d.at.command)) // the game wraps these wrongly, and the compiler says so
   const own = new Map<string, Command>(); walkCommands(p.scenes.find((s) => s.id === scene)!.commands, (c) => { own.set(c.id, c) })
   const sim = await Simulator.create(wasm, r.pack), seen = new Set<string>(); let compared = 0
   for (let steps = 0, quiet = 0; steps < 6000; steps++) {
@@ -27,6 +28,7 @@ async function play(p: Project, scene: string, skipUnsure: boolean): Promise<num
     if (seen.has(id!)) { quiet++; continue }
     seen.add(id!); quiet = 0
     const stage = stageAt(p, scene, id)
+    if (loose.has(id!)) break // and traces of them stay on the frame
     if ((skipUnsure && stage.unsure.length) || stage.dark || (c.options as { condition: unknown }[] | undefined)?.some((o) => o.condition) || stage.map || !stage.known) continue
     const want = await draw(p, stage); let hit = false
     for (let k = 0; k < 260 && !hit; k++) { hit = same(sim.render(), want); if (!hit) sim.step() } // typing, moving, the blinking arrow
@@ -64,9 +66,9 @@ test('stage: matches the game in random scenes', async () => {
   }
   const list = (d: number): Command[] => Array.from({ length: d ? 1 + r(3) : 12 }, () => make(d))
   let compared = 0, scenes = 0
-  for (; scenes < 40; scenes++) {
+  for (; scenes < 60; scenes++) {
     p.scenes = [{ id: 'a', name: 'a', commands: [cmd('background', { picture: pictures[0], transition: 'cut' }), ...list(0), cmd('narration', { text: 'End.' })] }]; p.meta.startScene = 'a'; p.meta.menuScene = null; p.maps = []
-    const over = stageAt(p, 'a').tooMany.length || p.scenes[0]!.commands.some((c) => stageAt(p, 'a', c.id).tooMany.length)
+    let over = !!stageAt(p, 'a').tooMany.length; walkCommands(p.scenes[0]!.commands, (c) => { over ||= !!stageAt(p, 'a', c.id).tooMany.length }) // in branches too: that is a build error
     if (!over) compared += await play(p, 'a', false)
   }
   times.sort((a, b) => a - b); console.log(`random: ${compared} lines compared; drawing one takes ${times[times.length >> 1]!.toFixed(0)} ms, 95%: ${times[Math.floor(times.length * 0.95)]!.toFixed(0)} ms`)

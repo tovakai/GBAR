@@ -30,6 +30,9 @@ void *memset(void *d, int c, size_t n) { u8 *a = d; while (n--) *a++ = (u8)c; re
 
 static u8 line_pix[5][240 + 16]; /* BG0..3 palette index, then OBJ */
 static u8 obj_prio[240];
+/* Cycles for objects in one line; an object costs its width, also where it is hidden or beyond the edge. */
+#define OBJ_TIME 1210
+static u32 obj_load;
 
 static void bg_line(int n, int y) {
     u16 cnt = REG16(R_BGCNT(n));
@@ -53,6 +56,7 @@ static void bg_line(int n, int y) {
 static void obj_line(int y) {
     static const u8 W[3][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}};
     static const u8 H[3][4] = {{8, 16, 32, 64}, {8, 8, 16, 32}, {16, 32, 32, 64}};
+    int time = OBJ_TIME;
     for (int x = 0; x < 240; x++) { line_pix[4][x] = 0; obj_prio[x] = 4; }
     for (int i = 0; i < 128; i++) {
         const u16 *o = OAMRAM + i * 4;
@@ -61,8 +65,13 @@ static void obj_line(int y) {
         if (sh == 3) continue;
         int w = W[sh][sz], h = H[sh][sz], oy = o[0] & 255, ox = o[1] & 511;
         if (ox >= 240) ox -= 512;
+        if (ox + w < 0) continue;
         int row = (y - oy) & 255;
         if (row >= h) continue;
+        int late = time <= 0;
+        time -= w;
+        if ((u32)(OBJ_TIME - time) > obj_load) obj_load = (u32)(OBJ_TIME - time);
+        if (late) continue; /* no time left in this line: the console leaves out the rest */
         int mh = 1;
         if (o[0] & 0x1000) { /* as in mGBA */
             int back = y % ((REG16(R_MOSAIC) >> 12 & 15) + 1);
@@ -90,6 +99,7 @@ static void render(void) {
     u16 disp = REG16(R_DISPCNT), bld = REG16(R_BLDCNT);
     int evy = REG16(R_BLDY) & 31, mode = bld >> 6 & 3;
     if (evy > 16) evy = 16;
+    obj_load = 0;
     for (int y = 0; y < 160; y++) {
         for (int n = 1; sim_lines && n < 4; n++) { u32 v = sim_lines[y * 3 + n - 1]; REG16(R_BGHOFS(n)) = v; REG16(R_BGVOFS(n)) = v >> 16; }
         for (int n = 0; n < 4; n++) if (disp >> (8 + n) & 1) bg_line(n, y);
@@ -135,6 +145,9 @@ EXPORT u32 rv_traced(void) { return traced; }
 EXPORT const s8 *rv_audio_ring(void) { return audio_ring[0]; }
 EXPORT u32 rv_audio_mixed(void) { return audio_mixed; }
 EXPORT const u32 *rv_render(void) { render(); return screen; }
+/* Objects in use, and the most cycles one line of the last picture needed for them. */
+EXPORT u32 rv_objects(void) { u32 n = 0; for (u32 i = 0; i < 128; i++) n += !(((const u16 *)sim_oam)[i * 4] & 0x200); return n; }
+EXPORT u32 rv_object_load(void) { return obj_load; }
 EXPORT const RvDebug *rv_debug_ptr(void) { return &rv_debug; }
 EXPORT s32 *rv_vars_ptr(void) { return vars; }
 EXPORT void rv_touch_vars(void) { vars_dirty = persist_dirty = 1; }

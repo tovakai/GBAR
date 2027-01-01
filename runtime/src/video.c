@@ -63,6 +63,10 @@ static struct {
     u16 t, frames;
     u8 layer, used;
     u8 blink, off;     /* 1 + pace while flickering; now invisible or the other picture */
+    u8 eyes, mouth;    /* looks now in VRAM */
+    u8 lid, talk;      /* step of a blink, frames until the mouth moves on */
+    u16 wake;          /* frames until the next blink */
+    u32 seed;
     u16 other, clock, left; /* its sprite, NONE invisible; time; frames to go, 0 = no end */
 } chars[MAX_CHARS];
 
@@ -77,7 +81,7 @@ static int char_find(u16 id) {
 static void char_draw(int i, u16 sprite) {
     if (sprite >= hdr->n_sprites) { rv_debug.error = ERR_BAD_REF; return; }
     const RvSprite *s = at(table(hdr->o_sprites, sprite));
-    chars[i].spr = s;
+    chars[i].spr = s; chars[i].eyes = chars[i].mouth = chars[i].lid = chars[i].talk = 0;
     video_queue(OBJ_TILES + (CHAR_TILE0 + i * CHAR_TILES) * 32, at(s->o_tiles), s->n_tiles * 32);
     video_palette(256 + (CHAR_PAL0 + i) * 16, at(s->o_palette), 16);
 }
@@ -167,9 +171,49 @@ int chars_moving(void) {
     return 0;
 }
 
+/* --- Faces: blinking eyes and talking mouths ------------------------------- */
+#define LID 3 /* frames for each step of a blink; the last one stays longer */
+static u32 chance(u32 i, u32 n) { /* its own, so that the story's numbers do not depend on who is there */
+    chars[i].seed = chars[i].seed * 1103515245u + 12345u + i;
+    return (chars[i].seed >> 16 & 0x7FFF) % n;
+}
+static void face_update(u32 i) {
+    if (!chars[i].spr->o_face) return;
+    const RvFace *f = at(chars[i].spr->o_face);
+    u32 eyes = 0, mouth = chars[i].mouth, room = 2 * MAX_MOVES;
+    if (f->eyes > 1) {
+        u32 top = f->eyes - 1, steps = 2 * top + 1, t = chars[i].lid / LID;
+        if (chars[i].lid) { /* opens the way it closed */
+            eyes = t < top ? t + 1 : t == top ? top : steps - t;
+            if (++chars[i].lid >= steps * LID) chars[i].lid = 0;
+        } else if (!chars[i].wake) { chars[i].wake = 90 + chance(i, 200); }
+        else if (!--chars[i].wake) chars[i].lid = 1;
+    }
+    if (text_talking() != chars[i].id || f->mouth < 2) { mouth = 0; chars[i].talk = 0; }
+    else if (!chars[i].talk) { /* another look, never the same twice */
+        mouth = mouth + 1 + chance(i, f->mouth - 1);
+        if (mouth >= f->mouth) mouth -= f->mouth;
+        chars[i].talk = 4 + chance(i, 3);
+    } else chars[i].talk--;
+    if (eyes == chars[i].eyes && mouth == chars[i].mouth) return;
+    for (u32 k = 0; k < f->n_parts; k++) room += f->parts[k].n_runs;
+    if (video_queue_room() < (int)room) return; /* in the next frame */
+    for (u32 k = 0; k < f->n_parts; k++) {
+        const RvFacePart *p = &f->parts[k];
+        if ((p->by == 0 && eyes == chars[i].eyes) || (p->by == 1 && mouth == chars[i].mouth)) continue;
+        const u8 *from = (const u8 *)at(p->o_tiles) + (p->by == 0 ? eyes : p->by == 1 ? mouth : eyes * f->mouth + mouth) * p->n_tiles * 32;
+        const u16 *run = at(p->o_runs);
+        for (u32 r = 0; r < p->n_runs; r++, run += 2) {
+            video_queue(OBJ_TILES + (CHAR_TILE0 + i * CHAR_TILES + run[0]) * 32, from, run[1] * 32u);
+            from += run[1] * 32;
+        }
+    }
+    chars[i].eyes = eyes; chars[i].mouth = mouth;
+}
+
 static void chars_update(void) {
     for (u32 i = 0; i < MAX_CHARS; i++) {
-        if (chars[i].used) blink_update(i);
+        if (chars[i].used) { blink_update(i); face_update(i); }
         if (!chars[i].used || !chars[i].frames) continue;
         s32 t = ++chars[i].t, n = chars[i].frames;
         /* ease-out: 1-(1-t)^2 in 8-bit fixed point */

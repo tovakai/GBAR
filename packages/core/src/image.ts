@@ -208,13 +208,10 @@ export function convertPicture(img: Rgba, colors: number, dither: boolean, keep:
 
 export interface Piece { x: number; y: number; tile: number; shape: number; size: number }
 export interface ConvertedSprite { width: number; height: number; palette: number[]; tiles: Uint8Array; nTiles: number; pieces: Piece[]; preview: Pixels }
-export function convertSprite(img: Rgba, dither: boolean): ConvertedSprite {
-  const w = Math.ceil(img.width / 8) * 8, h = Math.ceil(img.height / 8) * 8
-  const padded = new Int32Array(w * h).fill(-1), src = toPixels(img, true)
-  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) padded[y * w + x] = src[y * img.width + x]!
-  const pal = buildPalette(padded, 15), idx = mapToPalette(padded, w, pal, dither)
+/** Cuts pictures of the same size, as palette entries, into the same hardware objects. `tiles` has a list for each picture. */
+export function cutSprite(pictures: Uint8Array[], w: number, h: number): { pieces: Piece[]; tiles: Uint8Array[][] } {
   const tw = w / 8, th = h / 8
-  const used = (tx: number, ty: number) => tx < tw && ty < th && tileAt(idx, w, tx, ty).some((v) => v)
+  const used = (tx: number, ty: number) => tx < tw && ty < th && pictures.some((idx) => tileAt(idx, w, tx, ty).some((v) => v))
   // Quadtree of square objects; an empty quadrant costs nothing. Splitting pays
   // only when it saves more tiles than the extra objects are worth.
   type Block = { cost: number; list: [number, number, number][] }
@@ -228,13 +225,21 @@ export function convertSprite(img: Rgba, dither: boolean): ConvertedSprite {
     const cost = kids.reduce((s, k) => s + k.cost, 0)
     return cost < whole.cost ? { cost, list: kids.flatMap((k) => k.list) } : whole
   }
-  const pieces: Piece[] = [], tiles: Uint8Array[] = [], blank = new Uint8Array(64)
+  const pieces: Piece[] = [], tiles: Uint8Array[][] = pictures.map(() => []), blank = new Uint8Array(64)
   for (let ty = 0; ty < th; ty += 8) for (let tx = 0; tx < tw; tx += 8) for (const [bx, by, n] of cut(tx, ty, 8).list) {
-    pieces.push({ x: bx * 8, y: by * 8, tile: tiles.length, shape: 0, size: Math.log2(n) })
+    pieces.push({ x: bx * 8, y: by * 8, tile: tiles[0]!.length, shape: 0, size: Math.log2(n) })
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
-      tiles.push(pack4bpp(bx + x < tw && by + y < th ? tileAt(idx, w, bx + x, by + y) : blank))
+      pictures.forEach((idx, i) => tiles[i]!.push(bx + x < tw && by + y < th ? tileAt(idx, w, bx + x, by + y) : blank))
   }
-  return { width: w, height: h, palette: [0, ...pal], tiles: concat(tiles), nTiles: tiles.length, pieces, preview: Int32Array.from(idx, (i) => (i ? pal[i - 1]! : -1)) }
+  return { pieces, tiles }
+}
+export function convertSprite(img: Rgba, dither: boolean): ConvertedSprite {
+  const w = Math.ceil(img.width / 8) * 8, h = Math.ceil(img.height / 8) * 8
+  const padded = new Int32Array(w * h).fill(-1), src = toPixels(img, true)
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) padded[y * w + x] = src[y * img.width + x]!
+  const pal = buildPalette(padded, 15), idx = mapToPalette(padded, w, pal, dither)
+  const { pieces, tiles } = cutSprite([idx], w, h)
+  return { width: w, height: h, palette: [0, ...pal], tiles: concat(tiles[0]!.map(pack4bpp)), nTiles: tiles[0]!.length, pieces, preview: Int32Array.from(idx, (i) => (i ? pal[i - 1]! : -1)) }
 }
 
 const OBJ_SHAPES: Record<string, [number, number]> = {

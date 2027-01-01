@@ -41,7 +41,8 @@ A new project can start empty, as a small visual novel, as a map to walk around 
 complete little games with pictures to replace. To begin with nothing:
 
 1. **Assets:** drop in images. Say what each one is: picture, character sprite, walking sheet or tileset.
-2. **Characters:** create one and give it expressions from your sprites.
+2. **Characters:** create one and give it expressions from your sprites. Under *Layers* an expression gets eyes that
+   blink and a mouth that talks: small pictures, dragged into place on top.
 3. **Story:** pick commands on the right. In a text box, Ctrl+Enter starts the next line. The stage beside the list
    shows the screen at the selected command; drag characters there, and add people and backgrounds.
 4. **Maps:** paint tiles, mark walls, double-click with the Objects tool to place things to interact with.

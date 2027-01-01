@@ -7,12 +7,46 @@
     {
       "id": "neutral",
       "name": "neutral",
-      "asset": "ake_neutral"
+      "asset": "ake_neutral",
+      "layers": [
+        {
+          "asset": "",
+          "x": 26,
+          "y": 41,
+          "moves": "blinks",
+          "others": [
+            "ake_eyes_half",
+            "ake_eyes_closed"
+          ]
+        },
+        {
+          "asset": "",
+          "x": 34,
+          "y": 57,
+          "moves": "talks",
+          "others": [
+            "ake_mouth_small",
+            "ake_mouth_wide"
+          ]
+        }
+      ]
     },
     {
       "id": "smile",
       "name": "smile",
-      "asset": "ake_smile"
+      "asset": "ake_smile",
+      "layers": [
+        {
+          "asset": "",
+          "x": 34,
+          "y": 57,
+          "moves": "talks",
+          "others": [
+            "ake_mouth_small",
+            "ake_mouth_wide"
+          ]
+        }
+      ]
     }
   ]
 }

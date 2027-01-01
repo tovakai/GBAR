@@ -49,6 +49,7 @@ colour filters, so they work during fades and flashes, which use the one brightn
 |---|---|---|
 | Picture colours | 239 | palette entry 0 and the text bank are reserved |
 | Character sprite | 15 colours, 192 tiles, 48 objects | one palette bank, VRAM slot, 128 objects total |
+| Moving layers of an expression | up to 4 pictures besides the first; the same limits as a sprite for all looks together | size on the cartridge, time in VBlank |
 | Characters on screen | 4 | VRAM slots; a certain fifth is a build error, a possible one a warning |
 | Sprites | 128 at once, 1210 pixels wide together in any line | object memory and drawing time; more gives a warning |
 | Walking sheet | 15 colours; frame up to 32×32 or 16×32 | 16-tile slot |
@@ -71,6 +72,10 @@ colour filters, so they work during fades and flashes, which use the one brightn
 | ROM | 32 MiB | cartridge |
 
 If a map's art needs more colours than the palettes hold, it is reduced stepwise and a warning says so.
+
+**Layered expressions.** The compiler draws all layers into one sprite. Tiles that change with the eyes, the mouth, or both are
+stored once for every look, and only those are copied when a face moves: in at most 8 pieces for each of the three. All looks
+share the 15 colours and the outline of the sprite, so layers add no objects beyond what the largest look needs.
 
 **Animated tiles.** Animated blocks get tiles of their own in VRAM. Those with the same timing lie next to each other, and so do
 their pictures on the cartridge, so a step is one copy in VBlank. All pictures of a tile share one palette of 15 colours.

@@ -62,6 +62,7 @@ void vm_load(void);
 void text_init(void);
 void text_say(u16 speaker, u16 string, u8 flags);
 void text_hide(void);
+u16 text_talking(void); /* whose letters are appearing, or RV_NONE16 */
 void text_update(void);
 int text_busy(void);
 void text_speed(u8 frames);

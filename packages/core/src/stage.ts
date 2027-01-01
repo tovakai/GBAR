@@ -133,7 +133,10 @@ export function stageProject(p: Project, s: Stage): Project {
   const add = (type: string, fields: object, id = `stage_${n++}`) => { const c: Command = { id, type }; for (const f of COMMANDS.get(type)!.fields) c[f.key] = structuredClone(f.default); list.push(Object.assign(c, fields, { id })) }
   const kinds = new Map(p.assets.map((a) => [a.id, a.kind]))
   q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, font: p.meta.font }
-  q.assets = p.assets; q.characters = p.characters; q.variables = p.variables
+  q.assets = p.assets
+  // Everybody holds still, so that the picture is always the same.
+  q.characters = p.characters.map((c) => ({ ...c, expressions: c.expressions.map((x) => { const { layers, ...flat } = x, still = (layers ?? []).filter((l) => l.asset).map((l) => ({ ...l, moves: 'no' as const, others: [] })); return still.length ? { ...flat, layers: still } : flat }) }))
+  q.variables = p.variables
   add('background', { picture: kinds.get(s.picture) === 'picture' ? s.picture : '', transition: 'cut' })
   for (const a of s.slots) {
     const e = a && p.characters.find((c) => c.id === a.character)?.expressions.find((x) => x.id === a.expression)

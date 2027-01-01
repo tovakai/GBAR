@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 15
+#define RV_FORMAT_VERSION 16
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -102,10 +102,15 @@ typedef struct {
 
 typedef struct { s16 x, y; u16 tile; u8 shape, size; } RvPiece;
 
+/* Tiles that change with the eyes (0), the mouth (1) or both (2, eyes first). Every look has all its tiles in one piece. */
+typedef struct { u8 by, n_runs; u16 n_tiles; u32 o_tiles, o_runs; } RvFacePart; /* runs: u16[2], first tile and number */
+typedef struct { u8 eyes, mouth, n_parts, pad; RvFacePart parts[]; } RvFace;
+
 /* Standing character art, 4bpp, cut into hardware objects by the compiler. */
 typedef struct {
     u16 w, h, n_pieces, n_tiles;
     u32 o_palette, o_tiles;
+    u32 o_face;      /* RvFace, or 0 */
     RvPiece pieces[];
 } RvSprite;
 

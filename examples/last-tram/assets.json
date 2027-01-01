@@ -70,6 +70,62 @@
     "dither": false
   },
   {
+    "id": "mira_eyes_half",
+    "name": "mira eyes half",
+    "file": "assets/mira_eyes_half.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "mira_eyes_closed",
+    "name": "mira eyes closed",
+    "file": "assets/mira_eyes_closed.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "mira_mouth_small",
+    "name": "mira mouth small",
+    "file": "assets/mira_mouth_small.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "mira_mouth_wide",
+    "name": "mira mouth wide",
+    "file": "assets/mira_mouth_wide.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "ake_eyes_half",
+    "name": "ake eyes half",
+    "file": "assets/ake_eyes_half.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "ake_eyes_closed",
+    "name": "ake eyes closed",
+    "file": "assets/ake_eyes_closed.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "ake_mouth_small",
+    "name": "ake mouth small",
+    "file": "assets/ake_mouth_small.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
+    "id": "ake_mouth_wide",
+    "name": "ake mouth wide",
+    "file": "assets/ake_mouth_wide.png",
+    "kind": "sprite",
+    "dither": false
+  },
+  {
     "id": "walk_player",
     "name": "walk player",
     "file": "assets/walk_player.png",

@@ -7,17 +7,73 @@
     {
       "id": "neutral",
       "name": "neutral",
-      "asset": "mira_neutral"
+      "asset": "mira_neutral",
+      "layers": [
+        {
+          "asset": "",
+          "x": 26,
+          "y": 41,
+          "moves": "blinks",
+          "others": [
+            "mira_eyes_half",
+            "mira_eyes_closed"
+          ]
+        },
+        {
+          "asset": "",
+          "x": 34,
+          "y": 57,
+          "moves": "talks",
+          "others": [
+            "mira_mouth_small",
+            "mira_mouth_wide"
+          ]
+        }
+      ]
     },
     {
       "id": "worried",
       "name": "worried",
-      "asset": "mira_worried"
+      "asset": "mira_worried",
+      "layers": [
+        {
+          "asset": "",
+          "x": 26,
+          "y": 41,
+          "moves": "blinks",
+          "others": [
+            "mira_eyes_half",
+            "mira_eyes_closed"
+          ]
+        },
+        {
+          "asset": "",
+          "x": 34,
+          "y": 57,
+          "moves": "talks",
+          "others": [
+            "mira_mouth_small",
+            "mira_mouth_wide"
+          ]
+        }
+      ]
     },
     {
       "id": "smile",
       "name": "smile",
-      "asset": "mira_smile"
+      "asset": "mira_smile",
+      "layers": [
+        {
+          "asset": "",
+          "x": 34,
+          "y": 57,
+          "moves": "talks",
+          "others": [
+            "mira_mouth_small",
+            "mira_mouth_wide"
+          ]
+        }
+      ]
     }
   ]
 }

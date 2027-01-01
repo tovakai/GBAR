@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 16
+export const PROJECT_VERSION = 17
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -95,7 +95,10 @@ export const newTitle = (heading: string): TitleScreen => ({ picture: null, musi
 export interface Variable { id: string; name: string; kind: 'flag' | 'number' | 'enum'; initial: number; values?: string[]; note?: string
   /** Shared by all save slots and kept when the game restarts. */
   persistent?: boolean }
-export interface Expression { id: string; name: string; asset: string }
+/** A character sprite on top of the expression's picture, `x`, `y` pixels from its top left corner. `blinks`: shows `others` for a
+ *  moment now and then; `talks`: while letters of this character appear. An empty `asset` shows nothing at rest. */
+export interface ExpressionLayer { asset: string; x: number; y: number; moves: 'no' | 'blinks' | 'talks'; others: string[] }
+export interface Expression { id: string; name: string; asset: string; layers?: ExpressionLayer[] }
 export interface Character { id: string; name: string; displayName: string; color: string; expressions: Expression[] }
 export interface Scene { id: string; name: string; commands: Command[] }
 

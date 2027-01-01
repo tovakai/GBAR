@@ -66,7 +66,7 @@ static const u8 *glyph_rows;
 static struct {
     const u8 *p;
     u8 active, waiting, no_wait, color, speed, base_speed, fast, tick, num_len, num_pos;
-    u16 pause, blink, str, shown;
+    u16 pause, blink, str, shown, who;
     u8 fx, row;
     u8 seen, held; /* read before; B must be let go first */
     u8 cut; /* 1 + frames the broken off line stays at least */
@@ -325,6 +325,7 @@ void text_init(void) {
 
 void text_speed(u8 f) { say.base_speed = f; }
 int text_busy(void) { return say.active; }
+u16 text_talking(void) { return say.active && !say.waiting && !say.pause && !say.cut && !hist.open ? say.who : RV_NONE16; }
 /* Windows are not stored: a resumed game continues with the next command. */
 void text_save(void) { sv_put(say.base_speed); }
 void text_load(void) { say.base_speed = sv_get(); }
@@ -363,6 +364,7 @@ void text_say(u16 speaker, u16 str, u8 flags) {
     say.pause = say.shown = say.age = say.cut = 0;
     say.speed = say.base_speed;
     say.str = str;
+    say.who = speaker;
     say.seen = read_get(str);
     history_add(speaker, str);
 }

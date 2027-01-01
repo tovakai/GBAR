@@ -2,7 +2,7 @@
  *  ordinary project; nothing in the engine knows about this game. */
 import { rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { Canvas, bust, mix, rng, sheet, type Look } from '../packages/core/src/draw.ts'
+import { Canvas, FACE_PLACES, bust, bustFace, mix, rng, sheet, type Look } from '../packages/core/src/draw.ts'
 import { MUSIC, SOUNDS } from './music.ts'
 import { encodePng } from '../packages/core/src/image.ts'
 import { nodeFS } from '../packages/core/src/node.ts'
@@ -113,6 +113,12 @@ await write('tiles', tiles)
 await write('walk_player', sheet(player)); await write('walk_mira', sheet(mira)); await write('walk_ake', sheet(ake))
 for (const m of ['neutral', 'worried', 'smile'] as const) await write(`mira_${m}`, bust(mira, m))
 for (const m of ['neutral', 'smile'] as const) await write(`ake_${m}`, bust(ake, m))
+const FACE_PARTS = ['eyes_half', 'eyes_closed', 'mouth_small', 'mouth_wide']
+for (const [who, look] of [['mira', mira], ['ake', ake]] as const) { const f = bustFace(look); for (const [i, c] of [...f.lids, ...f.mouths].entries()) await write(`${who}_${FACE_PARTS[i]}`, c) }
+/** The eyes of a smile are closed already. */
+const face = (who: string, mood: string) => ({ id: mood, name: mood, asset: `${who}_${mood}`, layers: [
+  ...(mood === 'smile' ? [] : [{ asset: '', x: FACE_PLACES.eyes[0], y: FACE_PLACES.eyes[1], moves: 'blinks' as const, others: [`${who}_eyes_half`, `${who}_eyes_closed`] }]),
+  { asset: '', x: FACE_PLACES.mouth[0], y: FACE_PLACES.mouth[1], moves: 'talks' as const, others: [`${who}_mouth_small`, `${who}_mouth_wide`] }] })
 await write('apartment_night', apartmentNight()); await write('tram_night', tramNight(false)); await write('empty_street', tramNight(true))
 
 // ---------------------------------------------------------------- authoring helpers
@@ -328,8 +334,8 @@ const project: Project = {
     { ...flag('been_here', 'Has finished the game before'), persistent: true },
   ],
   characters: [
-    { id: 'mira', name: 'Mira', displayName: 'Mira', color: '#f09080', expressions: ['neutral', 'worried', 'smile'].map((e) => ({ id: e, name: e, asset: `mira_${e}` })) },
-    { id: 'ake', name: 'Åke', displayName: 'Åke', color: '#80b0f0', expressions: ['neutral', 'smile'].map((e) => ({ id: e, name: e, asset: `ake_${e}` })) },
+    { id: 'mira', name: 'Mira', displayName: 'Mira', color: '#f09080', expressions: ['neutral', 'worried', 'smile'].map((e) => face('mira', e)) },
+    { id: 'ake', name: 'Åke', displayName: 'Åke', color: '#80b0f0', expressions: ['neutral', 'smile'].map((e) => face('ake', e)) },
   ],
   tests: [
     { id: 'photograph', name: 'Talking to Mira with the photograph', place: { kind: 'scene', id: 'mira_talk' }, values: { kept_photo: 1 }, emptySaves: false },
@@ -338,7 +344,7 @@ const project: Project = {
   graph: {}, languages: [{ id: 'sv', name: 'Svenska', texts: {} }], scenes, maps: [apartment, hallway, street],
   assets: [
     ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239, ...(id === 'tram_night' ? { cycles: [{ colors: SIGN, frames: 10 }] } : {}) })),
-    ...['mira_neutral', 'mira_worried', 'mira_smile', 'ake_neutral', 'ake_smile'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sprite' as const, dither: false })),
+    ...['mira_neutral', 'mira_worried', 'mira_smile', 'ake_neutral', 'ake_smile', ...['mira', 'ake'].flatMap((w) => FACE_PARTS.map((x) => `${w}_${x}`))].map((id) => ({ id, name: id.replaceAll('_', ' '), file: `assets/${id}.png`, kind: 'sprite' as const, dither: false })),
     ...['walk_player', 'walk_mira', 'walk_ake'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sheet' as const, frameWidth: 16, frameHeight: 32, stride: 8 })),
     { id: 'tiles', name: 'Demo tiles', file: 'assets/tiles.png', kind: 'tileset', animations: [
       { blocks: [T.clock!, T.clock_left!, T.clock!, T.clock_right!], frames: 15, width: 1, height: 1 }, { blocks: [T.window!, T.window_2!, T.window!, T.window_3!], frames: 34, width: 1, height: 1 }] },

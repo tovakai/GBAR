@@ -3,12 +3,13 @@ import { COMMANDS, besideProblem, effectClashes, walkCommands, type Emitter, typ
 import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
-import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type Rgba } from './image.ts'
+import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type ConvertedSprite, type Rgba } from './image.ts'
 import { SCREEN, screenUse, widestLine, type Program, type ScreenUse } from './screen.ts'
+import { FACE, convertFace, type ConvertedFace, type DrawnLayer } from './faces.ts'
 import { ANIMATION, blockAnimations } from './animation.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
-import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
+import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Character, type Command, type Expr, type Expression, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
 import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
@@ -19,7 +20,7 @@ export interface Report {
   /** Bytes a save can need at most, and the room one slot has. Null if the game never saves. */
   save: { need: number; room: number } | null
   romBytes: number; runtimeBytes: number; packBytes: number
-  sections: Record<string, number>; assets: { id: string; kind: AssetKind; bytes: number; tiles: number; colors: number }[]
+  sections: Record<string, number>; assets: { id: string; /** Of an expression drawn in layers. */ name?: string; kind: AssetKind; bytes: number; tiles: number; colors: number }[]
   /** The most that can be on screen at once, and where. */
   screen: ScreenUse
   maps: MapBudget[]; variables: number; scripts: number; strings: number
@@ -126,6 +127,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     if (!list.includes(a.id)) list.push(a.id)
     return list.indexOf(a.id)
   }
+
+  /** Expressions drawn in layers become sprites of their own, named after the character and the expression. */
+  const faces = new Map<string, { who: Character; x: Expression }>()
+  const layered = (who: Character, x: Expression): number => { const id = `${who.id}/${x.id}`; if (!faces.has(id)) { faces.set(id, { who, x }); used.sprite.push(id) } return used.sprite.indexOf(id) }
 
   // --- Strings (deduplicated)
   // Each has one encoded form per language, the original first.
@@ -274,6 +279,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (!c) return 0
         const x = c.expressions.find((k) => k.id === ex)
         if (!x) { report('error', ex ? `${c.name} has no expression "${ex}"` : `No expression selected for ${c.name}`); return 0 }
+        if (x.layers?.length && assets.get(x.asset)?.kind === 'sprite') return layered(c, x)
         const i = useAsset('sprite', x.asset)
         return i === NONE16 ? 0 : i
       },
@@ -601,7 +607,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     if (varInit.length > LIMITS.variables) report('error', `Too many variables (${varInit.length}; the limit is ${LIMITS.variables})`)
     offs.vars = table(varInit)
     const hiddenNames = [...hidden.keys()].map((n) => key(`hidden ${n}`))
-    const spriteKeys = used.sprite.map((id) => key(`asset ${id}`)), names = (kind: string, l: { id: string }[]) => l.map((x) => key(`${kind} ${x.id}`))
+    const spriteKeys = used.sprite.map((id) => key(`${faces.has(id) ? 'expression' : 'asset'} ${id}`)), names = (kind: string, l: { id: string }[]) => l.map((x) => key(`${kind} ${x.id}`))
     const groups = [[...names('variable', p.variables), ...hiddenNames], names('map', p.maps), used.picture.map((id) => key(`asset ${id}`)), spriteKeys, names('character', p.characters), used.music.map((id) => key(`asset ${id}`))]
     if (save) for (const g of [...groups, sites.map((s) => s[1])]) if (new Set(g).size !== g.length) report('error', 'Two ids get the same save key. Give one of the newest items another id')
     extra.keys = table(groups.flat())
@@ -676,22 +682,47 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   })
   const spriteCosts: { pieces: number; line: number }[] = []
   await section('Characters', async () => {
+    let facesKey = ''
     const o: number[] = []
     for (const id of used.sprite) {
-      const s = w.len
-      await art(id, (img, a) => {
+      const s = w.len, drawn = faces.get(id), layers: DrawnLayer[] = [], name = drawn && `${drawn.who.name}: ${drawn.x.name}`
+      if (drawn) {
+        const at: Location = { kind: 'character', id: drawn.who.id }, files: string[] = []
+        for (const [i, l] of drawn.x.layers!.entries()) {
+          const what = `${name}, layer ${i + 1}`, pictures: DrawnLayer['pictures'] = [], ids = l.moves === 'no' ? [l.asset] : [l.asset, ...l.others]
+          if (!['no', 'blinks', 'talks'].includes(l.moves) || !Number.isInteger(l.x) || !Number.isInteger(l.y) || Math.abs(l.x) > 240 || Math.abs(l.y) > 240) { report('error', `${what} needs a place within the picture, and has to stay, blink or talk`, at); continue }
+          if (l.others.length > FACE.others) { report('error', `${what} has ${l.others.length} pictures to move through; the limit is ${FACE.others}`, at); continue }
+          if (l.moves === 'no' && !l.asset) { report('warning', `${what} shows nothing. Choose a picture, or remove the layer`, at); continue }
+          if (l.moves !== 'no' && !l.others.length) report('warning', `${what} has no picture to change to, so it does not ${l.moves === 'blinks' ? 'blink' : 'talk'}`, at)
+          for (const [k, a] of ids.entries()) {
+            const there = assets.get(a); if (!a && !k) { pictures.push(null); continue }
+            if (there?.kind !== 'sprite') { report('error', !a ? `${what} has a picture that is not chosen` : there ? `${what}: "${there.name}" is not a character sprite` : `${what}: missing character sprite "${a}"`, at); pictures.push(null); continue }
+            files.push(there.file); pictures.push(await art(a, (img) => img))
+          }
+          const body = await art(drawn.x.asset, (img) => img)
+          if (body && pictures.some((q) => q && (l.x < 0 || l.y < 0 || l.x + q.width > body.width || l.y + q.height > body.height))) report('warning', `${what} reaches beyond the picture below it, and is cut off there`, at)
+          layers.push({ x: l.x, y: l.y, moves: l.moves, pictures })
+        }
+        facesKey = files.join('|')
+      }
+      await art(drawn?.x.asset ?? id, (img, a) => {
         if (img.width > 240 || img.height > 160) throw new Error(`${img.width}x${img.height} is larger than the screen (240x160)`)
         const dither = a.kind === 'sprite' && a.dither
-        const c = cached(['sprite', dither], () => convertSprite(img, dither))
+        const c: ConvertedSprite & Partial<ConvertedFace> = drawn ? cached(['face', dither, facesKey, layers.map((l) => [l.x, l.y, l.moves, l.pictures.map((q) => !!q)])], () => convertFace(img, layers, dither)) : cached(['sprite', dither], () => convertSprite(img, dither)), parts = c.parts ?? []
         if (c.nTiles > LIMITS.spriteTiles) throw new Error(`needs ${c.nTiles} tiles of sprite memory; the limit is ${LIMITS.spriteTiles}. Make the figure smaller (for example 96x128)`)
         if (c.pieces.length > LIMITS.spritePieces) throw new Error(`needs ${c.pieces.length} hardware objects; the limit is ${LIMITS.spritePieces}. Simplify the outline`)
         if (!c.pieces.length) throw new Error('the image is completely transparent')
         spriteCosts[used.sprite.indexOf(id)] = { pieces: c.pieces.length, line: widestLine(c.pieces) }
         const pal = w.colors(c.palette), tiles = w.blob(c.tiles)
+        let moves = 0
+        if (parts.length) {
+          const at = parts.map((q) => { const data = w.blob(q.data), runs = w.align(); q.runs.forEach((r) => { w.u16(r[0]); w.u16(r[1]) }); return [data, runs] as const })
+          moves = w.align(); w.bytes([c.eyes!, c.mouth!, parts.length, 0]); parts.forEach((q, i) => { w.bytes([q.by, q.runs.length]); w.u16(q.tiles); w.u32(at[i]![0]); w.u32(at[i]![1]) })
+        }
         o.push(w.align())
-        w.u16(c.width); w.u16(c.height); w.u16(c.pieces.length); w.u16(c.nTiles); w.u32(pal); w.u32(tiles)
+        w.u16(c.width); w.u16(c.height); w.u16(c.pieces.length); w.u16(c.nTiles); w.u32(pal); w.u32(tiles); w.u32(moves)
         c.pieces.forEach((q) => { w.u16(q.x); w.u16(q.y); w.u16(q.tile); w.u8(q.shape); w.u8(q.size) })
-        assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.nTiles, colors: c.palette.length - 1 })
+        assetReport.push({ id, ...(name && { name }), kind: a.kind, bytes: w.len - s, tiles: c.nTiles, colors: c.palette.length - 1 })
       })
     }
     offs.sprites = table(o)
@@ -823,7 +854,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(15); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(16); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)

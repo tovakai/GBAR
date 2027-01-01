@@ -38,7 +38,7 @@ export function findUses(p: Project): Uses {
   if (m.ui.frame === 'picture') use('asset', m.ui.framePicture, ui('box'), 'Frame of the windows')
   if (m.title) { const at = ui('title'); use('asset', m.title.picture, at, 'Title screen'); use('asset', m.title.music, at, 'Title screen'); for (const t of Object.values(m.title)) if (typeof t === 'string') text(t, at, 'Title screen') }
   for (const id of m.gallery?.pictures ?? []) use('asset', id, ui('gallery'), 'Gallery')
-  for (const c of p.characters) { const at: Location = { kind: 'character', id: c.id }; for (const x of c.expressions) use('asset', x.asset, at, `${c.name}: ${x.name}`); text(c.displayName, at, c.name) }
+  for (const c of p.characters) { const at: Location = { kind: 'character', id: c.id }; for (const x of c.expressions) { use('asset', x.asset, at, `${c.name}: ${x.name}`); for (const l of x.layers ?? []) for (const id of [l.asset, ...l.others]) use('asset', id, at, `${c.name}: ${x.name}, layer`) } text(c.displayName, at, c.name) }
   for (const s of p.scenes) list(s.commands, { kind: 'scene', id: s.id }, s.name)
   for (const x of p.maps) {
     const at: Location = { kind: 'map', id: x.id }; use('asset', x.tileset, at, `${x.name}: tileset`); list(x.onEnter, at, `${x.name}, on entering`)

@@ -7,6 +7,7 @@ import { GraphTools, StoryGraphView } from './graph.tsx'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { TemplateForm } from './pieces.tsx'
 import { UsedIn, UseList, useUses } from './uses.tsx'
+import { Face as FaceView, Layers } from './faces.tsx'
 import { BackupList } from './backups.tsx'
 import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, useProject, useStore } from './store.ts'
 
@@ -39,7 +40,7 @@ export function StoryTab() {
 export function CharactersTab() {
   const p = useProject(), id = useStore((s) => s.sel.character), i = p.characters.findIndex((c) => c.id === id), c = p.characters[i]
   const add = () => { const n = slug('Character', p.characters.map((x) => x.id)); edit((d) => { d.characters.push({ id: n, name: `Character ${p.characters.length + 1}`, displayName: `Character ${p.characters.length + 1}`, color: '#f8c860', expressions: [] }) }); select({ character: n }) }
-  const sprites = p.assets.filter((a) => a.kind === 'sprite')
+  const sprites = p.assets.filter((a) => a.kind === 'sprite'), [open, setOpen] = useState(''), shown = c?.expressions.find((x) => `${c.id}/${x.id}` === open)
   return <div className="cols">
     <SideList title="Characters" items={p.characters} selected={id} onSelect={(x) => select({ character: x })} onAdd={add} onDelete={(x) => edit((d) => { d.characters = d.characters.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { d.characters.find((k) => k.id === x)!.name = name }, `char.${x}`)} />
     {c ? <main className="form">
@@ -48,13 +49,15 @@ export function CharactersTab() {
       <Row label="Name colour"><input type="color" value={c.color} onChange={(e) => { const v = e.target.value; edit((d) => { d.characters[i]!.color = v }, `char.${c.id}.col`) }} /></Row>
       <h3>Expressions</h3>
       <div className="cards">{c.expressions.map((x, k) => <div className="card" key={x.id}>
-        <Thumb asset={findAsset(p, x.asset)} />
+        {x.layers?.length ? <div className="thumb"><FaceView x={x} max={110} /></div> : <Thumb asset={findAsset(p, x.asset)} />}
         <Text aria-label="Expression name" value={x.name} onChange={(v) => edit((d) => { d.characters[i]!.expressions[k]!.name = v }, `expr.${c.id}.${x.id}`)} />
         <Pick aria-label="Expression image" value={x.asset} options={sprites} onChange={(v) => edit((d) => { d.characters[i]!.expressions[k]!.asset = v })} />
+        <button type="button" className={x === shown ? 'on' : ''} title="Eyes that blink, a mouth that talks" onClick={() => setOpen(x === shown ? '' : `${c.id}/${x.id}`)}>{x.layers?.length ? `Layers (${x.layers.length})` : 'Layers'}</button>
         <button type="button" onClick={() => edit((d) => { d.characters[i]!.expressions.splice(k, 1) })}>Remove</button>
       </div>)}
         <button type="button" className="card add" disabled={!sprites.length} title={sprites.length ? '' : 'Import a character sprite in Assets first'} onClick={() => edit((d) => { const x = d.characters[i]!; const used = new Set(x.expressions.map((e) => e.asset)); x.expressions.push({ id: slug('expression', x.expressions.map((e) => e.id)), name: 'New expression', asset: (sprites.find((s) => !used.has(s.id)) ?? sprites[0]!).id }) })}>+ Add expression</button>
       </div>
+      {shown && <><h3>Layers of “{shown.name}”</h3><Layers key={open} c={c} x={shown} sprites={sprites} /></>}
       <h3>Where</h3><UsedIn kind="character" id={c.id} none="Not used in any scene or map yet." />
       {!sprites.length && <p className="hint">Import character images as “Character sprite” in the Assets tab, then add them here as expressions.</p>}
     </main> : <main className="blank"><p>Create a character to give your story a voice.</p></main>}
@@ -321,6 +324,6 @@ export function BuildTab() {
     {rep && !errorsOf(r?.diagnostics) && <><h3>Space on the cartridge</h3>
       <table><tbody>{Object.entries(rep.sections).map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{kib(v)}</td></tr>)}<tr><th>Game data</th><th className="num">{kib(rep.packBytes)} of 32 MiB</th></tr>{rep.save && <tr><td>Largest possible save</td><td className="num">{kib(rep.save.need)} of {kib(rep.save.room)}</td></tr>}</tbody></table>
       <h3>Maps</h3><table><thead><tr><th>Map</th><th>Tiles (max 1024)</th><th>Palettes (max 15)</th><th>Objects (max 64)</th><th>Visible (max 16)</th></tr></thead><tbody>{rep.maps.map((m) => <tr key={m.map}><td>{m.map}</td><td className="num">{m.tiles}</td><td className="num">{m.palettes}</td><td className="num">{m.objects}</td><td className="num">{m.sprites}</td></tr>)}</tbody></table>
-      <h3>Graphics in use</h3><table><thead><tr><th>Asset</th><th>Kind</th><th>Tiles</th><th>Colours</th><th>Size</th></tr></thead><tbody>{rep.assets.filter((a) => a.tiles).map((a) => <tr key={a.id}><td>{a.id}</td><td>{a.kind}</td><td className="num">{a.tiles}</td><td className="num">{a.colors}</td><td className="num">{kib(a.bytes)}</td></tr>)}</tbody></table></>}
+      <h3>Graphics in use</h3><table><thead><tr><th>Asset</th><th>Kind</th><th>Tiles</th><th>Colours</th><th>Size</th></tr></thead><tbody>{rep.assets.filter((a) => a.tiles).map((a) => <tr key={a.id}><td>{a.name ?? a.id}</td><td>{a.kind}</td><td className="num">{a.tiles}</td><td className="num">{a.colors}</td><td className="num">{kib(a.bytes)}</td></tr>)}</tbody></table></>}
   </main>
 }

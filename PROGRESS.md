@@ -135,6 +135,12 @@ such blocks. *Moving colours and tiles* (before: Colour cycling) changes speed a
 timing, walking, saved games, returning from a picture, and 128 animated tiles with rain and waves (26/68 lines, no
 dropped frames); 60 random conversions show exactly the pictures of the image.
 
+**Layered expressions.** An expression can have small pictures on top: eyes that blink, a mouth that talks while letters of
+that character appear, and layers that stay. In Characters, under *Layers*, they are dragged into place on a moving preview and
+can be copied to the other expressions. Saved scenes bring the pictures along. The demo's characters blink and talk. Tested
+against mGBA: blinking, only the speaker talking, pauses, changes during flickering, saved games, and four faces of the largest
+size with rain, waves and a song (60/68 lines, no dropped frames); 400 random pictures in layers show exactly what was drawn.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -151,7 +157,7 @@ back with a second *Change map*, since the previous place is not remembered.
 - On a flash cartridge, by eye: the snow at the tram stop looks right and saves survive a restart (author's report,
   2027-01-01).
 - The demo with continued text and animated tiles (pack format 15) runs well on the flash cartridge (author's report,
-  2027-01-01). Only the demo was looked at, not the limits.
+  2027-01-01), and so does the one with blinking and talking faces (pack format 16). Only the demo was looked at, not the limits.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
@@ -171,7 +177,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 16 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 17 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -181,6 +187,8 @@ back with a second *Change map*, since the previous place is not remembered.
   can show it differently. After a label, a called scene or the start of a loop it starts on a new page (with a warning).
 - Animated tiles always move together from the moment the map appears; they cannot be started one by one. The map editor
   itself shows only their first picture.
+- Blinking and talking have fixed timing. Faces hold still in the composer's stage. A game saved while an expression had no
+  layers comes back without that character once it has some, until it is shown again.
 - The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
   fifth character can go unreported; the preview then shows the runtime error. The limit for one line has been compared
   with mGBA, not with a console.
@@ -198,7 +206,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Layered expressions.
-2. Compile in a worker, virtual lists.
+1. Compile in a worker, virtual lists.
+2. Compression, palette editing.
 
 Postponed: packaging (AUR), author guide.

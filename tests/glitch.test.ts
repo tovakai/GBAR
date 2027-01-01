@@ -9,7 +9,7 @@ let n = 0
 const cmd = (type: string, f: Record<string, unknown> = {}): Command => ({ id: `g${n++}`, type, ...Object.fromEntries(COMMANDS.get(type)!.fields.map((x) => [x.key, structuredClone(x.default)])), ...f })
 const base = await loadProject(nodeFS(demoDir)), wait = (frames: number) => cmd('wait', { frames }), line = (text: string, f = {}) => cmd('narration', { text, ...f })
 function game(commands: Command[], edit?: (p: Project) => void): Project {
-  const p = structuredClone(base); p.meta.title = null; p.meta.menuScene = null; p.languages = []; p.meta.gallery = null; for (const a of p.assets) if ('cycles' in a) delete a.cycles
+  const p = structuredClone(base); p.meta.title = null; p.meta.menuScene = null; p.languages = []; p.meta.gallery = null; for (const a of p.assets) if ('cycles' in a) delete a.cycles; for (const c of p.characters) for (const x of c.expressions) delete x.layers
   p.scenes[0]!.commands = [cmd('textSpeed', { speed: 0 }), ...commands]; p.meta.startScene = p.scenes[0]!.id; edit?.(p); return p }
 const build = (p: Project) => compile(p, { readAsset: (f) => nodeFS(demoDir).read(f) })
 const begin = async (p: Project, sram?: Uint8Array) => Player.start(p, await build(p), sram)

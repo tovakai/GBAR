@@ -67,6 +67,15 @@ export function sheet(l: Look): Canvas {
   return c
 }
 
+/** Patches that `bust` can blink and talk with, and where they go. Closed eyes come half closed first. */
+export const FACE_PLACES = { eyes: [26, 41], mouth: [34, 57] } as const
+export function bustFace(l: Look): { lids: [Canvas, Canvas]; mouths: [Canvas, Canvas] } {
+  const K = '#181018', fold = mix(l.skin, '#904050', 0.3)
+  const lid = (shut: boolean) => { const c = new Canvas(29, 11); for (const x of [5, 23]) { c.rect(x - 5, 0, 11, shut ? 11 : 6, l.skin); c.rect(x - 4, shut ? 7 : 5, 9, 1, K); if (shut) c.rect(x - 3, 8, 7, 1, fold) } return c }
+  const mouth = (wide: boolean) => { const c = new Canvas(14, 8); c.rect(0, 0, 14, 8, l.skin); if (wide) { c.rect(4, 2, 6, 5, '#803038'); c.rect(5, 3, 4, 3, K) } else { c.rect(4, 3, 6, 3, '#803038'); c.rect(5, 4, 4, 1, K) } return c }
+  return { lids: [lid(false), lid(true)], mouths: [mouth(false), mouth(true)] }
+}
+
 /** Standing figure for conversations, 80×120. */
 export function bust(l: Look & { eye: string }, mood: 'neutral' | 'worried' | 'smile'): Canvas {
   const c = new Canvas(80, 120), K = '#181018', shade = mix(l.skin, '#904050', 0.3)

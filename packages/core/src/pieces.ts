@@ -2,7 +2,7 @@
  *  so it is stored, upgraded and read like any other project. Its main scene is the first scene of the game;
  *  a map object is the only object of its only map. */
 import { COMMANDS, walkCommands } from './commands.ts'
-import { emptyMap, emptyProject, newId, slug, type Asset, type Character, type Command, type Expr, type MapObject, type Project, type Scene } from './model.ts'
+import { emptyMap, emptyProject, newId, slug, type Asset, type Character, type Command, type Expr, type Expression, type MapObject, type Project, type Scene } from './model.ts'
 
 export const PIECE_KINDS = ['scene', 'commands', 'object'] as const
 export type PieceKind = (typeof PIECE_KINDS)[number]
@@ -37,6 +37,8 @@ function mapCommands(list: Command[], v: Visit): void {
 function mapStates(o: MapObject, v: Visit): void {
   for (const g of o.pages) { if (g.condition) g.condition = mapExpr(g.condition, v); if (g.sheet) g.sheet = v('asset', g.sheet) }
 }
+/** Every picture an expression needs. */
+const artOf = (x: Expression) => [x.asset, ...(x.layers ?? []).flatMap((l) => [l.asset, ...l.others])].filter(Boolean)
 /** Expressions the commands ask for, by character. */
 function usedExpressions(lists: Command[][]): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
@@ -72,7 +74,7 @@ export function takePiece(p: Project, from: PieceSource, name: string): GamePiec
   }
   out.variables = structuredClone(p.variables.filter((v) => need.variable.has(v.id)))
   out.characters = structuredClone(p.characters.filter((c) => need.character.has(c.id)))
-  for (const c of out.characters) for (const x of c.expressions) need.asset.add(x.asset)
+  for (const c of out.characters) for (const x of c.expressions) for (const id of artOf(x)) need.asset.add(id)
   out.assets = structuredClone(p.assets.filter((a) => need.asset.has(a.id)))
   const ids = new Set<string>(); for (const l of listsOf({ kind: from.kind, project: out, outside: [] })) walkCommands(l, (c) => { ids.add(c.id) })
   out.meta.language = p.meta.language
@@ -128,9 +130,9 @@ export async function preparePiece(piece: GamePiece, p: Project, links: Link[], 
   // Characters the game has already get only the expressions they lack.
   const wanted = new Set<string>(), used = usedExpressions(lists), characters: Character[] = [], more: [string, Character['expressions']][] = []
   for (const c of q.characters) {
-    if (isNew('character', c.id)) { characters.push(c); for (const x of c.expressions) wanted.add(x.asset); continue }
+    if (isNew('character', c.id)) { characters.push(c); for (const x of c.expressions) for (const id of artOf(x)) wanted.add(id); continue }
     const there = p.characters.find((x) => x.id === to.character.get(c.id)), add = c.expressions.filter((x) => used.get(c.id)?.has(x.id) && !there?.expressions.some((y) => y.id === x.id))
-    if (there && add.length) { more.push([there.id, add]); for (const x of add) wanted.add(x.asset); notes.push(`${there.name} gets ${add.map((x) => x.name).join(', ')}`) }
+    if (there && add.length) { more.push([there.id, add]); for (const x of add) for (const id of artOf(x)) wanted.add(id); notes.push(`${there.name} gets ${add.map((x) => x.name).join(', ')}`) }
   }
   const find: Visit = (k, id) => { if (k === 'asset') wanted.add(id); return id }
   for (const l of lists) mapCommands(l, find)
@@ -151,8 +153,9 @@ export async function preparePiece(piece: GamePiece, p: Project, links: Link[], 
   const unique = (l: { name: string }[], name: string) => { const all = new Set(l.map((x) => x.name)); let n = name; for (let i = 2; all.has(n); i++) n = `${name} ${i}`; return n }
   const swap: Visit = (k, id) => to[k].get(id) ?? id, commandIds = new Map<string, string>()
   for (const l of lists) { mapCommands(l, swap); walkCommands(l, (c) => { const n = newId(); commandIds.set(c.id, n); c.id = n; if (c.type === 'changeTile') notes.push('It changes tiles of a map: check that they are the right ones in your tileset') }) }
-  for (const c of characters) { c.expressions = c.expressions.map((x) => ({ ...x, asset: swap('asset', x.asset) })); c.name = unique(p.characters, c.name); c.id = swap('character', c.id) }
-  for (const [, l] of more) for (const x of l) x.asset = swap('asset', x.asset)
+  const swapArt = (x: Expression): Expression => ({ ...x, asset: swap('asset', x.asset), ...(x.layers && { layers: x.layers.map((l) => ({ ...l, asset: l.asset && swap('asset', l.asset), others: l.others.map((id) => swap('asset', id)) })) }) })
+  for (const c of characters) { c.expressions = c.expressions.map(swapArt); c.name = unique(p.characters, c.name); c.id = swap('character', c.id) }
+  for (const [, l] of more) l.splice(0, l.length, ...l.map(swapArt))
   const variables = q.variables.filter((v) => isNew('variable', v.id)).map((v) => ({ ...v, id: swap('variable', v.id), name: unique(p.variables, v.name) }))
   for (const s of scenes) { s.id = swap('scene', s.id); s.name = unique(p.scenes, s.name) }
   if (object) { mapStates(object, swap); object.id = swap('object', object.id); object.name = unique(objects, object.name); for (const g of object.pages) g.id = newId() }

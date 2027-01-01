@@ -12,7 +12,6 @@ typedef struct { u8 tx, ty, tw, th; u16 base; u8 open; } Win;
 #define NAME_W 13
 #define CAPTION_TILES (30 * 4)
 #define CHOICE_MAX_W 26
-#define CHOICE_ROW 12
 
 static Win box, name, menu, caption;
 static u16 base_menu;
@@ -114,17 +113,31 @@ IWRAM_CODE static void rect(const Win *w, s32 x, s32 y, s32 cw, s32 h, u32 c) {
         }
 }
 
-static void glyph(const Win *w, s32 x, s32 y, u32 g, u32 c) {
-    if (g >= font->count) return;
-    const u8 *rows = glyph_rows + g * font->height;
+static u32 glyph_row(u32 g, u32 r) {
+    u32 i = g * font->height + r;
+    return font->wide ? ((const u16 *)glyph_rows)[i] : glyph_rows[i];
+}
+/* Glyph number of the character at *p (a byte from 0x20 on), which is skipped. */
+static u32 next_glyph(const u8 **p) {
+    u32 b = *(*p)++;
+    if (b < 0xF0 || !**p) return b - 0x20;
+    return 208 + (b - 0xF0) * 255 + *(*p)++ - 1;
+}
+
+/* Draws columns `from` to `from` + 7 of a glyph. In fast memory: text is mostly this loop. */
+IWRAM_CODE static void glyph_part(const Win *w, s32 x, s32 y, u32 g, u32 c, u32 from) {
     s32 maxx = w->tw * 8, maxy = w->th * 8;
     u32 sh = (x & 7) * 4;
-    touch_rows(w, y, font->height);
+    u32 h = font->height, first = g * h, wide = font->wide;
+    const u8 *narrow = glyph_rows + first;
+    const u16 *broad = (const u16 *)glyph_rows + first;
+    touch_rows(w, y, (s32)h);
     c *= 0x11111111u;
-    for (u32 r = 0; r < font->height; r++) {
+    for (u32 r = 0; r < h; r++) {
         s32 yy = y + (s32)r;
-        if (!rows[r] || yy < 0 || yy >= maxy || x < 0 || x >= maxx) continue;
-        u32 m = spread(rows[r]);
+        u32 bits = wide ? broad[r] >> from & 0xFF : narrow[r];
+        if (!bits || yy < 0 || yy >= maxy || x < 0 || x >= maxx) continue;
+        u32 m = spread(bits);
         u32 *d = tile_row(w, x, yy);
         *d = (*d & ~(m << sh)) | (c & (m << sh));
         if (sh && (m >> (32 - sh)) && (x | 7) + 1 < maxx) {
@@ -135,8 +148,13 @@ static void glyph(const Win *w, s32 x, s32 y, u32 g, u32 c) {
     }
 }
 
-static s32 put(const Win *w, s32 x, s32 y, u8 code, u32 c) {
-    u32 g = code - 0x20;
+static void glyph(const Win *w, s32 x, s32 y, u32 g, u32 c) {
+    if (g >= font->count) return;
+    glyph_part(w, x, y, g, c, 0);
+    if (font->wide && font->data[g] > 8) glyph_part(w, x + 8, y, g, c, 8);
+}
+
+static s32 put(const Win *w, s32 x, s32 y, u32 g, u32 c) {
     glyph(w, x + 1, y + 1, g, C_SHADOW);
     glyph(w, x, y, g, c);
     return g < font->count ? font->data[g] : 0;
@@ -197,11 +215,12 @@ static u8 format_int(s32 v, u8 *out) {
 static s32 line(const Win *w, s32 x, s32 y, const u8 *p, u32 c, int draw) {
     for (; *p; p++) {
         if (*p >= 0x20) {
-            if (draw) x += put(w, x, y, *p, c); else x += font->data[*p - 0x20];
+            u32 g = next_glyph(&p); p--;
+            if (draw) x += put(w, x, y, g, c); else x += g < font->count ? font->data[g] : 0;
         } else if (*p == TC_VAR) {
             u8 b[12]; u8 n = format_int(vars[(p[1] | p[2] << 8) & (MAX_VARS - 1)], b);
             for (u8 i = 0; i < n; i++) {
-                if (draw) x += put(w, x, y, b[i], c); else x += font->data[b[i] - 0x20];
+                if (draw) x += put(w, x, y, b[i] - 0x20, c); else x += font->data[b[i] - 0x20];
             }
             p += 2;
         } else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED) p++;
@@ -212,7 +231,7 @@ static s32 line(const Win *w, s32 x, s32 y, const u8 *p, u32 c, int draw) {
 void text_init(void) {
     ui = at(hdr->o_ui);
     font = at(hdr->o_font);
-    glyph_rows = font->data + font->count;
+    glyph_rows = font->data + font->count + (font->wide ? font->count & 1 : 0);
     hw_fill(window_map, 0, sizeof window_map);
     hw_fill(canvas, 0, 32);
     dirty_lo = 0; dirty_hi = 1;
@@ -253,7 +272,7 @@ static void set_name(u16 speaker) {
     name.tw = w > NAME_W * 8 ? NAME_W : (w + 7) >> 3;
     name.tx = side(ui->name_side, box.tx + 1, box.tw - 2, name.tw);
     frame(&name);
-    line(&name, 6, 2, string(s->name), C_NAME, 1);
+    line(&name, 6, font->height > 11 ? 1 : 2, string(s->name), C_NAME, 1);
     map_win(&name, 1);
 }
 
@@ -284,15 +303,16 @@ void text_hide(void) {
 
 /* One pass over a glyph in blocks of `s` pixels, grown by `grow` for the outline. */
 static void big_glyph(s32 x, s32 y, u32 g, s32 s, s32 grow, u32 c) {
-    const u8 *rows = glyph_rows + g * font->height;
-    for (s32 r = 0; r < font->height; r++)
-        for (s32 i = 0; i < 8;) {
-            if (!(rows[r] >> i & 1)) { i++; continue; }
+    for (s32 r = 0; r < font->height; r++) {
+        u32 bits = glyph_row(g, r);
+        for (s32 i = 0; bits >> i;) {
+            if (!(bits >> i & 1)) { i++; continue; }
             s32 n = 1;
-            while (i + n < 8 && (rows[r] >> (i + n) & 1)) n++;
+            while (bits >> (i + n) & 1) n++;
             rect(&caption, x + i * s - grow, y + r * s - grow, n * s + 2 * grow, s + 2 * grow, c);
             i += n;
         }
+    }
 }
 
 void text_caption(u16 str, u8 row, u8 size) {
@@ -307,13 +327,13 @@ void text_caption(u16 str, u8 row, u8 size) {
     for (u32 pass = 0; pass < 2; pass++) {
         s32 x = from;
         for (const u8 *q = p; *q; q++) {
-            u8 b[12]; u8 n = 0;
-            if (*q >= 0x20) { b[0] = *q; n = 1; }
+            u8 b[12]; u8 n = 0; u32 one = 0;
+            if (*q >= 0x20) { one = next_glyph(&q); q--; n = 1; b[0] = 0; }
             else if (*q == TC_VAR) { n = format_int(vars[(q[1] | q[2] << 8) & (MAX_VARS - 1)], b); q += 2; }
             else if (*q == TC_PAUSE || *q == TC_COLOR || *q == TC_SPEED) q++;
             for (u8 i = 0; i < n; i++) {
-                u32 g = b[i] - 0x20u;
-                if (g >= font->count || x + 8 * size + 2 > 240) continue;
+                u32 g = b[i] ? b[i] - 0x20u : one;
+                if (g >= font->count || x + font->data[g] * size + 2 > 240) continue;
                 big_glyph(x, 2, g, size, pass ? 0 : 1, pass ? C_TEXT : C_DARK);
                 x += font->data[g] * size;
             }
@@ -339,11 +359,11 @@ static void prompt(int on) {
 /* Emits one visible character; returns 0 when typing must stop this frame. */
 static int step(void) {
     if (say.num_pos < say.num_len) {
-        say.x += put(&box, say.x, say.y, say.num[say.num_pos++], say.color);
+        say.x += put(&box, say.x, say.y, say.num[say.num_pos++] - 0x20, say.color);
         return 1;
     }
     u8 c = *say.p;
-    if (c >= 0x20) { say.p++; say.shown++; say.x += put(&box, say.x, say.y, c, say.color); return 1; }
+    if (c >= 0x20) { u32 g = next_glyph(&say.p); say.shown++; say.x += put(&box, say.x, say.y, g, say.color); return 1; }
     switch (c) {
     case TC_END:
         if (say.no_wait) { say.active = 0; read_set(say.str); } else { say.waiting = 1; say.blink = 0; }
@@ -364,9 +384,9 @@ static int step(void) {
 static void choice_draw(void) {
     s32 pw = menu.tw * 8;
     for (u32 i = 0; i < ch.count; i++) {
-        s32 y = 4 + (s32)i * CHOICE_ROW;
+        s32 y = 4 + (s32)i * font->line_height;
         int sel = i == ch.cursor;
-        rect(&menu, 3, y, pw - 6, CHOICE_ROW, sel ? C_SELECT : C_FILL);
+        rect(&menu, 3, y, pw - 6, font->line_height, sel ? C_SELECT : C_FILL);
         line(&menu, 8, y, string(ch.str[i]), sel ? C_ACCENT : C_TEXT, 1);
     }
 }
@@ -396,7 +416,7 @@ void choice_show(u16 timeout, u8 fallback) {
     }
     w = (w + 16 + 7) >> 3;
     if (w > CHOICE_MAX_W) w = CHOICE_MAX_W;
-    s32 h = (ch.count * CHOICE_ROW + 9 + 7) >> 3;
+    s32 h = (ch.count * font->line_height + 9 + 7) >> 3;
     while (w > 4 && base_menu + w * h > CANVAS_TILES) w--;
     /* On the roomier side of the box, leaving space for the name. */
     s32 above = ui->box_row, below = 20 - ui->box_row - ui->box_rows, y;
@@ -448,7 +468,8 @@ static void history_add(u16 who, u16 str) {
     u32 n = 0;
     e->who = who; e->str = str; e->lines = who < hdr->n_speakers ? 2 : 1;
     for (const u8 *p = string(str); *p; p++) {
-        if (*p == TC_NEWLINE || *p == TC_PAGE) e->lines++;
+        if (*p >= 0xF0) { if (p[1]) p++; }
+        else if (*p == TC_NEWLINE || *p == TC_PAGE) e->lines++;
         else if (*p == TC_VAR) { if (n < H_VALUES) e->value[n++] = vars[(p[1] | p[2] << 8) & (MAX_VARS - 1)]; p += 2; }
         else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED) p++;
     }
@@ -489,7 +510,7 @@ static void history_line(u32 n) {
         return;
     }
     u32 c = e->who == H_CHOICE ? C_ACCENT : C_TEXT, v = 0;
-    if (e->who == H_CHOICE) x += put(&w, x, 2, '>', c) + 3;
+    if (e->who == H_CHOICE) x += put(&w, x, 2, '>' - 0x20, c) + 3;
     for (const u8 *p = string(e->str); *p; p++) {
         if (*p == TC_NEWLINE || *p == TC_PAGE) { if (!n--) return; }
         else if (*p == TC_COLOR) c = *++p & 15;
@@ -497,8 +518,8 @@ static void history_line(u32 n) {
         else if (*p == TC_VAR) {
             u8 b[12]; u8 len = format_int(v < H_VALUES ? e->value[v] : 0, b);
             v++; p += 2;
-            for (u8 k = 0; !n && k < len; k++) x += put(&w, x, 2, b[k], c);
-        } else if (!n && *p >= 0x20) x += put(&w, x, 2, *p, c);
+            for (u8 k = 0; !n && k < len; k++) x += put(&w, x, 2, b[k] - 0x20, c);
+        } else if (*p >= 0x20) { u32 g = next_glyph(&p); p--; if (!n) x += put(&w, x, 2, g, c); }
     }
 }
 

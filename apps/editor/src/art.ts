@@ -1,7 +1,7 @@
 /** Decoded and converted images for display, cached per file content. */
-import { useEffect, useState } from 'react'
-import { convertPicture, convertSheet, convertSprite, decodePng, encodePng, pixelsToRgba, toPixels, type Asset, type Rgba } from '@reverie/core'
-import { readAsset, useStore } from './store.ts'
+import { useEffect, useMemo, useState } from 'react'
+import { BUILTIN, Face, convertFont, type FontAsset, type FontData, convertPicture, convertSheet, convertSprite, decodePng, encodePng, pixelsToRgba, toPixels, type Asset, type Rgba } from '@reverie/core'
+import { readAsset, useProject, useStore } from './store.ts'
 
 export interface Converted { image: Rgba; info: string; palette: number[] }
 export function convertAsset(a: Asset, img: Rgba): Converted {
@@ -19,6 +19,17 @@ export function toCanvas(img: Rgba): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0)
   return c
+}
+/** The font of an asset, or why it cannot be used. Null while it loads. */
+export function useFont(a: FontAsset | undefined): FontData | string | null {
+  const [font, setFont] = useState<FontData | string | null>(null), result = useStore((s) => s.result)
+  useEffect(() => { let live = true; if (a) readAsset(a.file).then((b) => convertFont(a, b)).catch((e: Error) => e.message).then((f) => { if (live) setFont(f) }); return () => { live = false } }, [a, result])
+  return a ? font : BUILTIN
+}
+/** The game's font, for working out line breaks; the built-in one until it has loaded. */
+export function useFace(): Face {
+  const p = useProject(), a = p.assets.find((x) => x.id === p.meta.font), f = useFont(a?.kind === 'font' ? a : undefined)
+  return useMemo(() => new Face(f && typeof f !== 'string' ? f : BUILTIN), [f])
 }
 /** Canvases for several files at once, keyed by file; fills in as they load. */
 export function useCanvases(files: string[]): Map<string, HTMLCanvasElement> {

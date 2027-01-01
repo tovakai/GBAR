@@ -1,6 +1,7 @@
 /** Languages: add translations, write them here or exchange them with a spreadsheet. */
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { MAX_LANGUAGES, collectTexts, exportTexts, importTexts, layoutDialogue, slug, textArea, translate, translation, unusedTexts, type ImportResult, type TextItem } from '@reverie/core'
+import { useFace } from './art.ts'
 import { Check, Pick, Row, Text } from './fields.tsx'
 import { edit, endMerge, get, goTo, guard, notify, play, select, set, useProject, useStore, writeFile } from './store.ts'
 
@@ -12,7 +13,7 @@ function report(r: ImportResult): string {
 }
 
 export function LanguagesTab() {
-  const p = useProject(), picked = useStore((s) => s.sel.language), target = useStore((s) => s.sel.command), result = useStore((s) => s.result), input = useRef<HTMLInputElement>(null)
+  const face = useFace(), p = useProject(), picked = useStore((s) => s.sel.language), target = useStore((s) => s.sel.command), result = useStore((s) => s.result), input = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<Filter>('all'), [query, setQuery] = useState(''), [shown, setShown] = useState(PAGE), [focus, setFocus] = useState(''), [note, setNote] = useState(''), [fresh, setFresh] = useState('')
   const l = p.languages.find((x) => x.id === picked) ?? p.languages[0], at = l ? p.languages.indexOf(l) : -1
   const items = useMemo(() => collectTexts(p), [p.scenes, p.maps, p.characters, p.meta.title, p.meta.saves, p.languages.length]), search = useDeferredValue(query.trim().toLowerCase())
@@ -51,7 +52,7 @@ export function LanguagesTab() {
         {unused.length > 0 && <button type="button" title="Translations of texts that were deleted" onClick={() => edit((d) => { for (const k of unused) delete d.languages[at]!.texts[k] })}>Remove {unused.length} unused</button>}
         <button type="button" onClick={() => { if (confirm(`Delete ${l.name} with ${Object.keys(l.texts).length} translations?`)) edit((d) => { d.languages.splice(at, 1) }) }}>Delete language</button></div>
       <table className="texts"><thead><tr><th>Where</th><th>{p.meta.language}</th><th>{l.name}</th></tr></thead><tbody>{rows.map((i) => {
-        const t = done.get(i.key)!, bad = problems.get(i.key), pages = focus === i.key && i.kind === 'dialogue' && t.text ? layoutDialogue(t.text, (v) => vars.get(v), undefined, textArea(p.meta.ui.box)).pages : null
+        const t = done.get(i.key)!, bad = problems.get(i.key), pages = focus === i.key && i.kind === 'dialogue' && t.text ? layoutDialogue(t.text, (v) => vars.get(v), undefined, textArea(p.meta.ui.box, face.data.lineHeight), face).pages : null
         return <tr key={i.key} className={i.key === target ? 'sel' : ''} ref={i.key === target ? (e) => e?.scrollIntoView({ block: 'nearest' }) : undefined}>
           <td><button type="button" className="link" title="Show where it is used" onClick={() => goTo(i.at)}>{i.where}</button>{i.who && <div className="hint">{i.who}</div>}</td><td className="source">{i.source}</td>
           <td><textarea aria-label={`${l.name}: ${i.source}`} rows={Math.max(1, Math.ceil(i.source.length / 48))} className={t.state} spellCheck={false} value={t.text} onFocus={() => setFocus(i.key)} onBlur={endMerge} onChange={(e) => write(i, i.kind === 'line' ? e.target.value.replace(/\n/g, ' ') : e.target.value)} />

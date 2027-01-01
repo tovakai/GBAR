@@ -132,7 +132,7 @@ export function stageProject(p: Project, s: Stage): Project {
   let n = 0
   const add = (type: string, fields: object, id = `stage_${n++}`) => { const c: Command = { id, type }; for (const f of COMMANDS.get(type)!.fields) c[f.key] = structuredClone(f.default); list.push(Object.assign(c, fields, { id })) }
   const kinds = new Map(p.assets.map((a) => [a.id, a.kind]))
-  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui }
+  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, font: p.meta.font }
   q.assets = p.assets; q.characters = p.characters; q.variables = p.variables
   add('background', { picture: kinds.get(s.picture) === 'picture' ? s.picture : '', transition: 'cut' })
   for (const a of s.slots) {
@@ -164,7 +164,7 @@ export async function stagePicture(wasm: Uint8Array, built: CompileResult): Prom
 /** A game that shows nothing but the title screen of `p`. Compile with `sampleTitle`. */
 export function titleProject(p: Project): Project {
   const q = emptyProject('Title')
-  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, saves: p.meta.saves, title: p.meta.title && { ...p.meta.title, music: null } }
+  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, font: p.meta.font, saves: p.meta.saves, title: p.meta.title && { ...p.meta.title, music: null } }
   q.assets = p.assets; q.variables = p.variables
   return q
 }

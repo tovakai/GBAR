@@ -1,6 +1,6 @@
 {
   "format": "reverie-project",
-  "version": 8,
+  "version": 9,
   "id": "last_tram",
   "name": "The Last Tram",
   "romTitle": "LAST TRAM",
@@ -35,6 +35,7 @@
     "name": "left",
     "menu": "center"
   },
+  "font": null,
   "title": {
     "picture": "empty_street",
     "music": null,

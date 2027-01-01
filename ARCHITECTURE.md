@@ -62,6 +62,11 @@ Every string has one encoded form per language, wrapped and checked separately; 
 language and the code is the same for all. The chosen language is stored with the persistent variables. Translations
 (`languages.ts`) remember the original they were made from, so changes of the original are noticed.
 
+Fonts (`fontfile.ts`) are converted at build time. The pack holds the 95 ASCII characters and those the texts use,
+numbered by first use; what a font lacks comes from the built-in one, with a warning. The first 208 glyphs take one
+byte in a string, others two, up to 4288. Glyphs wider than 8 pixels are stored in 16-bit rows and drawn in two
+halves. Chinese and Japanese text breaks between characters, except around brackets and closing marks.
+
 Execution history comes from `hw_trace()` in the VM: a ring of executed operations in the simulator, nothing at all on
 the console. `history.ts` turns it into commands with their results.
 

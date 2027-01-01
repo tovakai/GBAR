@@ -31,6 +31,9 @@ test('interface designer in the editor', { skip: present ? false : 'Chromium not
     await grab('[data-part=size]', -6, 0); await grab('[data-part=box]', 3, -2); let m = await meta(); assert.deepEqual([m.ui.box.x, m.ui.box.y, m.ui.box.width, m.ui.box.height], [3, 12, 24, 6]); assert.notEqual(await picture(), first)
     await p.click('button[title^=Undo]'); m = await meta(); assert.deepEqual([m.ui.box.x, m.ui.box.y, m.ui.box.width], [0, 14, 24]); await p.click('button[title^=Undo]'); assert.equal(await picture(), first); assert.equal(await box.count(), 1)
     await p.getByLabel('Frame', { exact: true }).selectOption('rounded'); await p.getByLabel('Name side').selectOption('right'); await p.getByLabel('Accent').fill('#40ff40'); assert.notEqual(await picture(), first)
+    // The wheel reaches the last setting while the picture stays in view.
+    const tab = (await p.locator('.uitab').boundingBox())!; await p.mouse.move(tab.x + 100, tab.y + 300); await p.mouse.wheel(0, 5000); await p.waitForTimeout(400)
+    const inside = async (sel: string) => { const r = (await p.locator(sel).last().boundingBox())!; return r.y >= tab.y - 1 && r.y + r.height <= 951 }; assert.ok(await inside('.uitab .form > *')); assert.ok(await inside('.uiview canvas')); await p.mouse.wheel(0, -5000)
     await p.click('button:text-is("Menu")'); await p.waitForTimeout(400); await p.screenshot({ path: join(repo, 'build/interface-menu.png') })
     await p.getByLabel('Title text').fill('Sista vagnen'); await p.getByLabel('New game').fill('Börja'); await p.locator('[data-part=heading]').waitFor(); await grab('[data-part=heading]', 0, 2); await grab('[data-part=menu]', 0, 1)
     m = await meta(); assert.deepEqual([m.title.heading, m.title.newGame, m.title.headingY, m.title.menuY, m.ui.frame, m.ui.name, m.theme.accent], ['Sista vagnen', 'Börja', 5, 13, 'rounded', 'right', '#40ff40'])

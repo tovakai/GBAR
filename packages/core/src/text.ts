@@ -1,26 +1,27 @@
 /** Inline markup, line wrapping, pagination and encoding of dialogue text.
  *  Markup: {variable_id}  {pause 30}  {speed 2}  {color accent}  {color text} */
-import { FONT, LINE_HEIGHT, glyphIndex, glyphWidth } from './font.ts'
+import { Face, LINE_HEIGHT, glyphBytes } from './font.ts'
 import { DEFAULT_UI, type UiLayout } from './model.ts'
 
 /** Room for text inside the dialogue box. */
 export interface TextArea { width: number; lines: number }
-export const textArea = (b: UiLayout['box']): TextArea => ({ width: b.width * 8 - 2 * b.padX, lines: Math.floor((b.height * 8 - 2 * b.padY) / LINE_HEIGHT) })
+export const textArea = (b: UiLayout['box'], lineHeight = LINE_HEIGHT): TextArea => ({ width: b.width * 8 - 2 * b.padX, lines: Math.floor((b.height * 8 - 2 * b.padY) / lineHeight) })
 /** Size in tiles of a menu whose widest option has this many pixels; mirrors choice_show(). */
-export const menuSize = (width: number, options: number) => ({ width: Math.min(26, (width + 23) >> 3), height: (options * 12 + 16) >> 3 })
+export const menuSize = (width: number, options: number, lineHeight = LINE_HEIGHT) => ({ width: Math.min(26, (width + 23) >> 3), height: (options * lineHeight + 16) >> 3 })
 /** Tiles left for menus beside this dialogue box; mirrors text_init(). */
 export const menuTiles = (b: UiLayout['box']) => 512 - 1 - Math.max(120, b.width * b.height + 26)
 export const CHOICE_TEXT_WIDTH = 192
 export const NAME_TEXT_WIDTH = 92
 const COLORS: Record<string, number> = { text: 2, dim: 4, accent: 6, name: 14 }
-/** Space reserved when wrapping around an inserted number: "-9999". */
-const VAR_WIDTH = 25
+/** Scripts written without spaces: a line may end after any of these, except before CLOSING and after OPENING. */
+const FREE = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/, CLOSING = /[、。，．・：；！？）」』】〉》〕ー～…ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/, OPENING = /[（「『【〈《〔]/
 
 type Token = { width: number; bytes: number[]; space?: boolean; newline?: boolean }
 export interface TextResult { bytes: number[]; pages: string[][]; problems: string[]; endX: number; endLine: number; /** Inserted numbers. */ values: number }
 
-function tokenize(text: string, varIndex: (id: string) => number | undefined, problems: string[]): Token[] {
+function tokenize(text: string, varIndex: (id: string) => number | undefined, problems: string[], face: Face): Token[] {
   const out: Token[] = []
+  let open = false // directly after an opening bracket
   let word: Token | null = null
   const push = (width: number, bytes: number[]) => {
     if (!word) out.push((word = { width: 0, bytes: [] }))
@@ -42,60 +43,67 @@ function tokenize(text: string, varIndex: (id: string) => number | undefined, pr
       else {
         const v = arg === undefined ? varIndex(cmd!) : undefined
         if (v === undefined) problems.push(`Unknown tag or variable {${tag}}`)
-        else push(VAR_WIDTH, [5, v & 255, v >> 8])
+        else push(face.numberWidth, [5, v & 255, v >> 8])
       }
       continue
     }
-    const g = glyphIndex(c)
+    const g = face.find(c)
     if (g === undefined) { problems.push(`The font has no character "${c}" (U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')})`); continue }
-    if (c === ' ') { word = null; out.push({ width: glyphWidth(g), bytes: [g + 0x20], space: true }) }
-    else push(glyphWidth(g), [g + 0x20])
+    if (face.chars[g] === ' ') { word = null; out.push({ width: face.width(g), bytes: glyphBytes(g), space: true }); continue }
+    const free = FREE.test(c)
+    if (free && !open && !CLOSING.test(c)) word = null
+    push(face.width(g), glyphBytes(g))
+    open = OPENING.test(c)
+    if (free && !open && !CLOSING.test(chars[i + 1] ?? '')) word = null
   }
   return out
 }
 
-const count = (b: number[]) => { let n = 0; for (let i = 0; i < b.length; i++) { if (b[i] === 5) { n++; i += 2 } else if (b[i] === 3 || b[i] === 4 || b[i] === 6) i++ } return n }
-const plain = (bytes: number[], chars: string[]) => {
-  let s = ''
+/** Number of inserted values, and the text without its codes. */
+function inspect(bytes: number[], chars: string[]): { values: number; text: string } {
+  let values = 0, text = ''
   for (let i = 0; i < bytes.length; i++) {
     const b = bytes[i]!
-    if (b >= 0x20) s += chars[b - 0x20]
-    else if (b === 5) { s += '###'; i += 2 } else if (b === 3 || b === 4 || b === 6) i++
+    if (b >= 0xf0) text += chars[208 + (b - 0xf0) * 255 + bytes[++i]! - 1]
+    else if (b >= 0x20) text += chars[b - 0x20]
+    else if (b === 5) { text += '###'; values++; i += 2 } else if (b === 3 || b === 4 || b === 6) i++
   }
-  return s
+  return { values, text }
 }
 
-export function layoutDialogue(text: string, varIndex: (id: string) => number | undefined, start = { x: 0, line: 0 }, area = textArea(DEFAULT_UI.box)): TextResult {
+export function layoutDialogue(text: string, varIndex: (id: string) => number | undefined, start = { x: 0, line: 0 }, area?: TextArea, face = new Face()): TextResult {
+  area ??= textArea(DEFAULT_UI.box, face.data.lineHeight)
+  const { width, lines } = area
   const problems: string[] = [], bytes: number[] = []
   const pages: string[][] = [['']]
   let x = start.x, line = start.line, spaces: number[] = [], spaceW = 0, values = 0
   const breakLine = () => {
-    if (++line >= area.lines) { bytes.push(2); line = 0; pages.push(['']) }
+    if (++line >= lines) { bytes.push(2); line = 0; pages.push(['']) }
     else { bytes.push(1); pages.at(-1)!.push('') }
     x = 0; spaces = []; spaceW = 0
   }
   const emit = (b: number[], w: number) => {
     bytes.push(...b); x += w
-    const p = pages.at(-1)!; p[p.length - 1] += plain(b, FONT.chars)
+    const p = pages.at(-1)!; p[p.length - 1] += inspect(b, face.chars).text
   }
-  for (const t of tokenize(text, varIndex, problems)) {
+  for (const t of tokenize(text, varIndex, problems, face)) {
     if (t.newline) { breakLine(); continue }
     if (t.space) { spaces.push(...t.bytes); spaceW += t.width; continue }
-    if (t.width > area.width) problems.push(`"${plain(t.bytes, FONT.chars).slice(0, 20)}..." is wider than the dialogue box`)
-    if (x > 0 && x + spaceW + t.width > area.width) breakLine()
-    if (t.bytes.length) values += count(t.bytes)
+    if (t.width > width) problems.push(`"${inspect(t.bytes, face.chars).text.slice(0, 20)}..." is wider than the dialogue box`)
+    if (x > 0 && x + spaceW + t.width > width) breakLine()
+    if (t.bytes.length) values += inspect(t.bytes, face.chars).values
     emit([...spaces, ...t.bytes], spaceW + t.width)
     spaces = []; spaceW = 0
   }
-  if (spaces.length && x + spaceW <= area.width) emit(spaces, spaceW) // matters when text is appended
+  if (spaces.length && x + spaceW <= width) emit(spaces, spaceW) // matters when text is appended
   bytes.push(0)
   return { bytes, pages, problems, endX: x, endLine: line, values }
 }
 
-export function encodeLine(text: string, maxWidth: number, varIndex: (id: string) => number | undefined): { bytes: number[]; width: number; problems: string[] } {
+export function encodeLine(text: string, maxWidth: number, varIndex: (id: string) => number | undefined, face = new Face()): { bytes: number[]; width: number; problems: string[] } {
   const problems: string[] = [], bytes: number[] = []
   let width = 0
-  for (const t of tokenize(text.replace(/\n/g, ' '), varIndex, problems)) { bytes.push(...t.bytes); width += t.width }
+  for (const t of tokenize(text.replace(/\n/g, ' '), varIndex, problems, face)) { bytes.push(...t.bytes); width += t.width }
   if (width > maxWidth) problems.push(`"${text}" is ${width - maxWidth} pixels too wide`)
   bytes.push(0)
   return { bytes, width, problems }

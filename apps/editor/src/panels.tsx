@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { SHEET_SIZES, slug, walkCommands, COMMANDS, type Asset, type AssetKind, type Command, type Expr, type Project, type Rgba, type Variable } from '@reverie/core'
-import { convertAsset, importFile, toCanvas, useImage, type Converted } from './art.ts'
+import { Face, TEMPLATE, convertFont, encodePng, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, COMMANDS, type Asset, type AssetKind, type Command, type Expr, type Project, type Rgba, type Variable } from '@reverie/core'
+import { convertAsset, importFile, toCanvas, useImage, type Converted, useFont } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { ScriptEditor } from './script.tsx'
 import { GraphTools, StoryGraphView } from './graph.tsx'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
-import { buildGame, edit, errorsOf, findAsset, goTo, guard, play, playSetup, select, set, setAssetFile, useProject, useStore } from './store.ts'
+import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, useProject, useStore } from './store.ts'
 
 export function SideList({ title, items, selected, onSelect, onAdd, onDelete, onRename, extra }: { title: string; items: { id: string; name: string }[]; selected?: string; onSelect(id: string): void; onAdd?(): void; onDelete(id: string): void; onRename(id: string, name: string): void; extra?: ReactNode }) {
   const [q, setQ] = useState(''), [editing, setEditing] = useState('')
@@ -65,20 +65,27 @@ function Pixels({ img, max = 480 }: { img: Rgba; max?: number }) {
 }
 function Thumb({ asset }: { asset?: Asset }) { const img = useImage(asset?.file); return <div className="thumb">{img ? <Pixels img={img} max={110} /> : <span className="hint">no image</span>}</div> }
 
+const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('').replace(/(.{16})/g, '$1\n')
 const isAudio = (a: Asset) => a.kind === 'music' || a.kind === 'sound'
-const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }]
-const guess = (n: string, w: number, h: number): AssetKind => /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
+const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }, { id: 'font', name: 'Font' }]
+const guess = (n: string, w: number, h: number): AssetKind => /font/i.test(n) ? 'font' : /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
 export function makeAsset(base: { id: string; name: string; file: string }, kind: AssetKind, w = 48): Asset {
   if (kind === 'picture') return { ...base, kind, dither: true, colors: 239 }
   if (kind === 'sprite') return { ...base, kind, dither: false }
   if (kind === 'sheet') return { ...base, kind, frameWidth: w % 16 || w < 32 ? 8 : 16, frameHeight: 32, frameTime: 7 }
   if (kind === 'music') return { ...base, kind, loop: true, volume: 100 }
   if (kind === 'sound') return { ...base, kind, volume: 100 }
+  if (kind === 'font') return { ...base, kind, cellWidth: w % 16 ? 8 : w / 16, cellHeight: 16, characters: ASCII, proportional: true, spacing: 1, spaceWidth: 4, lineGap: 1 }
   return { ...base, kind }
 }
 async function importFiles(files: Iterable<File>, p: Project) {
   const taken = p.assets.map((a) => a.id); let last = ''
   for (const f of files) {
+    if (/\.bdf$/i.test(f.name)) {
+      const name = f.name.replace(/\.[^.]+$/, ''), id = slug(name, taken), file = `assets/${id}.bdf`, a = makeAsset({ id, name, file }, 'font') as FontAsset, data = new Uint8Array(await f.arrayBuffer())
+      convertFont(a, data) // says what is wrong before anything is added
+      taken.push(id); await setAssetFile(file, data); edit((d) => { d.assets.push(a) }); last = id; continue
+    }
     const { png, img } = await importFile(f), name = f.name.replace(/\.[^.]+$/, ''), id = slug(name, taken), file = `assets/${id}.png`
     taken.push(id); await setAssetFile(file, png)
     edit((d) => { d.assets.push(makeAsset({ id, name, file }, guess(name, img.width, img.height), img.width)) }); last = id
@@ -89,13 +96,42 @@ async function importFiles(files: Iterable<File>, p: Project) {
 export function AssetsTab() {
   const p = useProject(), id = useStore((s) => s.sel.asset), i = p.assets.findIndex((a) => a.id === id && !isAudio(a)), a = p.assets[i], input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false)
   const load = guard((f: Iterable<File>) => importFiles([...f], p))
+  const template = guard(async () => {
+    const id = slug('font', p.assets.map((a) => a.id)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(fontTemplate()))
+    edit((d) => { d.assets.push({ ...makeAsset({ id, name: 'My font', file }, 'font') as FontAsset, ...TEMPLATE }) }); select({ asset: id }); notify(`Wrote ${file}. Change it in a paint program, then press Read again.`)
+  })
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files) }
   return <div className={`cols${over ? ' dropping' : ''}`} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={drop}>
     <SideList title="Graphics" items={p.assets.filter((a) => !isAudio(a))} selected={id} onSelect={(x) => select({ asset: x })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)}
-      extra={<button type="button" onClick={() => input.current!.click()}>Import…</button>} />
-    <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { load(e.target.files ?? []); e.target.value = '' }} />
-    {a ? <AssetView key={a.id} a={a} change={(fn) => edit((d) => { fn(d.assets[i]!) }, `asset.${a.id}.opt`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
+      extra={<><button type="button" onClick={() => input.current!.click()}>Import…</button><button type="button" title="Adds the built-in font as a picture that you can change in a paint program" onClick={template}>Font template</button></>} />
+    <input ref={input} type="file" accept="image/*,.bdf" multiple hidden onChange={(e) => { load(e.target.files ?? []); e.target.value = '' }} />
+    {a?.kind === 'font' ? <FontView key={a.id} a={a} change={(fn, k) => edit((d) => { fn(d.assets[i] as FontAsset) }, `asset.${a.id}.${k}`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : a ? <AssetView key={a.id} a={a} change={(fn) => edit((d) => { fn(d.assets[i]!) }, `asset.${a.id}.opt`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
   </div>
+}
+function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAsset) => void, key: string): void; replace(a: Asset): void }) {
+  const p = useProject(), bdf = /\.bdf$/i.test(a.file), img = useImage(bdf ? undefined : a.file), font = useFont(a), [text, setText] = useState('The quick brown fox jumps over the lazy dog. 0123456789 ÅÄÖ åäö!'), used = p.meta.font === a.id
+  const num = (k: 'cellWidth' | 'cellHeight' | 'spacing' | 'spaceWidth' | 'lineGap', label: string, min: number, max: number) => <Row label={label}><Num aria-label={label} min={min} max={max} value={a[k]} onChange={(v) => change((x) => { x[k] = Math.max(min, Math.min(max, v)) }, k)} /></Row>
+  const drawn = useMemo(() => {
+    if (!font || typeof font === 'string') return null
+    const face = new Face(font), lay = layoutDialogue(text, () => undefined, undefined, { width: 220, lines: 99 }, face), lines = lay.pages[0] ?? [], width = 232, height = Math.max(1, lines.length) * font.lineHeight + 8, data = new Uint8Array(width * height * 4)
+    for (let i = 0; i < width * height; i++) data.set([24, 24, 40, 255], i * 4)
+    lines.forEach((l, n) => { let x = 6; for (const c of l) { const g = face.find(c); if (g === undefined) continue; face.glyphs[g]!.rows.forEach((r, y) => { for (let b = 0; b < 16; b++) if (r >> b & 1) data.set([240, 240, 232, 255], ((4 + n * font.lineHeight + y) * width + x + b) * 4) }); x += face.width(g) } })
+    return { img: { width, height, data }, borrowed: [...face.borrowed], problems: lay.problems }
+  }, [font, text])
+  return <main className="form">
+    {!bdf && <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>}
+    <div className="toolbar"><button type="button" className={used ? 'on' : 'primary'} onClick={() => edit((d) => { d.meta.font = used ? null : a.id })}>{used ? '✓ Used in the game' : 'Use in the game'}</button>
+      {!bdf && <button type="button" title={`Reads ${a.file} again after it was changed`} onClick={guard(async () => { await reloadAsset(a.file); notify('Read again') })}>Read again</button>}</div>
+    {!bdf && <>{num('cellWidth', 'Width of a cell', 1, 32)}{num('cellHeight', 'Height of a cell', 1, 32)}
+      <div className="stack"><span>Characters, in the order of the picture</span><textarea aria-label="Characters" rows={8} spellCheck={false} className="mono" value={a.characters} onChange={(e) => { const v = e.target.value; change((x) => { x.characters = v }, 'characters') }} /></div>
+      <Row label="Each as wide as it is drawn"><Check aria-label="Proportional" value={a.proportional} onChange={(v) => change((x) => { x.proportional = v }, '')} /></Row>
+      {a.proportional && num('spacing', 'Space between characters', 0, 8)}{num('spaceWidth', 'Width of an empty cell (space)', 1, 16)}</>}
+    {num('lineGap', 'Space between lines', 0, 8)}
+    {typeof font === 'string' ? <p className="note error">{font}</p> : font && <p className="hint">{font.glyphs.size} character{font.glyphs.size === 1 ? '' : 's'}, {font.height} pixels high. Only characters the game uses are stored in it, besides the 95 basic ones.</p>}
+    <Row label="Try it"><Text aria-label="Sample text" value={text} onChange={setText} /></Row>
+    {drawn && <><div data-testid="fontsample"><Pixels img={drawn.img} max={696} /></div>{drawn.borrowed.length > 0 && <p className="note">Not in this font, so taken from the built-in one: {drawn.borrowed.join(' ')}</p>}{drawn.problems.map((m) => <p key={m} className="note error">{m}</p>)}</>}
+    {!bdf && img && <figure><figcaption>{a.file}, {img.width}×{img.height}</figcaption><Pixels img={img} /></figure>}
+  </main>
 }
 function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => void): void; replace(a: Asset): void }) {
   const img = useImage(a.file)

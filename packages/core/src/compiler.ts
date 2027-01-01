@@ -1,6 +1,7 @@
 /** Project -> diagnostics, data pack, budget report and ROM image. */
 import { COMMANDS, walkCommands, type Emitter, type Line } from './commands.ts'
-import { FONT, FONT_HEIGHT, LINE_HEIGHT } from './font.ts'
+import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
+import { convertFont } from './fontfile.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, type Rgba } from './image.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
@@ -106,8 +107,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
 
   // --- Asset use is demand driven: only referenced art reaches the ROM.
-  const used: Record<AssetKind, string[]> = { picture: [], sprite: [], sheet: [], tileset: [], music: [], sound: [] }
-  const KIND_NAMES: Record<AssetKind, string> = { picture: 'picture', sprite: 'character sprite', sheet: 'walking sheet', tileset: 'tileset', music: 'piece of music', sound: 'sound' }
+  const used: Record<AssetKind, string[]> = { picture: [], sprite: [], sheet: [], tileset: [], font: [], music: [], sound: [] }
+  const KIND_NAMES: Record<AssetKind, string> = { picture: 'picture', sprite: 'character sprite', sheet: 'walking sheet', tileset: 'tileset', font: 'font', music: 'piece of music', sound: 'sound' }
   const useAsset = (kind: AssetKind, id: unknown): number => {
     const a = assets.get(String(id))
     if (!a) { report('error', id ? `Missing ${KIND_NAMES[kind]} "${id}"` : `No ${KIND_NAMES[kind]} selected`); return NONE16 }
@@ -141,7 +142,19 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const varIndex = (id: string) => vars.get(id)
 
   // --- Interface
-  const ui = p.meta.ui, area = textArea(ui.box)
+  const ui = p.meta.ui
+  let data: FontData = BUILTIN
+  if (p.meta.font) {
+    const a = assets.get(p.meta.font), where: Location = { kind: 'ui', id: 'font' }
+    if (a?.kind !== 'font') report('error', a ? `"${a.name}" is not a font` : `Missing font "${p.meta.font}"`, where)
+    else {
+      const k = `${a.file}|font|${JSON.stringify(a)}`
+      try { data = (opt.cache?.get(k) as FontData | undefined) ?? convertFont(a, await opt.readAsset(a.file)); opt.cache?.set(k, data) }
+      catch (e) { report('error', `The font cannot be used: ${(e as Error).message}`, { kind: 'asset', id: a.id }) }
+      if (!Number.isInteger(a.lineGap) || a.lineGap < 0 || a.lineGap > 8) report('error', 'The space between lines must be 0 to 8 pixels', { kind: 'asset', id: a.id })
+    }
+  }
+  const face = new Face(data), row = data.lineHeight, area = textArea(ui.box, row)
   {
     const b = ui.box, where: Location = { kind: 'ui', id: 'box' }, bad = (m: string) => report('error', m, where)
     const range = (name: string, v: number, lo: number, hi: number) => { if (!Number.isInteger(v) || v < lo || v > hi) bad(`${name} of the dialogue box must be a whole number from ${lo} to ${hi}`) }
@@ -215,12 +228,12 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const i = useAsset('sprite', x.asset)
         return i === NONE16 ? 0 : i
       },
-      languages: names,
+      languages: names, lineHeight: row,
       dialogue(line, append) {
         if (!String(line.text ?? '').trim()) report('warning', 'Empty dialogue text')
         if (append && !textEnd) report('warning', 'Continued text does not directly follow other text; it may not wrap correctly')
         const laid = all.map((n) => {
-          const r = layoutDialogue(textOf(n, line), varIndex, append && textEnd ? textEnd[n] : undefined, area)
+          const r = layoutDialogue(textOf(n, line), varIndex, append && textEnd ? textEnd[n] : undefined, area, face)
           r.problems.forEach((m) => problem(n, line.key, m))
           if (!n && reading.history !== 'none' && r.values > LIMITS.historyValues) report('warning', `This text inserts ${r.values} numbers; the dialogue history shows 0 for those after the first ${LIMITS.historyValues}. Divide the text`)
           return r
@@ -230,17 +243,17 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       },
       line(line) {
         if (!String(line.text ?? '').trim()) report('error', 'Choice option has no text')
-        return addString(all.map((n) => { const r = encodeLine(textOf(n, line), CHOICE_TEXT_WIDTH, varIndex); r.problems.forEach((m) => problem(n, line.key, m)); return r.bytes }))
+        return addString(all.map((n) => { const r = encodeLine(textOf(n, line), CHOICE_TEXT_WIDTH, varIndex, face); r.problems.forEach((m) => problem(n, line.key, m)); return r.bytes }))
       },
       caption(line, y, size) {
         if (!String(line.text ?? '').trim()) report('warning', 'Empty large text')
         if (y + size * 2 > 20) report('error', `Large text at height ${y} reaches below the screen; use ${20 - size * 2} or less`)
-        e.op('CAPTION', addString(all.map((n) => { const r = encodeLine(textOf(n, line), Math.floor(228 / size), varIndex); r.problems.forEach((m) => problem(n, line.key, size === 2 ? `${m}. Shorten it or use the normal size` : m)); return r.bytes })), y, size)
+        e.op('CAPTION', addString(all.map((n) => { const r = encodeLine(textOf(n, line), Math.floor(228 / size), varIndex, face); r.problems.forEach((m) => problem(n, line.key, size === 2 ? `${m}. Shorten it or use the normal size` : m)); return r.bytes })), y, size)
       },
       menu(options, y) {
         const b = p.meta.ui.box, room = y === undefined ? Math.max(b.y, 20 - b.y - b.height) - 2 : 20 - y
         for (const n of all) {
-          const size = menuSize(Math.max(0, ...options.map((o) => encodeLine(textOf(n, o), 9999, varIndex).width)), options.length)
+          const size = menuSize(Math.max(0, ...options.map((o) => encodeLine(textOf(n, o), 9999, varIndex, face).width)), options.length, row)
           if (size.height > room) { report('error', `This menu is ${size.height * 8} pixels high, but there is only room for ${room * 8}. ${y === undefined ? 'Use fewer options, or a lower or smaller dialogue box in Interface' : 'Move the menu up in Interface'}`); break }
           if (size.width * size.height > menuTiles(b)) { report('error', `${n ? `${names[n]}: ` : ''}This menu is too large to show next to a dialogue box of this size. Use fewer or shorter options, or a smaller dialogue box in Interface`); break }
         }
@@ -455,10 +468,23 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const offs = { strings: 0, scripts: 0, pictures: 0, sprites: 0, maps: 0, sheets: 0, vars: 0, speakers: 0, languages: 0, font: 0, ui: 0, code: 0 }
   const table = (list: number[]) => { const o = w.align(); list.forEach((x) => w.u32(x)); return o }
 
+  const texts = strings.length // those a script says; names follow
+  const speakers = p.characters.map((c) => {
+    at = { kind: 'character', id: c.id }; const line: Line = { text: c.displayName, key: `character/${c.id}` }
+    strings.push(all.map((n) => { const r = encodeLine(textOf(n, line), NAME_TEXT_WIDTH, varIndex, face); r.problems.forEach((m) => problem(n, line.key, m)); return r.bytes }))
+    return strings.length - 1
+  })
+  at = { kind: 'project', id: p.meta.id }
+  if (face.glyphs.length > FONT_LIMITS.glyphs) report('error', `The game uses ${face.glyphs.length} different characters; the limit is ${FONT_LIMITS.glyphs}`, { kind: 'ui', id: 'font' })
+  if (face.borrowed.size) report('warning', `The font lacks ${[...face.borrowed].slice(0, 20).join(' ')}${face.borrowed.size > 20 ? ' …' : ''}. The built-in font is used for ${face.borrowed.size === 1 ? 'it' : 'them'}`, { kind: 'ui', id: 'font' })
+
   await section('Font and interface', () => {
     offs.font = w.align()
-    w.u8(FONT.glyphs.length); w.u8(FONT_HEIGHT); w.u8(LINE_HEIGHT); w.u8(0)
-    FONT.glyphs.forEach((g) => w.u8(g.width)); FONT.glyphs.forEach((g) => w.bytes(g.rows))
+    const wide = face.wide
+    w.u16(face.glyphs.length); w.bytes([data.height, row, wide ? 1 : 0, 0, 0, 0])
+    face.glyphs.forEach((g) => w.u8(g.width)); if (wide) w.align(2)
+    for (const g of face.glyphs) if (wide) g.rows.forEach((r) => w.u16(r)); else w.bytes(g.rows)
+    if (data !== BUILTIN) assetReport.push({ id: p.meta.font!, kind: 'font', bytes: w.len - offs.font, tiles: 0, colors: 0 })
     offs.ui = w.align()
     const t = p.meta.theme
     const pal = [0, hex15(t.box), hex15(t.text), hex15(t.shadow), hex15(t.border), hex15(t.outline), hex15(t.accent), hex15(t.selection)]
@@ -466,15 +492,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     w.bytes([p.meta.text.framesPerChar, ui.box.x, ui.box.y, ui.box.width, ui.box.height, ui.box.padX, ui.box.padY, SIDES.indexOf(ui.name), SIDES.indexOf(ui.menu), FRAMES.indexOf(ui.frame), SKIPS.indexOf(reading.skip), reading.autoDelay])
     const mask = { none: 0, select: 4, r: 256, l: 512 }
     w.u16(mask[reading.auto]); w.u16(mask[reading.history])
-    w.u32(key(strings.map((s) => s.join('|')).join('/'))); w.u16(Math.min(strings.length, 0xffff)); w.u16(0)
-    if (reading.skip === 'read' && strings.length > LIMITS.readTexts) report('warning', `The game has ${strings.length} different texts; only the first ${LIMITS.readTexts} can be remembered as read. The others cannot be skipped`, { kind: 'ui', id: 'reading' })
+    w.u32(key(strings.slice(0, texts).map((s) => s.join('|')).join('/'))); w.u16(Math.min(texts, 0xffff)); w.u16(0)
+    if (reading.skip === 'read' && texts > LIMITS.readTexts) report('warning', `The game has ${texts} different texts; only the first ${LIMITS.readTexts} can be remembered as read. The others cannot be skipped`, { kind: 'ui', id: 'reading' })
   })
   await section('Story text', () => {
-    const speakers = p.characters.map((c) => {
-      at = { kind: 'character', id: c.id }; const line: Line = { text: c.displayName, key: `character/${c.id}` }
-      strings.push(all.map((n) => { const r = encodeLine(textOf(n, line), NAME_TEXT_WIDTH, varIndex); r.problems.forEach((m) => problem(n, line.key, m)); return r.bytes }))
-      return strings.length - 1
-    })
     at = { kind: 'project', id: p.meta.id }
     // Texts that are the same in several languages are stored once.
     const stored = new Map<string, number>(), put = (b: number[]) => { const k = b.join(); let a = stored.get(k); if (a === undefined) { a = w.len; stored.set(k, a); w.bytes(b) } return a }
@@ -646,7 +667,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(7); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(8); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -672,7 +693,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 7) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 8) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

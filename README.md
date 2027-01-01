@@ -54,9 +54,11 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
    buttons open the dialogue history and switch auto-advance.
 10. **Languages** holds translations. Write them there, or export a spreadsheet (`texts.csv`), fill it in and import it.
     The player chooses at the first start, on the title screen, or through the command *Choose language*.
-11. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
+11. **Fonts** are imported under Assets, as a BDF file or a picture of characters in a grid. *Font template* writes the
+    built-in font as a picture to change in a paint program. Characters are at most 16×12 pixels.
+12. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
-12. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+13. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

@@ -75,6 +75,12 @@ export async function readAsset(file: string): Promise<Uint8Array> {
   if (!b) assetBytes.set(file, (b = await fs!.read(file)))
   return b
 }
+/** After the file was changed by another program. */
+export async function reloadAsset(file: string) {
+  const b = await fs!.read(file); assetBytes.set(file, b)
+  for (const k of cache.keys()) if (k.startsWith(`${file}|`)) cache.delete(k)
+  await check()
+}
 export function setAssetFile(file: string, data: Uint8Array) {
   assetBytes.set(file, data)
   for (const k of cache.keys()) if (k.startsWith(`${file}|`)) cache.delete(k)

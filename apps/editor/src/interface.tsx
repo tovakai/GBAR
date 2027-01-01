@@ -2,6 +2,7 @@
  *  The picture is drawn by the game's own runtime; its parts can be dragged. */
 import { useState, type PointerEvent } from 'react'
 import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage } from '@reverie/core'
+import { useFace } from './art.ts'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { loadWasm } from './preview.tsx'
 import { useDrawing } from './stage.tsx'
@@ -14,8 +15,8 @@ const BUTTON: { id: Button; name: string }[] = [{ id: 'none', name: 'No button' 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 /** Something typical to look at: the first character speaking, and a question. */
-function sample(p: Project, menu: boolean): Stage {
-  const who = p.characters[0], lines = textArea(p.meta.ui.box).lines
+function sample(p: Project, menu: boolean, lines: number): Stage {
+  const who = p.characters[0]
   const text = menu ? 'What do you say?' : ['This is how dialogue looks.', 'Åäö, {color accent}highlights{color text} and numbers: 123.', 'The third line.', 'The fourth line.', 'The fifth line.', 'The sixth line.'].slice(0, Math.max(1, lines)).join('\n')
   const say: Command = { id: 'sample', type: who ? 'say' : 'narration', speaker: who?.id, text }
   const choice: Command = { id: 'sample_choice', type: 'choice', options: ['Yes', 'Tell me more', 'Not now'].map((t) => ({ text: t })) }
@@ -23,15 +24,15 @@ function sample(p: Project, menu: boolean): Stage {
 }
 
 export function InterfaceTab() {
-  const p = useProject(), overrides = useStore((s) => s.overrides), m = p.meta, { ui, title } = m, b = ui.box, lines = textArea(b)
+  const p = useProject(), overrides = useStore((s) => s.overrides), m = p.meta, { ui, title } = m, b = ui.box, face = useFace(), lines = textArea(b, face.data.lineHeight)
   const [view, setView] = useState<View>('dialogue'), [drag, setDrag] = useState<{ id: string; x: number; y: number; part: Part } | null>(null)
   const change = (fn: (m: ProjectMeta) => void, k = '') => edit((d) => fn(d.meta), k && `ui.${k}`)
   const box = (k: keyof typeof b, v: number) => change((x) => { x.ui.box[k] = v }, `box.${k}`)
-  const { canvas, error } = useDrawing(async () => (view === 'title' ? titlePicture(await loadWasm(), await compileOther(titleProject(p), { sampleTitle: true })) : stagePicture(await loadWasm(), await compileOther(stageProject(p, sample(p, view === 'menu'))))),
-    [p.assets, p.characters, p.variables, m.theme, ui, title, m.saves, overrides, view])
+  const { canvas, error } = useDrawing(async () => (view === 'title' ? titlePicture(await loadWasm(), await compileOther(titleProject(p), { sampleTitle: true })) : stagePicture(await loadWasm(), await compileOther(stageProject(p, sample(p, view === 'menu', lines.lines))))),
+    [p.assets, p.characters, p.variables, m.theme, m.font, lines.lines, ui, title, m.saves, overrides, view])
   const parts: Part[] = view !== 'title' ? [{ id: 'box', x: b.x, y: b.y, w: b.width, h: b.height, sizable: true, label: 'Dialogue box' }] : !title ? [] : [
     ...(title.heading.trim() ? [{ id: 'heading', x: 0, y: title.headingY, w: 30, h: title.headingSize * 2, label: 'Name of the game' }] : []),
-    { id: 'menu', x: 1, y: title.menuY, w: 28, h: menuSize(0, 2).height, label: 'Title menu' }]
+    { id: 'menu', x: 1, y: title.menuY, w: 28, h: menuSize(0, 2, face.data.lineHeight).height, label: 'Title menu' }]
   const down = (e: PointerEvent<HTMLElement>, part: Part, id: string) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); endMerge(); setDrag({ id, x: e.clientX, y: e.clientY, part }) }
   const move = (e: PointerEvent) => {
     if (!drag) return
@@ -45,6 +46,9 @@ export function InterfaceTab() {
   const colour = (k: keyof typeof m.theme, label: string) => <Row key={k} label={label}><input type="color" aria-label={label} value={m.theme[k]} onChange={(e) => { const v = e.target.value; change((x) => { x.theme[k] = v }, `theme.${k}`) }} /></Row>
   return <main className="uitab">
     <div className="form">
+      <h3>Font</h3>
+      <Row label="Font"><Pick aria-label="Font" value={m.font} none="Built-in" options={p.assets.filter((a) => a.kind === 'font')} onChange={(v) => change((x) => { x.font = v || null })} /></Row>
+      <p className="hint">Import fonts under Assets, as a picture or a BDF file. There you can also get the built-in font as a picture to draw on.</p>
       <h3>Dialogue box</h3>
       <Row label="Left, top (8 pixels each)"><span className="condhead"><Num aria-label="Box left" min={0} max={14} value={b.x} onChange={(v) => box('x', v)} /><Num aria-label="Box top" min={0} max={17} value={b.y} onChange={(v) => box('y', v)} /></span></Row>
       <Row label="Width, height (8 pixels each)"><span className="condhead"><Num aria-label="Box width" min={16} max={30} value={b.width} onChange={(v) => box('width', v)} /><Num aria-label="Box height" min={3} max={10} value={b.height} onChange={(v) => box('height', v)} /></span></Row>

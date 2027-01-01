@@ -40,10 +40,10 @@ function same(out: Stereo, heard: Int16Array) {
     for (let d = 0; d <= 3500; d++) { const c = match(4000, d, 9000); if (c > top) { top = c; delay = d } }
     for (let from = 4000; from + 9000 < own.length; from += 4500) {
       if (level(own, from, from + 2000) < 2) continue
-      let best = 0, where = 0
-      for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10, 11, -11, 12, -12].map((x) => x + delay)) { if ((from + 2000) * K + d + 1 >= rom.length) break; const c = match(from, d); if (c > best + 0.01) { best = c; where = d } }
+      let best = 0, where = 0, closest = 0 // `where` prefers the common delay unless another fits clearly better
+      for (const d of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8, 9, -9, 10, -10, 11, -11, 12, -12].map((x) => x + delay)) { if ((from + 2000) * K + d + 1 >= rom.length) break; const c = match(from, d); closest = Math.max(closest, c); if (c > best + 0.01) { best = c; where = d } }
       delays.push(where)
-      assert.ok(best > 0.97, `${side} at ${(from / 18157).toFixed(2)} s: similarity ${best.toFixed(3)}`)
+      assert.ok(closest > 0.97, `${side} at ${(from / 18157).toFixed(2)} s: similarity ${closest.toFixed(3)}`)
     }
   }
   assert.ok(delays.length > 6, 'enough sound to compare'); assert.ok(Math.max(...delays) - Math.min(...delays) <= 16, `delay drifts: ${Math.min(...delays)}..${Math.max(...delays)}`)

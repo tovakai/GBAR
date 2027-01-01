@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 8
+export const PROJECT_VERSION = 9
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -21,6 +21,8 @@ export interface ProjectMeta {
   text: { framesPerChar: number }
   theme: Theme
   ui: UiLayout
+  /** Font asset; null is the built-in font. */
+  font: string | null
   /** Shown when the game starts and after it ends. Null: the first scene starts at once. */
   title: TitleScreen | null
   reading: Reading
@@ -104,11 +106,21 @@ export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boole
 export interface SpriteAsset extends AssetBase { kind: 'sprite'; dither: boolean }
 export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; frameTime: number }
 export interface TilesetAsset extends AssetBase { kind: 'tileset' }
+/** A picture with characters in a grid, or a BDF file, which needs none of the options but lineGap. */
+export interface FontAsset extends AssetBase {
+  kind: 'font'; cellWidth: number; cellHeight: number
+  /** In the order of the picture; line breaks are ignored. */
+  characters: string
+  /** Each character as wide as it is drawn, plus `spacing`. Otherwise as wide as its cell. */
+  proportional: boolean; spacing: number; spaceWidth: number
+  /** Free rows between lines. */
+  lineGap: number
+}
 /** MOD, XM or WAV. Volumes are percentages. */
 export interface MusicAsset extends AssetBase { kind: 'music'; loop: boolean; volume: number }
 /** WAV. */
 export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number }
-export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | MusicAsset | SoundAsset
+export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | FontAsset | MusicAsset | SoundAsset
 export type AssetKind = Asset['kind']
 
 /** A prepared start for trying the game. Not part of the exported game. */
@@ -159,7 +171,7 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), title: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
       saves: { slots: 3 }, menuScene: null,
     },
     variables: [], characters: [], maps: [], assets: [], tests: [], languages: [], graph: {},

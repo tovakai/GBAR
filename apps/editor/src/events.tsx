@@ -1,5 +1,6 @@
 /** Vertical event list with nested blocks, command palette and inspector. */
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useFace } from './art.ts'
 import { COMMANDS, COMMAND_LIST, childLists, layoutDialogue, newId, textArea, walkCommands, type Command, type CommandDef, type Field } from '@reverie/core'
 import { ConditionEditor, FieldInput, Num, Row, STRUCTURAL, Text } from './fields.tsx'
 import { get, locate, select, set, useProject, useStore } from './store.ts'
@@ -154,12 +155,12 @@ function Palette({ onAdd, where }: { onAdd(d: CommandDef): void; where: string }
 }
 
 function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; onNext(): void }) {
-  const id = useStore((s) => s.sel.command), result = useStore((s) => s.result), p = useProject()
+  const id = useStore((s) => s.sel.command), result = useStore((s) => s.result), p = useProject(), face = useFace()
   const hit = id ? locate(list, id) : null, c = hit?.list[hit.index], def = c && COMMANDS.get(c.type)
   if (!c || !def) return <aside className="inspector"><p className="hint">Select a command to edit it.<br /><br />↑↓ select · Alt+↑↓ move · Ctrl+D duplicate · Ctrl+C/X/V copy, cut, paste · Del remove · drag to rearrange</p></aside>
   const change = (key: string, v: unknown) => mutate((l) => { const h = locate(l, c.id); if (h) h.list[h.index]![key] = v }, `${c.id}.${key}`)
   const long = def.fields.some((f) => f.kind === 'longtext') && c.type !== 'comment'
-  const vars = new Map(p.variables.map((v, i) => [v.id, i])), lay = long ? layoutDialogue(String(c.text ?? ''), (v) => vars.get(v), undefined, textArea(p.meta.ui.box)) : null
+  const vars = new Map(p.variables.map((v, i) => [v.id, i])), lay = long ? layoutDialogue(String(c.text ?? ''), (v) => vars.get(v), undefined, textArea(p.meta.ui.box, face.data.lineHeight), face) : null
   return <aside className="inspector" key={c.id}>
     <h3>{def.label}</h3>
     {result?.diagnostics.filter((d) => d.at.command === c.id).map((d, i) => <p key={i} className={`note ${d.severity}`}>{d.message}</p>)}

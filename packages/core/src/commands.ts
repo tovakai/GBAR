@@ -41,6 +41,8 @@ export interface Emitter {
   expression(character: unknown, expression: unknown): number
   /** Names of all languages, the original first. */
   languages: string[]
+  /** Of the game's font, in pixels. */
+  lineHeight: number
   dialogue(line: Line, append: boolean): number
   line(line: Line): number
   /** Large centred text. */
@@ -409,7 +411,7 @@ const TITLE: CommandDef = { type: 'titleScreen', label: 'Title screen', group: '
     if (slots === 1) restore(0)
     else if (slots) {
       const names = Array.from({ length: slots }, (_, s) => text('slot', ` ${s + 1}`))
-      const y = Math.min(t.menuY, 20 - menuSize(0, slots + 1).height) // a longer list moves up
+      const y = Math.min(t.menuY, 20 - menuSize(0, slots + 1, e.lineHeight).height) // a longer list moves up
       e.menu([...names, text('back')], y); begin(y)
       names.forEach((n, s) => { const none = e.label(); e.op('HAS_SAVE', s); e.op('JZ', none); e.op('CHOICE_ADD', e.line(n), s); e.place(none) })
       e.op('CHOICE_ADD', e.line(text('back')), slots); e.op('CHOICE_SHOW', 0, slots); e.op('STORE', v)

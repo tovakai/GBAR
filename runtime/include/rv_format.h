@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 7
+#define RV_FORMAT_VERSION 8
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -61,8 +61,12 @@ typedef struct { u32 off, key; } RvSite;
 typedef struct { u16 name, color; } RvSpeaker;
 
 typedef struct {
-    u8 count, height, line_height, pad;
-    /* u8 widths[count]; u8 rows[count][height]  (bit 0 = leftmost pixel) */
+    u16 count;
+    u8 height, line_height; /* height at most 12 */
+    u8 wide, pad[3];        /* wide: rows are u16, for glyphs of up to 16 pixels */
+    /* u8 widths[count]; (wide: aligned to 2) u8 or u16 rows[count][height]  (bit 0 = leftmost pixel)
+     * Glyphs 0..94 are ASCII from the space on. In strings, glyph g < 208 is the byte
+     * 0x20 + g; others are 0xF0 + (g - 208) / 255, then 1 + (g - 208) % 255. */
     u8 data[];
 } RvFont;
 

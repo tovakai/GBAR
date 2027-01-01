@@ -171,8 +171,50 @@ function build(): { chars: string[]; glyphs: Glyph[] } {
 }
 
 export const FONT = build()
-const INDEX = new Map(FONT.chars.map((c, i) => [c, i]))
-const ALIAS: Record<string, string> = { '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u00a0': ' ', '\u2212': '-', '\t': ' ' }
+const ALIAS: Record<string, string> = { '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u00a0': ' ', '\u3000': ' ', '\u2212': '-', '\t': ' ' }
 
-export function glyphIndex(ch: string): number | undefined { return INDEX.get(ALIAS[ch] ?? ch) }
-export const glyphWidth = (i: number) => FONT.glyphs[i]!.width
+/** `height` includes descenders; `baseline` is the last row of a capital letter. */
+export interface FontData { height: number; lineHeight: number; baseline: number; glyphs: Map<string, Glyph> }
+export const BUILTIN: FontData = { height: FONT_HEIGHT, lineHeight: LINE_HEIGHT, baseline: 8, glyphs: new Map(FONT.chars.map((c, i) => [c, FONT.glyphs[i]!])) }
+/** Two-byte characters end at 208 + 16 * 255. */
+export const FONT_LIMITS = { width: 16, height: 12, glyphs: 4288, short: 208 }
+
+/** The characters one game uses. ASCII always comes first, because the runtime prints numbers
+ *  by itself; others get a number when a text first needs them. What the font of the project
+ *  lacks is taken from the built-in one. */
+export class Face {
+  chars: string[] = []; glyphs: Glyph[] = []
+  /** Used characters that came from the built-in font. */
+  borrowed = new Set<string>()
+  data: FontData
+  private index = new Map<string, number>()
+  constructor(data: FontData = BUILTIN) {
+    this.data = data
+    for (const c of data === BUILTIN ? FONT.chars : FONT.chars.slice(0, 95)) this.take(c)
+  }
+  private take(c: string): number | undefined {
+    let g = this.data.glyphs.get(c)
+    if (!g) {
+      const b = BUILTIN.glyphs.get(c); if (!b) return undefined
+      const shift = this.data.baseline - BUILTIN.baseline, rows = Array<number>(this.data.height).fill(0); let cut = false
+      b.rows.forEach((r, y) => { if (r) { if (y + shift >= 0 && y + shift < rows.length) rows[y + shift] = r; else cut = true } })
+      if (cut && c > '~') return undefined
+      g = { width: b.width, rows }
+    }
+    const i = this.glyphs.length; this.chars.push(c); this.glyphs.push(g); this.index.set(c, i); return i
+  }
+  /** Number of the glyph, or undefined if no font has it. */
+  find(ch: string): number | undefined {
+    const c = this.data.glyphs.has(ch) ? ch : ALIAS[ch] ?? ch, i = this.index.get(c) ?? this.take(c)
+    if (i !== undefined && c !== ' ' && !this.data.glyphs.has(c)) this.borrowed.add(c)
+    return i
+  }
+  width(i: number): number { return this.glyphs[i]!.width }
+  /** Room kept for an inserted number when wrapping: "-9999". */
+  get numberWidth(): number { return Math.max(25, 4 * Math.max(...this.glyphs.slice(0x10, 0x1a).map((g) => g.width)) + this.width(0x0d)) }
+  get wide(): boolean { return this.glyphs.some((g) => g.rows.some((r) => r > 255)) }
+}
+/** Mirrored by next_glyph() in text.c. */
+export const glyphBytes = (i: number): number[] => (i < FONT_LIMITS.short ? [0x20 + i] : [0xf0 + Math.floor((i - FONT_LIMITS.short) / 255), 1 + ((i - FONT_LIMITS.short) % 255)])
+const PLAIN = new Face()
+export const glyphIndex = (ch: string): number | undefined => PLAIN.find(ch)

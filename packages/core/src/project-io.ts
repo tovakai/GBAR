@@ -47,6 +47,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   6(files) { Object.assign(files.get('project.json')!, { reading: { ...OLD_READING } }) },
   // 8: translations in languages/
   7(files) { const m = files.get('project.json')!; Object.assign(m, { language: 'English', askLanguage: true }); if (m.title) m.title.language = 'Language' },
+  // 9: fonts
+  8(files) { files.get('project.json')!.font = null },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/

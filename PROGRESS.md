@@ -55,6 +55,11 @@ the contents of save memory; the history drops no frames in its test.
 faulty translations are listed; the player's choice is kept on the cartridge. The demo is also in Swedish. Tested: a
 translated game draws the same pictures in mGBA as a game written in that language.
 
+**Fonts.** One font per game from a BDF file or a grid picture, with a template to start from and a live sample. Checked
+in mGBA: the built-in font through both ways (the same pictures), and 12×12 characters from a set of 400 (pixel by pixel).
+Text drawing now runs in fast memory. The Interface and Languages tabs could not be scrolled to their end with the
+mouse wheel; fixed and tested.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -74,7 +79,9 @@ back with a second *Change map*, since the previous place is not remembered. Par
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
   choice options always. The screenplay view has no stage.
-- The font covers Western European languages; others need the custom fonts that are still missing. CSV files are tested
+- The built-in font covers Western European languages; others need an imported font. Scripts that join letters or run from
+  right to left, such as Arabic and Hebrew, are not supported, nor are vertical text and characters over 16×12 pixels. BDF
+  import is tested with files made by the tests, not with published fonts. A game has one font. CSV files are tested
   with files in the form spreadsheet programs write, not with those programs. Pictures and sounds are the same in all
   languages. The stage and the Interface tab show the original language.
 - Read marks are lost when any text of the game changes, and are written up to 5 seconds late. Switching *only read text* on
@@ -87,7 +94,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 8 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 9 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -105,4 +112,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 ## Next
 
 1. Test the demo, including saving and sound, on a flash cartridge.
-2. Fonts and the rest of the UI designer; node editor for logic.
+2. Frame pictures, settings menu and gallery; node editor for logic.

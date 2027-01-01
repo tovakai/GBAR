@@ -73,6 +73,13 @@ colour filters, so they work during fades and flashes, which use the one brightn
 
 If a map's art needs more colours than the palettes hold, it is reduced stepwise and a warning says so.
 
+**Pictures** are compressed without loss (`lz.ts`): drawn ones to about a quarter, photo-like ones to between half and three
+quarters. Those that would shrink by less than a tenth stay as they are. The console unpacks a picture into EWRAM with a fixed
+amount of work in each frame, at most 88 of 228 lines in mGBA, so music and effects go on. That takes 3 to 4 frames for the
+demo's pictures and up to 13 for noisy ones, twice as long with weather, waves or a changing filter; the old picture stays until then, and a fade hides it. The finished picture is
+copied last in a commit. The copy may go on after VBlank, but it stays ahead of the beam, because tiles are numbered from the
+top down. Maps, characters and sounds are not compressed; equal data is stored once.
+
 **Layered expressions.** The compiler draws all layers into one sprite. Tiles that change with the eyes, the mouth, or both are
 stored once for every look, and only those are copied when a face moves: in at most 8 pieces for each of the three. All looks
 share the 15 colours and the outline of the sprite, so layers add no objects beyond what the largest look needs.

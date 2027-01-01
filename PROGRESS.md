@@ -148,6 +148,12 @@ at most (before: 1,772 ms), opening Languages with a command selected for 0.2 s 
 deleting and undoing far down a long scene gives the same ROM as the saved files do, also after a picture was changed.
 A box in the story graph no longer loses its size when a build finishes while it is being dragged.
 
+**Compressed pictures.** Pictures take less room without any loss: the demo's went from 60 to 16 KiB, its ROM from 231 to
+189 KiB. Equal data is stored once, for example the tiles of maps that use the same blocks. Tested: 400 random pieces of data
+come back exactly; in mGBA each picture appears once and complete, characters leave in the same frame, two changes in one frame
+and saved games work. In the hardest test (a new picture about every ten frames with music, rain, waves, a filter and typing)
+two frames are dropped, as many as before.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -164,7 +170,8 @@ back with a second *Change map*, since the previous place is not remembered.
 - On a flash cartridge, by eye: the snow at the tram stop looks right and saves survive a restart (author's report,
   2027-01-01).
 - The demo with continued text and animated tiles (pack format 15) runs well on the flash cartridge (author's report,
-  2027-01-01), and so does the one with blinking and talking faces (pack format 16). Only the demo was looked at, not the limits.
+  2027-01-01), and so does the one with blinking and talking faces (pack format 16) and, on 2027-01-02, the one
+  with compressed pictures (pack format 17). Only the demo was looked at, not the limits.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
@@ -194,6 +201,9 @@ back with a second *Change map*, since the previous place is not remembered.
   can show it differently. After a label, a called scene or the start of a loop it starts on a new page (with a warning).
 - Animated tiles always move together from the moment the map appears; they cannot be started one by one. The map editor
   itself shows only their first picture.
+- A cut to another picture shows it 3 to 13 frames later than before compression, twice that with
+  weather, waves or a changing filter. Maps, characters and sounds are not
+  compressed: maps are small, and the others are needed at once.
 - Blinking and talking have fixed timing. Faces hold still in the composer's stage. A game saved while an expression had no
   layers comes back without that character once it has some, until it is shown again.
 - The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
@@ -214,6 +224,6 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Compression, palette editing.
+1. Palette editing.
 
 Postponed: packaging (AUR), author guide.

@@ -32,6 +32,7 @@ for (const how of ['fade white', 'pixels', 'wipe', 'curtain', 'box']) test(`tran
 test('colour filters: every look, half strength, one part only, and text stays as it is', async () => {
   const looks = ['colour', 'black and white', 'sepia', 'night', 'inverted', 'silhouette', 'none'], pl = await begin(game([cut(), show(), cmd('narration', { text: 'Words keep their colours.', noWait: true }), cmd('wait', { frames: 10 }),
     ...looks.flatMap((look) => [cmd('filter', { look, frames: 12 }), cmd('wait', { frames: 20 })]), cmd('filter', { look: 'sepia', strength: 50, frames: 0 }), cmd('wait', { frames: 5 }), cmd('filter', { look: 'none', frames: 0 }), cmd('filter', { look: 'silhouette', target: 'characters', frames: 0 }), cmd('wait', { frames: 5 }), cmd('filter', { look: 'none', frames: 0 }), cmd('wait', { frames: 20 })]))
+  while (pl.sim.debug().picture === 0xffff) pl.frame(0); // the picture is unpacked first
   pl.frame(0, 10); const first = shot(pl, 'before'), box = (b: Buffer) => b.subarray(114 * 240 * 4)
   const seen = looks.map((look) => { film(pl, 20, look, 3); const s = shot(pl, look); assert.ok(box(s).equals(box(first)), `${look} leaves the text alone`); return s }); assert.ok(seen.at(-1)!.equals(first), 'none brings back exactly the colours'); assert.equal(new Set(seen.map((s) => s.toString('latin1'))).size, looks.length)
   const gray = seen[1]!; for (let x = 0; x < 240; x += 7) { const [r, g, b] = at(gray, x, 50); assert.ok(r === g && g === b) }

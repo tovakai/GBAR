@@ -23,7 +23,7 @@ typedef struct {
     s16 player_x, player_y;
     const s32 *vars;
     u32 max_ops;        /* most opcodes executed in one frame */
-    u32 vblank_lines;   /* most scanlines a commit has taken; must stay under 68 */
+    u32 vblank_lines;   /* most scanlines a commit has taken before a new picture; must stay under 68 */
 } RvDebug;
 extern RvDebug rv_debug;
 #define RV_DEBUG_MAGIC 0x42445652u /* "RVDB" */
@@ -91,6 +91,7 @@ extern u8 shadow_dirty;
 void video_reset(void);
 void video_queue(void *dst, const void *src, u32 bytes);
 void video_picture(u16 id);
+int video_ready(u16 id); /* begins to unpack the picture; 1 as soon as it can be shown */
 void video_set_explore(void);
 void video_fade(u8 in, u8 look, u16 frames); /* look: 1 white, style << 4 */
 int video_fading(void);
@@ -117,6 +118,7 @@ extern s8 pic_x, pic_y, front_x, front_y; /* where the picture and what stands b
 void effects_lines(void);
 void effects_cycles(void);
 void effects_reset(void);
+int effects_busy(void);
 void effects_draw(void);
 u32 effects_commit(void);
 void effects_save(void);

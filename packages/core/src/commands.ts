@@ -245,6 +245,7 @@ const DEFS: CommandDef[] = [
     summary: (c) => `Background ${c.picture || 'black'} (${c.transition})`,
     compile(c, e) {
       const pic = c.picture ? e.ref('picture', c.picture) : NONE
+      if (c.picture) e.op('PREPARE', pic, c.transition === 'cut' ? 1 : 0) // characters go in the same frame, and a fade is time to load
       covered(e, c.transition, 16, 2, () => {
         if (!c.keepCharacters) e.op('HIDE', NONE)
         e.op('PICTURE', pic)

@@ -8,7 +8,7 @@
 #define OPS_PER_FRAME 2000
 #define OPS_BESIDE 64
 
-enum { W_NONE, W_FRAMES, W_TEXT, W_CHOICE, W_FADE, W_MOVE, W_WALK, W_LOAD, W_PAN, W_KEYS };
+enum { W_NONE, W_FRAMES, W_TEXT, W_CHOICE, W_FADE, W_MOVE, W_WALK, W_LOAD, W_PAN, W_KEYS, W_PICTURE, W_READY };
 
 typedef struct {
     u32 pc;
@@ -130,6 +130,8 @@ static int waiting(void) {
         t->stack[t->sp++] = keys_new & (K_B | K_START) ? 0 : keys_new & K_LEFT ? 1 : 2;
         break;
     case W_LOAD: if (video_loading()) return 1; break;
+    case W_READY: if (!video_ready(t->frames)) return 1; break;
+    case W_PICTURE: if (!video_ready(t->frames)) return 1; video_picture(t->frames); gallery_show(t->frames); break;
     }
     t->wait = W_NONE;
     return 0;
@@ -274,7 +276,12 @@ static u32 run(u32 most) {
             break;
         case OP_HIDE_BOX: text_hide(); break;
         case OP_TEXT_SPEED: text_speed(code[t->pc++]); break;
-        case OP_PICTURE: { u16 p = rd16(pc); video_picture(p); gallery_show(p); break; }
+        case OP_PREPARE: t->frames = rd16(pc); if (!video_ready(t->frames) && code[t->pc]) t->wait = W_READY; t->pc++; break;
+        case OP_PICTURE: /* what is on the screen stays until the new one is complete */
+            t->frames = rd16(pc);
+            if (!video_ready(t->frames)) { t->wait = W_PICTURE; break; }
+            video_picture(t->frames); gallery_show(t->frames);
+            break;
         case OP_SHOW: {
             u16 ch = rd16(pc), sp = rd16(pc); s16 x = rd16(pc), y = rd16(pc);
             u8 layer = code[t->pc++]; u16 fr = rd16(pc); s16 dx = rd16(pc);

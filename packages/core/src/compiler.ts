@@ -5,6 +5,7 @@ import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type ConvertedSprite, type Rgba } from './image.ts'
 import { SCREEN, screenUse, widestLine, type Program, type ScreenUse } from './screen.ts'
+import { squeeze } from './lz.ts'
 import { FACE, convertFace, type ConvertedFace, type DrawnLayer } from './faces.ts'
 import { ANIMATION, blockAnimations } from './animation.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
@@ -60,7 +61,13 @@ class Writer {
   bytes(b: Uint8Array | number[]) { this.grow(b.length); this.buf.set(b, this.len); this.len += b.length }
   patch32(at: number, v: number) { for (let k = 0; k < 4; k++) this.buf[at + k] = (v >>> (8 * k)) & 255 }
   colors(p: number[]) { const at = this.align(); for (let i = 0; i < Math.ceil(p.length / 16) * 16; i++) this.u16(p[i] ?? 0); return at }
-  blob(b: Uint8Array) { const at = this.align(); this.bytes(b); this.align(); return at }
+  private blobs = new Map<string, number[]>()
+  /** Data that is there already, byte for byte, is not written again. */
+  blob(b: Uint8Array) {
+    let h = 2166136261; for (const v of b) h = Math.imul(h ^ v, 16777619)
+    const k = `${b.length} ${h}`, l = this.blobs.get(k) ?? [], hit = l.find((x) => b.every((v, i) => this.buf[x + i] === v)); if (hit !== undefined && b.length) return hit
+    const at = this.align(); this.bytes(b); this.align(); l.push(at); this.blobs.set(k, l); return at
+  }
 }
 
 const WAITS = new Set<string>(['WAIT', 'SAY', 'CHOICE_SHOW', 'FADE', 'MOVE', 'WALK', 'CAMERA', 'CALL', 'INTERACT', 'SHOW'])
@@ -671,10 +678,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (a.kind !== 'picture') return
         if (img.width < 240 || img.height < 160) report('warning', `${a.name} is ${img.width}x${img.height} and will be enlarged to 240x160`, { kind: 'asset', id })
         const groups = cyclesOf(a), keep = groups.flatMap((g) => g.colors), c = cached(['picture', a.colors, a.dither, keep], () => convertPicture(img, a.colors, a.dither, keep)), cycles = putCycles(a, groups, c.palette)
-        const pal = w.colors(c.palette), tiles = w.blob(c.tiles), map = w.align()
+        const small = cached(['small', a.colors, a.dither, keep], () => squeeze(c.tiles)), packed = small.length < c.tiles.length * 0.9
+        const pal = w.colors(c.palette), tiles = w.blob(packed ? small : c.tiles), map = w.align()
         c.map.forEach((v) => w.u16(v))
         o.push(w.align())
-        w.u16(c.nTiles); w.u16(Math.ceil(c.palette.length / 16) * 16); w.u16(groups.length); w.u16(0); w.u32(pal); w.u32(tiles); w.u32(map); w.u32(cycles)
+        w.u16(c.nTiles); w.u16(Math.ceil(c.palette.length / 16) * 16); w.u16(groups.length); w.u16(packed ? 1 : 0); w.u32(pal); w.u32(tiles); w.u32(map); w.u32(cycles)
         assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.nTiles, colors: c.palette.length - 1 })
       })
     }
@@ -854,7 +862,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(16); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(17); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)

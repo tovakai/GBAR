@@ -304,21 +304,83 @@ static void effects_update(void) {
 
 /* After a load the screen stays dark while the queue fills VRAM, then returns
  * to the brightness it was saved with. */
-static struct { u8 hold, level, white; } resume;
+static struct { u8 hold, level, white; u16 picture; } resume;
 
 /* --- Mode switching ------------------------------------------------------- */
 static u16 picture;
+
+/* Picture tiles are unpacked into EWRAM, a part in each frame, and then copied in one go at the end of a commit. They are
+ * numbered from the top of the screen down, so the copy stays ahead of the beam where it goes on after VBlank. */
+#define PICTURE_BYTES (600 * 64)
+#define UNPACK_WORK 20000 /* in each frame, about 4 cycles each: a plain byte is 4, a repeated one 1 to 3, every step 16; half with effects */
+static EWRAM_BSS u32 unpacked[PICTURE_BYTES / 4];
+static struct { const u8 *src; u8 *out, *end; u32 plain, same, back; u16 id; } unpack;
+static struct { const void *src; u32 bytes; } whole;
+
+IWRAM_CODE __attribute__((noinline)) static void unpack_run(s32 work) {
+    const u8 *s = unpack.src;
+    u8 *d = unpack.out, *stop = unpack.end;
+    u32 plain = unpack.plain, same = unpack.same, back = unpack.back, v;
+    while (work > 0) {
+        v = (u32)work >> 2; if (v > plain) v = plain;
+        plain -= v; work -= (s32)v * 4 + 16;
+        for (u8 *to = d + v; d < to;) *d++ = *s++;
+        if (plain || d == stop) break;
+        if (same & 0x80000000u) { /* the repetition after the plain bytes: first its distance, then the rest of its length */
+            back = s[0] | (u32)s[1] << 8; s += 2;
+            same &= 15;
+            if (same == 15) do { v = *s++; same += v; } while (v == 255);
+            same += 4;
+        }
+        v = same; if (work < (s32)(v * 3)) v = work < 24 ? 0 : (u32)work / 3; /* the rest in the next frame */
+        same -= v;
+        u8 *to = d + v;
+        const u8 *from = d - back;
+        if (v >= 8 && (back <= 2 || !(back & 3))) { /* whole words: one colour, two in turn, or rows of pixels again */
+            while ((u32)d & 3) *d++ = *from++;
+            u32 *w = (u32 *)d, *last = (u32 *)(to - 3);
+            if (back <= 2) {
+                u32 c = back == 1 ? d[-1] * 0x01010101u : (d[-2] | (u32)d[-1] << 8) * 0x10001u;
+                while (w < last) *w++ = c;
+            } else {
+                const u32 *f = (const u32 *)(d - back);
+                while (w < last) *w++ = *f++;
+            }
+            d = (u8 *)w; from = d - back;
+            work -= (s32)v;
+        } else work -= (s32)v * 3;
+        while (d < to) *d++ = *from++;
+        if (same || d == stop) break;
+        plain = *s++;
+        same = (plain & 15) | 0x80000000u;
+        plain >>= 4;
+        if (plain == 15) do { v = *s++; plain += v; } while (v == 255);
+    }
+    unpack.src = s; unpack.out = d; unpack.plain = plain; unpack.same = same; unpack.back = back;
+}
+int video_ready(u16 id) {
+    if (id >= hdr->n_pictures) return 1;
+    const RvPicture *p = at(table(hdr->o_pictures, id));
+    if (!p->packed) return 1;
+    if (unpack.id != id) {
+        if (whole.bytes && whole.src == unpacked) return 0; /* the one before has yet to be copied */
+        unpack.id = id; unpack.src = at(p->o_tiles); unpack.out = (u8 *)unpacked; unpack.end = unpack.out + p->n_tiles * 64;
+        unpack.plain = unpack.same = 0;
+    }
+    return unpack.out == unpack.end;
+}
 
 void video_picture(u16 id) {
     if (id != RV_NONE16 && id >= hdr->n_pictures) { rv_debug.error = ERR_BAD_REF; id = RV_NONE16; }
     video_mode = MODE_NARRATIVE;
     picture = rv_debug.picture = id;
     video_moves(NULL, 0);
+    whole.bytes = 0;
     if (id == RV_NONE16) { video_cycles(NULL, 0); return; }
     const RvPicture *p = at(table(hdr->o_pictures, id));
     video_palette(0, at(p->o_palette), p->n_colors);
     video_cycles(at(p->o_cycles), p->n_cycles);
-    video_queue(VRAM, at(p->o_tiles), p->n_tiles * 64);
+    whole.src = p->packed ? (const void *)unpacked : at(p->o_tiles); whole.bytes = p->n_tiles * 64;
     const u16 *m = at(p->o_map);
     for (u32 y = 0; y < 20; y++)
         for (u32 x = 0; x < 30; x++) shadow_map[1][y * 32 + x] = m[y * 30 + x];
@@ -336,10 +398,11 @@ void video_picture(u16 id) {
 void video_set_explore(void) {
     video_mode = MODE_EXPLORE;
     picture = rv_debug.picture = RV_NONE16;
+    whole.bytes = 0;
 }
 
 void video_reset(void) {
-    q_count = 0;
+    q_count = 0; whole.bytes = 0; unpack.id = RV_NONE16; unpack.out = unpack.end = NULL;
     chars_reset();
     effects_reset();
     video_mode = MODE_NARRATIVE;
@@ -348,7 +411,7 @@ void video_reset(void) {
     flash.t = shake.t = text_shake.t = 0;
     slide.now = slide.to = 0; slide.t = slide.n = slide.hold = 0;
     cam_x = cam_y = 0;
-    resume.hold = 0;
+    resume.hold = 0; resume.picture = RV_NONE16;
     PALRAM[0] = 0;
 }
 
@@ -388,13 +451,18 @@ void video_load(void) {
     }
 }
 void video_load_done(void) {
-    if (load_mode == MODE_NARRATIVE) video_picture(load_picture);
+    resume.picture = load_mode == MODE_NARRATIVE ? load_picture : RV_NONE16;
+    if (load_mode == MODE_NARRATIVE) video_picture(RV_NONE16);
     for (u32 i = 0; i < load_n; i++)
         chars_show(load_chars[i].id, load_chars[i].sprite, load_chars[i].x, load_chars[i].y, load_chars[i].layer, 0, 0);
     fade.level = 16; fade.white = 0;
     resume.hold = 4;
 }
 int video_loading(void) {
+    if (resume.picture != RV_NONE16) {
+        if (!video_ready(resume.picture)) return 1;
+        video_picture(resume.picture); resume.picture = RV_NONE16;
+    }
     if (resume.hold) {
         if (--resume.hold) return 1;
         if (resume.level) { fade.level = resume.level; fade.white = resume.white; return 0; }
@@ -407,6 +475,7 @@ int video_loading(void) {
 static u32 covering(void) { return fade.t < fade.n && fade.level < 16 ? fade.style : FADE_PLAIN; }
 
 void video_update(void) {
+    if (unpack.out != unpack.end) unpack_run(effects_busy() ? UNPACK_WORK / 2 : UNPACK_WORK);
     chars_update();
     effects_update();
     n_obj = 0;
@@ -476,5 +545,6 @@ void video_commit(void) {
     line = line >= 160 ? line - 160 : line + 68;
     if (line > rv_debug.vblank_lines) rv_debug.vblank_lines = line;
 #endif
+    if (whole.bytes) { hw_copy(VRAM, whole.src, whole.bytes); whole.bytes = 0; }
     rv_debug.mode = video_mode;
 }

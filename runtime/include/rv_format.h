@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 16
+#define RV_FORMAT_VERSION 17
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -95,8 +95,9 @@ typedef struct { u8 n_colors, frames; u16 n_entries; u32 o_colors, o_entries; } 
 
 /* Full-screen 240x160 8bpp illustration using BG palette entries 0..239. */
 typedef struct {
-    u16 n_tiles, n_colors, n_cycles, pad;
-    u32 o_palette, o_tiles, o_map; /* map: u16[600] */
+    u16 n_tiles, n_colors, n_cycles;
+    u16 packed;      /* the tiles are compressed, see lz.ts */
+    u32 o_palette, o_tiles, o_map; /* map: u16[600]; tiles are numbered from the top of the screen down */
     u32 o_cycles;    /* RvCycle[n] */
 } RvPicture;
 
@@ -235,6 +236,7 @@ enum {
     OP_BLINK,        /* u16 character (NONE = all), u16 other sprite (NONE = invisible), u8 pace 0..2, 255 = stop, u16 frames (0 = goes on) */
     OP_SLIDE,        /* u8 pixels apart, u8 1 = up and down, u16 frames to get there, u16 frames until it goes back (0 = stays) */
     OP_GLITCH,       /* u8 1 lines + 2 blocks + 4 colours, 0 = none; u8 strength 1..3, u8 pace 0..2, u16 frames (0 = goes on) */
+    OP_PREPARE,      /* u16 picture that is shown next, u8 1 = go on when it is ready */
     OP_COUNT
 };
 enum { FADE_PLAIN, FADE_PIXELS, FADE_WIPE, FADE_CURTAIN, FADE_BOX };

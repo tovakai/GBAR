@@ -343,6 +343,8 @@ static void weather_draw(void) {
 }
 
 /* --- Together -------------------------------------------------------------- */
+/* Something takes much of each frame: weather, waves, or a filter on its way. */
+int effects_busy(void) { return weather_on() || wave.now || wave.to || filters[0].t < filters[0].n || filters[1].t < filters[1].n; }
 void effects_reset(void) {
     for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < F_COUNT; i++) filters[k].now[i] = filters[k].to[i] = 0;
     filters[0].t = filters[0].n = filters[1].t = filters[1].n = 0;

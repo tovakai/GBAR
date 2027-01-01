@@ -1,6 +1,6 @@
 import { produce, setAutoFreeze } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { buildRom, compile, emptyProject, loadProject, saveProject, childLists, type Asset, type Command, type CompileOptions, type CompileResult, type Diagnostic, type GameMap, type Location, type Project, type ProjectFS, type TestSetup } from '@reverie/core'
+import { Library, copyProject, preparePiece, renameProject, starter, takePiece, type GamePiece, type Insertion, type LibraryItem, type Link, type PieceKind, type PieceSource, type StarterId, Backups, PROJECT_VERSION, bringBack, buildRom, compareProjects, compile, fileHash, rawFormat, rawView, readRaw, type Backup, type Change, loadProject, saveProject, childLists, type Asset, type Command, type CompileOptions, type CompileResult, type Diagnostic, type GameMap, type MapObject, type Location, type Project, type ProjectFS, type TestSetup } from '@reverie/core'
 import runtimeUrl from '@reverie/core/runtime/runtime.bin?url'
 import { backend } from './backend.ts'
 
@@ -10,6 +10,8 @@ export interface Selection { scene?: string; map?: string; object?: string; page
 export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: number; y?: number; token: number
   /** From a test setup; otherwise the test values of the Variables tab apply. */
   setup?: TestSetup }
+export type PieceTask = { mode: 'save'; from: PieceSource; name: string }
+  | { mode: 'insert'; kind: PieceKind; /** Objects its commands can name. */ objects: MapObject[]; /** Puts commands or an object in place; `merge` joins it to the same undo step. */ place(r: Insertion, merge: string): void }
 export interface State {
   project: Project | null; path: string; tab: Tab; storyView: 'list' | 'nodes' | 'script' | 'graph'; /** Map events as boxes and arrows. */ eventNodes: boolean; sel: Selection
   saveState: 'saved' | 'pending' | 'saving' | 'failed'
@@ -21,12 +23,16 @@ export interface State {
   /** Commands the preview has executed since the project was opened. */
   ran: Set<string>
   play: PlayTarget | null; running: string | undefined; message: { text: string; error: boolean } | null
+  /** A project that could not be opened, and the copies there are of it. */
+  rescue: { path: string; error: string; backups: Backup[] } | null
+  /** Saving a part of the game for other games, or inserting one. */
+  piece: PieceTask | null
   clipboard: Command | null; canUndo: boolean; canRedo: boolean
 }
 
 let state: State = {
   project: null, path: '', tab: 'story', storyView: 'list', eventNodes: false, sel: {}, saveState: 'saved', result: null, building: false, overrides: {}, language: '', ran: new Set(),
-  play: null, running: undefined, message: null, clipboard: null, canUndo: false, canRedo: false,
+  play: null, running: undefined, message: null, rescue: null, piece: null, clipboard: null, canUndo: false, canRedo: false,
 }
 const listeners = new Set<() => void>()
 export const get = () => state
@@ -77,12 +83,12 @@ export async function readAsset(file: string): Promise<Uint8Array> {
 }
 /** After the file was changed by another program. */
 export async function reloadAsset(file: string) {
-  const b = await fs!.read(file); assetBytes.set(file, b)
+  const b = await fs!.read(file); assetBytes.set(file, b); backups?.forget(file)
   for (const k of cache.keys()) if (k.startsWith(`${file}|`)) cache.delete(k)
   await check()
 }
 export function setAssetFile(file: string, data: Uint8Array) {
-  assetBytes.set(file, data)
+  assetBytes.set(file, data); backups?.forget(file)
   for (const k of cache.keys()) if (k.startsWith(`${file}|`)) cache.delete(k)
   return fs!.write(file, data)
 }
@@ -93,24 +99,96 @@ export function save(): Promise<void> {
     const p = state.project
     if (!p || !fs) return
     set({ saveState: 'saving' })
-    try { snapshot = await saveProject(fs, p, snapshot); set({ saveState: state.project === p ? 'saved' : 'pending' }) }
+    try { snapshot = await saveProject(fs, p, snapshot); set({ saveState: state.project === p ? 'saved' : 'pending' }); await backupWork() }
     catch (e) { set({ saveState: 'failed' }); notify(`Could not save: ${(e as Error).message}`, true) }
   })
   return saving
 }
-export async function openProject(path: string, createNamed?: string) {
+// --- Templates and pieces ---------------------------------------------------
+export const library = new Library(backend.library)
+export type Origin = StarterId | LibraryItem
+async function create(f: ProjectFS, name: string, from: Origin) {
+  if (typeof from === 'string') { const { project, files } = starter(from, name); return copyProject(project, async (x) => files.get(x)!, f) }
+  const p = await library.project(from); renameProject(p, name); await copyProject(p, library.read(from), f)
+}
+export const saveTemplate = (name: string) => library.addProject(name, state.project!, readAsset)
+export const savePiece = (name: string, from: PieceSource) => library.addPiece(name, takePiece(state.project!, from, name), readAsset)
+export async function insertPiece(item: LibraryItem, piece: GamePiece, links: Link[], task: PieceTask & { mode: 'insert' }): Promise<Insertion> {
+  const r = await preparePiece(piece, state.project!, links, task.objects, readAsset, library.read(item), await fs!.list('assets'))
+  for (const [file, data] of r.files) await setAssetFile(file, data)
+  const step = `piece.${Date.now()}`
+  endMerge(); edit((d) => r.apply(d), step); task.place(r, step); endMerge()
+  return r
+}
+
+// --- Backups ----------------------------------------------------------------
+let backups: Backups | null = null, lastBackup = 0
+const MINUTES = 'reverie.backupMinutes'
+export const backupMinutes = () => Number(localStorage.getItem(MINUTES)) || 10
+export const setBackupMinutes = (n: number) => localStorage.setItem(MINUTES, String(n))
+const savedFiles = () => new Map([...snapshot!].map(([p, t]) => [p, new TextEncoder().encode(t)]))
+/** A failed copy must not stop the author from working, but they have to know. */
+async function backupSafely(make: () => Promise<unknown>) {
+  lastBackup = Date.now()
+  try { await make() } catch (e) { notify(`Could not make a backup: ${(e as Error).message}`, true) }
+}
+async function backupWork() {
+  if (backups && snapshot && Date.now() - lastBackup >= backupMinutes() * 60_000) await backupSafely(() => backups!.make(savedFiles(), 'work', '', readAsset))
+}
+/** Runs after all saving so far; further saving waits for it. */
+function afterSaving<T>(fn: (b: Backups) => Promise<T>): Promise<T> {
+  const run = save().then(() => { if (!backups) throw new Error('No project is open'); return fn(backups) })
+  saving = run.then(() => {}, () => {})
+  return run
+}
+export const listBackups = () => backups!.list()
+/** False if there is a copy of exactly this already. */
+export const backupNow = (note: string) => afterSaving(async (b) => { if (state.saveState === 'failed') throw new Error('The project could not be saved, so there is nothing to copy'); return (await b.make(savedFiles(), 'own', note, readAsset)) !== null })
+export const changeBackup = (b: Backup, to: { keep?: boolean; note?: string }) => afterSaving((all) => all.change(b, to))
+export const removeBackup = (b: Backup) => afterSaving((all) => all.remove([b.id]))
+/** What has changed since the copy was made. */
+export async function sinceBackup(b: Backup): Promise<Change[]> {
+  const old = await backups!.load(b), now = state.project!, differ = new Set<string>()
+  for (const a of now.assets) { const e = b.files[a.file]; if (e && await readAsset(a.file).then(fileHash, () => '') !== e[0]) differ.add(a.file) }
+  return compareProjects(old, now, differ)
+}
+/** One step that can be undone, as any other edit. */
+export async function bringBackItem(b: Backup, kind: 'scene' | 'map' | 'character', id: string) {
+  const old = await backups!.load(b); endMerge(); edit((d) => bringBack(d, old, kind, id)); endMerge()
+}
+export async function restoreBackup(b: Backup, path = state.path) {
+  if (state.rescue) await new Backups(await backend.open(path)).restore(b)
+  else {
+    try { await afterSaving((all) => { set({ project: null, play: null, result: null }); return all.restore(b) }) }
+    catch (e) { await openProject(path); throw e }
+  }
+  await openProject(path)
+}
+
+export async function openProject(path: string, createNamed?: string, from: Origin = 'empty') {
   const f = await backend.open(path)
   if (createNamed) {
     if ((await f.list('.')).length) throw new Error('That folder is not empty. Choose an empty folder for a new project.')
-    await saveProject(f, emptyProject(createNamed))
+    await create(f, createNamed, from)
   }
-  const project = await loadProject(f)
-  fs = f; past = []; future = []; assetBytes.clear(); cache.clear()
+  const copies = new Backups(f)
+  let raw, project: Project
+  try { raw = await readRaw(f); project = await loadProject(rawView(raw)) }
+  catch (e) {
+    const list = await copies.list().catch(() => [])
+    if (!list.length) throw e
+    set({ rescue: { path, error: (e as Error).message, backups: list } }); return
+  }
+  await saving.catch(() => {})
+  fs = f; backups = copies; past = []; future = []; assetBytes.clear(); cache.clear()
   snapshot = await saveProject({ ...f, write: async () => {} }, project) // baseline without touching disk
-  set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, language: '', ran: new Set(), play: null, result: null, canUndo: false, canRedo: false })
+  set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, language: '', ran: new Set(), play: null, result: null, rescue: null, canUndo: false, canRedo: false })
+  // The files as they were before this session, and before a newer format is written over them.
+  const upgrade = rawFormat(raw) < PROJECT_VERSION
+  saving = saving.then(() => backupSafely(() => copies.make(raw, upgrade ? 'upgrade' : 'open')))
   scheduleCompile()
 }
-export async function closeProject() { await save(); if (state.saveState !== 'failed') set({ project: null, play: null, result: null }) }
+export async function closeProject() { await save(); await saving; if (state.saveState !== 'failed') set({ project: null, play: null, result: null }) }
 
 // --- Building ---------------------------------------------------------------
 let compileTimer = 0, compileRun = 0
@@ -120,8 +198,9 @@ export async function writeFile(path: string, text: string) { await fs!.write(pa
 export const compileNow = (extra: Partial<CompileOptions> = {}) => compile(state.project!, { readAsset, cache, ...extra })
 async function check() {
   const run = ++compileRun
+  if (!state.project) return // closed meanwhile
   const result = await compileNow()
-  if (run === compileRun) set({ result })
+  if (run === compileRun && state.project) set({ result })
 }
 export async function buildGame(launch: boolean) {
   set({ building: true })

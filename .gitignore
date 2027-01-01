@@ -6,3 +6,4 @@ target/
 *.sav
 .reverie/
 apps/editor/src-tauri/gen/
+examples/.library/

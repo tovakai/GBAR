@@ -72,7 +72,7 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/
-const DIRS = ['characters', 'scenes', 'maps', 'languages'] as const
+export const DIRS = ['characters', 'scenes', 'maps', 'languages'] as const
 
 export async function loadProject(fs: ProjectFS): Promise<Project> {
   const files = new Map<string, Json>()

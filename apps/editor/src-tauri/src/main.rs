@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-//! Native shell. File access is confined to the project folder the user opened;
+//! Native shell. File access is confined to the project folder the user opened
+//! and the application's own folder for templates and pieces;
 //! all game logic lives in the shared TypeScript core.
 
 use std::fs;
@@ -7,11 +8,14 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::State;
+use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default)]
 struct Root(Mutex<Option<PathBuf>>);
+
+/// Folder of the user's templates and pieces.
+struct Library(PathBuf);
 
 /// Joins a project-relative path, refusing anything that could leave the root.
 fn confine(root: &Path, relative: &str) -> Result<PathBuf, String> {
@@ -35,7 +39,11 @@ fn confine(root: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(full)
 }
 
-fn resolve(state: &State<Root>, relative: &str) -> Result<PathBuf, String> {
+fn resolve(state: &State<Root>, library: Option<&Library>, relative: &str) -> Result<PathBuf, String> {
+    if let Some(Library(dir)) = library {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        return confine(&dir.canonicalize().map_err(|e| e.to_string())?, relative);
+    }
     let guard = state.0.lock().map_err(|e| e.to_string())?;
     confine(guard.as_deref().ok_or("No project is open")?, relative)
 }
@@ -87,8 +95,8 @@ fn open_root(path: String, state: State<Root>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_dir(path: String, state: State<Root>) -> Result<Vec<String>, String> {
-    let dir = resolve(&state, &path)?;
+fn list_dir(path: String, library: bool, state: State<Root>, own: State<Library>) -> Result<Vec<String>, String> {
+    let dir = resolve(&state, library.then(|| own.inner()), &path)?;
     if !dir.exists() {
         return Ok(vec![]);
     }
@@ -97,19 +105,21 @@ fn list_dir(path: String, state: State<Root>) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-fn read_file(path: String, state: State<Root>) -> Result<Response, String> {
-    fs::read(resolve(&state, &path)?).map(Response::new).map_err(|e| format!("{path}: {e}"))
+fn read_file(path: String, library: bool, state: State<Root>, own: State<Library>) -> Result<Response, String> {
+    fs::read(resolve(&state, library.then(|| own.inner()), &path)?).map(Response::new).map_err(|e| format!("{path}: {e}"))
 }
 
-/// Raw body = file contents, `path` header = percent-encoded relative path.
+/// Raw body = file contents, `path` header = percent-encoded relative path,
+/// `library` header = 1 for a file of the library.
 #[tauri::command]
-fn write_file(request: Request, state: State<Root>) -> Result<(), String> {
+fn write_file(request: Request, state: State<Root>, own: State<Library>) -> Result<(), String> {
     let InvokeBody::Raw(data) = request.body() else {
         return Err("write_file expects a binary body".into());
     };
     let header = request.headers().get("path").and_then(|h| h.to_str().ok()).ok_or("Missing path")?;
     let path = percent_decode(header)?;
-    let file = resolve(&state, &path)?;
+    let library = request.headers().get("library").is_some_and(|h| h == "1");
+    let file = resolve(&state, library.then(|| own.inner()), &path)?;
     let fail = |e: std::io::Error| format!("{path}: {e}");
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir).map_err(fail)?;
@@ -123,8 +133,8 @@ fn write_file(request: Request, state: State<Root>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn remove_file(path: String, state: State<Root>) -> Result<(), String> {
-    match fs::remove_file(resolve(&state, &path)?) {
+fn remove_file(path: String, library: bool, state: State<Root>, own: State<Library>) -> Result<(), String> {
+    match fs::remove_file(resolve(&state, library.then(|| own.inner()), &path)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{path}: {e}")),
         _ => Ok(()),
     }
@@ -132,7 +142,7 @@ fn remove_file(path: String, state: State<Root>) -> Result<(), String> {
 
 #[tauri::command]
 fn launch_mgba(state: State<Root>) -> Result<(), String> {
-    let rom = resolve(&state, "build/game.gba")?;
+    let rom = resolve(&state, None, "build/game.gba")?;
     let program = std::env::var("MGBA").unwrap_or_else(|_| "mgba-qt".into());
     let mut child = Command::new(&program)
         .arg(rom)
@@ -149,6 +159,10 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Root::default())
+        .setup(|app| {
+            app.manage(Library(app.path().app_data_dir()?.join("library")));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![startup, smoke_done, pick_folder, open_root, list_dir, read_file, write_file, remove_file, launch_mgba])
         .run(tauri::generate_context!())
         .expect("failed to start Reverie Engine");

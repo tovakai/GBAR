@@ -125,6 +125,11 @@ function MapEditor({ m }: { m: GameMap }) {
     setBox(null); endMerge()
   }
   const addObject = (x: number, y: number) => { const id = slug('Object', m.objects.map((o) => o.id)), page = emptyPage(); change((d) => { d.objects.push({ id, name: `Object ${m.objects.length + 1}`, x, y, width: 1, height: 1, pages: [page] }) }); setTool('object'); select({ object: id, page: page.id, command: undefined }) }
+  const fetchObject = () => set({ piece: { mode: 'insert', kind: 'object', objects: m.objects, place: (r, merge) => {
+    const o = r.object!, taken = (x: number, y: number) => m.collision[y]![x] || m.objects.some((k) => x >= k.x && x < k.x + k.width && y >= k.y && y < k.y + k.height) // the free cell nearest to the middle
+    const free = m.collision.flatMap((row, y) => row.map((_, x): Cell => [x, y])).filter(([x, y]) => !taken(x, y)).sort(([a, b], [c, d]) => Math.hypot(a - m.width / 2, b - m.height / 2) - Math.hypot(c - m.width / 2, d - m.height / 2))[0] ?? [0, 0]
+    change((d) => { d.objects.push({ ...o, x: free[0], y: free[1] }) }, merge); setTool('object'); select({ object: o.id, page: o.pages[0]?.id, command: undefined })
+  } } })
   const object = m.objects.find((o) => o.id === sel.object)
   const forced = Object.keys(overrides).length
 
@@ -133,6 +138,7 @@ function MapEditor({ m }: { m: GameMap }) {
       {TOOLS.map(([t, label, k]) => <button type="button" key={t} className={tool === t ? 'on' : ''} title={`${label} (${k.toUpperCase()})`} onClick={() => setTool(t)}>{label}</button>)}
       <i /><span>Layer</span>{LAYERS.map((l, i) => <button type="button" key={l} className={layer === l ? 'on' : ''} title={`${l} (${i + 1})`} onClick={() => setLayer(l)}>{l}</button>)}
       <i /><button type="button" className={grid ? 'on' : ''} onClick={() => setGrid(!grid)}>Grid</button><button type="button" title="Zoom out" onClick={() => setZoom(Math.max(1, zoom - 1))}>−</button><span>{zoom}×</span><button type="button" title="Zoom in" onClick={() => setZoom(Math.min(5, zoom + 1))}>+</button>
+      {tool === 'object' && <button type="button" title="Inserts an object saved from another game" onClick={fetchObject}>Insert object…</button>}
       <i /><span>{hover ? `${hover[0]}, ${hover[1]}` : ''}</span>
       {hover && <button type="button" className="push" title="Uses the last cell you pointed at" onClick={() => play({ kind: 'map', id: m.id, x: hover[0], y: hover[1] })}>▶ Play from here</button>}
     </div>
@@ -202,7 +208,8 @@ function ObjectPanel({ m, o, change }: { m: GameMap; o: MapObject; change: Chang
     <section><h4>Object</h4>
       <Row label="Name"><Text value={o.name} onChange={(v) => obj((x) => { x.name = v }, 'name')} /></Row>
       <div className="two">{num('x', 'X', 0)}{num('y', 'Y', 0)}{num('width', 'Width', 1)}{num('height', 'Height', 1)}</div>
-      <button type="button" onClick={() => { change((d) => { d.objects = d.objects.filter((k) => k.id !== o.id) }); select({ object: undefined, command: undefined }) }}>Delete object</button>
+      <button type="button" onClick={() => { change((d) => { d.objects = d.objects.filter((k) => k.id !== o.id) }); select({ object: undefined, command: undefined }) }}>Delete object</button>{' '}
+      <button type="button" title="Saves this object with what it needs, to insert it in other games" onClick={() => set({ piece: { mode: 'save', from: { kind: 'object', map: m.id, id: o.id }, name: o.name } })}>Save for other games…</button>
     </section>
     <section><h4>States</h4><p className="hint">The last state whose condition holds is used. With none, the object is absent.</p>
       <div className="pagetabs">{o.pages.map((x, k) => <button type="button" key={x.id} className={x === g ? 'on' : ''} title={exprText(x.condition)} onClick={() => select({ page: x.id, command: undefined })}>{k + 1}</button>)}

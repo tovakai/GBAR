@@ -4,14 +4,15 @@ import { dirname, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { buildRom, compile } from './compiler.ts'
 import { exportTexts, importTexts } from './languages.ts'
-import { emptyProject } from './model.ts'
+import { copyProject, renameProject } from './library.ts'
 import { nodeFS, runtimeBin } from './node.ts'
 import { loadProject, saveProject } from './project-io.ts'
+import { STARTERS, starter } from './starters.ts'
 
 const [cmd, dir, ...rest] = process.argv.slice(2)
 const flag = (n: string) => { const i = rest.indexOf(n); return i < 0 ? undefined : rest[i + 1] }
 const usage = `Usage:
-  reverie new <folder> [--name "My Game"]
+  reverie new <folder> [--name "My Game"] [--template ${STARTERS.map((s) => s.id).join('|')}|<project folder>]
   reverie check <folder>
   reverie build <folder> [-o game.gba]
   reverie run <folder>             build, then open in mGBA
@@ -39,7 +40,9 @@ async function build(root: string, out: string | null): Promise<string | null> {
 if (cmd === 'new' && dir) {
   const fs = nodeFS(dir)
   if ((await fs.list('.')).length) throw new Error(`${dir} is not empty`)
-  await saveProject(fs, emptyProject(flag('--name') ?? dir.split('/').at(-1)!))
+  const name = flag('--name') ?? resolve(dir).split('/').at(-1)!, from = flag('--template') ?? 'empty', own = STARTERS.find((s) => s.id === from)
+  if (own) { const { project, files } = starter(own.id, name); await copyProject(project, async (f) => files.get(f)!, fs) }
+  else { const there = nodeFS(from), project = await loadProject(there); renameProject(project, name); await copyProject(project, (f) => there.read(f), fs) }
   console.log(`Created ${dir}`)
 } else if (cmd === 'check' && dir) await build(dir, null)
 else if (cmd === 'build' && dir) await build(dir, resolve(flag('-o') ?? `${dir}/build/game.gba`))

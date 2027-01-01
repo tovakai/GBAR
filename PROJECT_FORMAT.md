@@ -17,6 +17,7 @@ characters/<id>.json
 scenes/<id>.json
 maps/<id>.json        layers, walls, objects with states, variations
 build/                generated; do not commit
+.reverie/             backups made by the editor; not part of the project, kept out of Git
 ```
 
 ## Rules
@@ -87,6 +88,19 @@ What is not mentioned stays as it was. The step the song goes back to must set p
 sounds, stop the others, and start the sample of any voice that plays a different one at the end. Samples are mixed at
 18157 Hz without interpolation, so they should hold nothing above 9 kHz at the rate they are played. The song as a whole
 is brought to the usual loudness. A damaged file is an error, never a shorter song.
+
+## Backups
+
+`.reverie/backups/<time>.json` lists the files of one copy as `"path": ["sha256", bytes]`, with `time`, `reason`, `note`,
+`keep` and the project format of the files. The contents are in `.reverie/backups/objects/<sha256>`, once for each version
+of a file, exactly as it was on disk. To restore by hand, copy them back to their paths.
+
+## Library
+
+Templates and pieces are project folders with an `about.json`: `format` (1), `kind` (`project`, `scene`, `commands` or
+`object`), `name`, `time`, and `outside`, the scenes, maps and objects a piece refers to without containing them. The
+start scene of a piece is the piece itself; an object is the only one on the only map. They are upgraded like projects.
+The desktop editor keeps them in `~/.local/share/org.reverie.engine/library`, the browser version in `.library` among the projects.
 
 ## Versions
 

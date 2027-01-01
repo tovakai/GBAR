@@ -1,4 +1,5 @@
 /** Vertical event list with nested blocks, command palette and inspector. */
+import { reachableObjects } from './pieces.tsx'
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useFace } from './art.ts'
 import { NodeView } from './nodes.tsx'
@@ -42,16 +43,20 @@ export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Comm
   useEffect(() => { if (!boxes) root.current?.querySelector('.cmd.running')?.scrollIntoView({ block: 'nearest' }) }, [running, boxes])
   const current = selected ? locate(list, selected) : null
 
-  const insert = (c: Command) => {
+  const insertAll = (added: Command[], merge = '') => {
+    if (!added.length) return
     mutate((l) => {
       const target = slot && slotList(l, slot)
-      if (target) { target.splice(slot.index, 0, c); return }
+      if (target) { target.splice(slot.index, 0, ...added); return }
       const at = selected ? locate(l, selected) : null
-      if (at) at.list.splice(at.index + 1, 0, c); else l.push(c)
-    })
-    setSlot(null); select({ command: c.id })
+      if (at) at.list.splice(at.index + 1, 0, ...added); else l.push(...added)
+    }, merge)
+    setSlot(null); select({ command: added[0]!.id })
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.inspector [data-main-text]')?.focus())
   }
+  const insert = (c: Command) => insertAll([c])
+  const keep = () => { if (current) { const { tab, sel } = get(); set({ piece: { mode: 'save', from: { kind: 'commands', commands: current.list.slice(current.index), ...(tab === 'maps' ? { map: sel.map } : {}) }, name: COMMANDS.get(current.list[current.index]!.type)?.label ?? 'Commands' } }) } }
+  const fetchPiece = () => set({ piece: { mode: 'insert', kind: 'commands', objects: reachableObjects(), place: (r, merge) => insertAll(r.commands, merge) } })
   const nextLine = () => {
     const c = current?.list[current.index]; if (!c) return
     const n = createCommand(COMMANDS.get(c.type)!)
@@ -134,23 +139,24 @@ export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Comm
       {!list.length && <p className="hint">{empty}</p>}
       {boxes ? <NodeView list={list} mutate={mutate} selected={selected} running={running} row={row} gap={gap} slot={slot} onSlot={(s) => { setSlot(s); select({ command: undefined }); document.querySelector<HTMLInputElement>('#palette-search')?.select(); notify('Now pick a command') }} /> : render(list, null, [])}
     </div>
-    <Palette beside={!!beside} onAdd={(d) => insert(createCommand(d))} where={slot ? 'at the marked position' : current ? 'after the selected command' : 'at the end'} />
-    <Inspector list={list} mutate={mutate} onNext={nextLine} />
+    <Palette beside={!!beside} onAdd={(d) => insert(createCommand(d))} onPiece={fetchPiece} where={slot ? 'at the marked position' : current ? 'after the selected command' : 'at the end'} />
+    <Inspector list={list} mutate={mutate} onNext={nextLine} onKeep={keep} />
   </div>
 }
 
-function Palette({ onAdd, where, beside }: { onAdd(d: CommandDef): void; where: string; beside: boolean }) {
+function Palette({ onAdd, onPiece, where, beside }: { onAdd(d: CommandDef): void; onPiece(): void; where: string; beside: boolean }) {
   const [q, setQ] = useState('')
   const hits = COMMAND_LIST.filter((d) => d.label.toLowerCase().includes(q.toLowerCase()) && !(beside && besideProblem(d)))
   const groups = [...new Set(hits.map((d) => d.group))]
   return <div className="palette">
     <input type="search" id="palette-search" placeholder="Add command… ( / )" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { onAdd(hits[0]); setQ('') } if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
     <div className="hint">Adds {where}</div>
+    <button type="button" title="Inserts commands saved from another game" onClick={onPiece}>Insert saved…</button>
     {groups.map((g) => <div key={g} className="pgroup"><h4>{g}</h4>{hits.filter((d) => d.group === g).map((d) => <button type="button" key={d.type} className={`g-${g}`} onClick={() => onAdd(d)}>{d.label}</button>)}</div>)}
   </div>
 }
 
-function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; onNext(): void }) {
+function Inspector({ list, mutate, onNext, onKeep }: { list: Command[]; mutate: Mutate; onNext(): void; onKeep(): void }) {
   const id = useStore((s) => s.sel.command), result = useStore((s) => s.result), p = useProject(), face = useFace()
   const hit = id ? locate(list, id) : null, c = hit?.list[hit.index], def = c && COMMANDS.get(c.type)
   if (!c || !def) return <aside className="inspector"><p className="hint">Select a command to edit it.<br /><br />↑↓ select · Alt+↑↓ move · Ctrl+D duplicate · Ctrl+C/X/V copy, cut, paste · Del remove · drag to rearrange</p></aside>
@@ -170,6 +176,7 @@ function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; 
       <p className="hint">{lay.pages.length > 1 ? `${lay.pages.length} pages; the player presses A between them. ` : ''}Ctrl+Enter adds the next line.<br />Insert values with {'{variable_id}'}, and {'{pause 30}'}, {'{speed 4}'}, {'{color accent}'}, {'{color text}'}, {'{shake on}'}, {'{shake off}'}, {'{garble 30}'}, {'{garble off}'}. {'{cut}'} breaks the line off there, and the next command cuts in without a key.</p>
       {unsaid(String(c.text ?? '')) && <p className="hint">Never shown, because the line breaks off before: “{unsaid(String(c.text))}”</p>}
     </>}
+    <button type="button" title="Saves this command and, if you like, those after it, to insert them in other games" onClick={onKeep}>Save for other games…</button>
   </aside>
 }
 

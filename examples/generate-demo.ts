@@ -2,7 +2,7 @@
  *  ordinary project; nothing in the engine knows about this game. */
 import { rm } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { Canvas, mix, rng } from './draw.ts'
+import { Canvas, bust, mix, rng, sheet, type Look } from '../packages/core/src/draw.ts'
 import { MUSIC, SOUNDS } from './music.ts'
 import { encodePng } from '../packages/core/src/image.ts'
 import { nodeFS } from '../packages/core/src/node.ts'
@@ -62,60 +62,6 @@ const tiles = new Canvas(COLS * 16, Math.ceil(blocks.length / COLS) * 16)
 blocks.forEach(([, d], i) => tiles.cell((i % COLS) * 16, Math.floor(i / COLS) * 16, 16, 16, () => d(tiles)))
 
 // ---------------------------------------------------------------- walking sheets
-interface Look { hair: string; hairDark: string; skin: string; top: string; topDark: string; legs: string; long: boolean; cap?: string }
-function sheet(l: Look): Canvas {
-  const c = new Canvas(48, 128), K = '#141018'
-  for (let d = 0; d < 4; d++) for (let f = 0; f < 3; f++) c.cell(f * 16, d * 32, 16, 32, () => {
-    const bob = f ? 1 : 0, y = 9 + bob, side = d === 1 || d === 2
-    const la = f === 1 ? -2 : 0, lb = f === 2 ? -2 : 0
-    c.rect(side && f ? 3 : 4, 31, side && f ? 10 : 8, 1, '#181420') // on the ground, so that nobody floats
-    if (side) { // a stride: one leg ahead, one behind with the heel up, changing places
-      const ahead = d === 1 ? -1 : 1, leg = (way: number, color: string, up: number) => { for (let k = 0; k < 6 - up; k++) c.rect(7 + Math.round((way * (k + 1)) / 2), 24 + k, 3, 1, color); c.rect(7 + way * 3 + (way ? (ahead < 0 ? -1 : 0) : 0), 30 - up, way ? 4 : 3, 1, K) }
-      const far = mix(l.legs, '#000000', 0.35)
-      if (!f) { c.rect(6, 24, 3, 6, far); c.rect(8, 24, 3, 6, l.legs); c.rect(6, 30, 3, 1, K); c.rect(8, 30, 3, 1, K) } else { leg(f === 1 ? -ahead : ahead, far, f === 1 ? 1 : 0); leg(f === 1 ? ahead : -ahead, l.legs, f === 1 ? 0 : 1) }
-    }
-    else { c.rect(5, 24, 3, 6 + la, l.legs); c.rect(8, 24, 3, 6 + lb, l.legs); c.rect(5, 30 + la, 3, 1, K); c.rect(8, 30 + lb, 3, 1, K) }
-    c.rect(4, y + 9, 8, 8, l.top); c.rect(4, y + 15, 8, 2, l.topDark); c.rect(3, y + 10, 1, 5, l.topDark); c.rect(12, y + 10, 1, 5, l.topDark); c.px(3, y + 15, l.skin); c.px(12, y + 15, l.skin)
-    c.ellipse(8, y + 4.5, 5, 5, l.hair)
-    if (l.long) c.rect(3, y + 4, 10, 7, l.hair)
-    if (d === 0) { c.rect(4, y + 4, 8, 5, l.skin); c.rect(4, y + 3, 3, 2, l.hair); c.rect(10, y + 3, 2, 2, l.hair); c.rect(5, y + 6, 1, 2, K); c.rect(10, y + 6, 1, 2, K) }
-    if (d === 3) { c.rect(5, y + 2, 6, 1, l.hairDark); c.rect(4, y + 7, 8, 1, l.hairDark) }
-    if (d === 1) { c.rect(3, y + 4, 6, 5, l.skin); c.rect(3, y + 3, 6, 1, l.hair); c.rect(5, y + 6, 1, 2, K) }
-    if (d === 2) { c.rect(7, y + 4, 6, 5, l.skin); c.rect(7, y + 3, 6, 1, l.hair); c.rect(10, y + 6, 1, 2, K) }
-    if (l.cap) { c.rect(3, y, 10, 3, l.cap); c.rect(d === 1 ? 1 : d === 2 ? 5 : 3, y + 3, 10, 1, K) }
-  })
-  return c
-}
-
-// ---------------------------------------------------------------- standing sprites
-function bust(l: Look & { eye: string }, mood: 'neutral' | 'worried' | 'smile'): Canvas {
-  const c = new Canvas(80, 120), K = '#181018', shade = mix(l.skin, '#904050', 0.3)
-  if (l.long) { c.ellipse(40, 38, 26, 30, l.hairDark); c.rect(15, 38, 50, 38, l.hairDark) }
-  c.poly([[8, 120], [12, 88], [28, 76], [52, 76], [68, 88], [72, 120]], K)
-  c.poly([[10, 120], [14, 89], [29, 78], [51, 78], [66, 89], [70, 120]], l.top)
-  c.poly([[10, 120], [14, 89], [22, 84], [20, 120]], l.topDark); c.poly([[60, 120], [58, 84], [66, 89], [70, 120]], l.topDark)
-  c.rect(34, 64, 12, 14, shade); c.poly([[30, 77], [40, 90], [50, 77]], l.skin)
-  c.line(30, 77, 40, 90, l.topDark); c.line(50, 77, 40, 90, l.topDark)
-  c.ellipse(40, 44, 20, 24, K); c.ellipse(40, 44, 19, 23, l.skin)
-  c.ellipse(30, 55, 4, 2, mix(l.skin, '#e06060', 0.35)); c.ellipse(50, 55, 4, 2, mix(l.skin, '#e06060', 0.35))
-  for (const [x, s] of [[31, -1], [49, 1]] as const) {
-    if (mood === 'smile') { c.line(x - 4, 47, x, 44, K); c.line(x, 44, x + 4, 47, K); c.line(x - 4, 48, x, 45, K); c.line(x, 45, x + 4, 48, K) }
-    else { const h = mood === 'worried' ? 4.5 : 4; c.ellipse(x, 47, 4.5, h, '#f8f8f8'); c.ellipse(x, 47, 2.5, h - 0.5, l.eye); c.rect(x - 1, 46, 2, 3, K); c.px(x + 1, 45, '#f8f8f8'); c.rect(x - 4, 42, 9, 2, K) }
-    const by = 37
-    if (mood === 'worried') c.line(x + s * 5, by + 1, x - s * 4, by - 3, l.hairDark)
-    else c.line(x - 4, by, x + 4, by, l.hairDark)
-  }
-  c.px(40, 53, shade); c.px(41, 54, shade); c.px(40, 54, shade)
-  if (mood === 'neutral') c.rect(37, 60, 7, 1, '#803038')
-  if (mood === 'worried') { c.rect(38, 60, 5, 3, '#803038'); c.rect(39, 61, 3, 1, K) }
-  if (mood === 'smile') { c.line(35, 58, 38, 61, '#803038'); c.rect(38, 61, 5, 1, '#803038'); c.line(43, 61, 46, 58, '#803038') }
-  c.ellipse(40, 30, 22, 17, l.hair, (_, y) => y < 34)
-  c.poly([[18, 30], [18, 48], [24, 40], [30, 32], [38, 30], [52, 32], [58, 42], [62, 48], [62, 30]], l.hair)
-  if (l.long) { c.rect(16, 34, 5, 40, l.hair); c.rect(59, 34, 5, 40, l.hair); c.line(18, 36, 18, 72, l.hairDark); c.line(61, 36, 61, 72, l.hairDark) }
-  c.line(28, 18, 40, 15, mix(l.hair, '#ffffff', 0.35)); c.line(27, 20, 38, 17, mix(l.hair, '#ffffff', 0.35))
-  if (l.cap) { c.poly([[17, 28], [20, 10], [60, 10], [63, 28]], l.cap); c.rect(15, 26, 50, 4, K); c.rect(36, 16, 8, 6, '#e8c050'); c.rect(18, 24, 44, 2, mix(l.cap, '#000000', 0.4)) }
-  return c
-}
 const player: Look = { hair: '#584038', hairDark: '#38241c', skin: '#e8b898', top: '#c89838', topDark: '#906820', legs: '#38405c', long: false }
 const mira = { hair: '#a04030', hairDark: '#702820', skin: '#f0c8a8', top: '#386858', topDark: '#244840', legs: '#282838', long: true, eye: '#508850' }
 const ake = { hair: '#b0b0b8', hairDark: '#787884', skin: '#d8a888', top: '#304878', topDark: '#203054', legs: '#181c30', long: false, cap: '#283c68', eye: '#5888b0' }

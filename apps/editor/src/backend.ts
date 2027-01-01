@@ -5,6 +5,8 @@ export interface Backend {
   desktop: boolean
   recent(): Promise<string[]>
   open(path: string): Promise<ProjectFS>
+  /** Folder of the author's own templates and pieces, outside the projects. */
+  library: ProjectFS
   /** Desktop only: folder dialog; null when cancelled. */
   pick(): Promise<string | null>
   launchMgba(path: string): Promise<void>
@@ -18,6 +20,12 @@ const tauri = (): Backend => {
   const call = async <T>(cmd: string, args?: any, opt?: any): Promise<T> => {
     try { return await (await core).invoke<T>(cmd, args, opt) } catch (e) { throw new Error(String(e)) }
   }
+  const files = (library: boolean): ProjectFS => ({
+    list: (dir) => call('list_dir', { path: dir, library }),
+    read: async (p) => new Uint8Array(await call<ArrayBuffer>('read_file', { path: p, library })),
+    write: (p, data) => call('write_file', data, { headers: { path: encodeURIComponent(p), library: library ? '1' : '0' } }),
+    remove: (p) => call('remove_file', { path: p, library }),
+  })
   const key = 'reverie.recent'
   const list = (): string[] => { try { return JSON.parse(localStorage.getItem(key) ?? '[]') } catch { return [] } }
   return {
@@ -25,13 +33,9 @@ const tauri = (): Backend => {
     async open(path) {
       await call('open_root', { path })
       localStorage.setItem(key, JSON.stringify([path, ...list().filter((p) => p !== path)].slice(0, 8)))
-      return {
-        list: (dir) => call('list_dir', { path: dir }),
-        read: async (p) => new Uint8Array(await call<ArrayBuffer>('read_file', { path: p })),
-        write: (p, data) => call('write_file', data, { headers: { path: encodeURIComponent(p) } }),
-        remove: (p) => call('remove_file', { path: p }),
-      }
+      return files(false)
     },
+    library: files(true),
     launchMgba: () => call('launch_mgba'), startup: () => call('startup'), smokeDone: (ok, message) => call('smoke_done', { ok, message }),
   }
 }
@@ -42,14 +46,13 @@ const dev = (): Backend => {
     if (!r.ok) throw new Error((await r.text()) || r.statusText)
     return r
   }
+  const files = (project: string): ProjectFS => ({
+    list: async (d) => (await post('list', project, d)).json(), read: async (p) => new Uint8Array(await (await post('read', project, p)).arrayBuffer()),
+    write: async (p, data) => { await post('write', project, p, data) }, remove: async (p) => { await post('remove', project, p) },
+  })
   return {
     desktop: false, recent: async () => (await post('projects', '')).json(), pick: async () => null,
-    async open(project) {
-      return {
-        list: async (d) => (await post('list', project, d)).json(), read: async (p) => new Uint8Array(await (await post('read', project, p)).arrayBuffer()),
-        write: async (p, data) => { await post('write', project, p, data) }, remove: async (p) => { await post('remove', project, p) },
-      }
-    },
+    open: async (project) => files(project), library: files('.library'),
     startup: async () => [null, false], smokeDone: async () => {},
     launchMgba: async (project) => { await post('mgba', project) },
   }

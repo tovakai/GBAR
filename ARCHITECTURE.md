@@ -148,8 +148,14 @@ RAM and copied during VBlank. Large copies go through a queue with a byte budget
 
 `store.ts` holds one immutable project; `edit()` is the only way to change it and provides undo,
 autosave (changed files only) and background checking. `backend.ts` hides Tauri versus browser. The Rust
-shell only does file access confined to the opened folder, folder dialogs, and starting mGBA. The
+shell only does file access confined to the opened folder and the library folder, folder dialogs, and starting mGBA. The
 browser version's file access exists only in the Vite development server, on 127.0.0.1.
+
+`backup.ts` copies a project through the same `ProjectFS`. Files are stored by checksum before the list that names them,
+so an interrupted copy is never listed, and restoring reads and checks everything before it writes. The first copy of a
+session holds the files as read, before any upgrade. Copies run in the same queue as saves. `pieces.ts` finds every
+reference through the field kinds of the command registry, so new commands need nothing extra there. `starters.ts` makes the
+built-in templates, pictures included, with `draw.ts`.
 
 ## Extending
 

@@ -5,6 +5,8 @@ import { EventEditor } from './events.tsx'
 import { ScriptEditor } from './script.tsx'
 import { GraphTools, StoryGraphView } from './graph.tsx'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
+import { TemplateForm } from './pieces.tsx'
+import { BackupList } from './backups.tsx'
 import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, useProject, useStore } from './store.ts'
 
 export function SideList({ title, items, selected, onSelect, onAdd, onDelete, onRename, extra }: { title: string; items: { id: string; name: string }[]; selected?: string; onSelect(id: string): void; onAdd?(): void; onDelete(id: string): void; onRename(id: string, name: string): void; extra?: ReactNode }) {
@@ -25,9 +27,9 @@ export function StoryTab() {
   const add = () => { const n = slug('Scene', p.scenes.map((s) => s.id)); edit((d) => { d.scenes.push({ id: n, name: `Scene ${p.scenes.length + 1}`, commands: [] }) }); select({ scene: n, command: undefined }) }
   const view = useStore((s) => s.storyView), tabs = <div className="segment">{(['list', 'nodes', 'script', 'graph'] as const).map((v) => <button type="button" key={v} className={view === v ? 'on' : ''} onClick={() => set({ storyView: v })}>{{ list: 'Events', nodes: 'Nodes', script: 'Screenplay', graph: 'Graph' }[v]}</button>)}</div>
   return <div className="cols">
-    <SideList title="Scenes" items={p.scenes} selected={id} onSelect={(x) => select({ scene: x, command: undefined })} onAdd={add} onDelete={(x) => edit((d) => { d.scenes = d.scenes.filter((s) => s.id !== x); delete d.graph[`scene/${x}`] })} onRename={(x, name) => edit((d) => { d.scenes.find((s) => s.id === x)!.name = name }, `scene.${x}.name`)} />
+    <SideList title="Scenes" items={p.scenes} selected={id} onSelect={(x) => select({ scene: x, command: undefined })} onAdd={add} onDelete={(x) => edit((d) => { d.scenes = d.scenes.filter((s) => s.id !== x); delete d.graph[`scene/${x}`] })} extra={<button type="button" title="Insert a scene saved from another game" onClick={() => set({ piece: { mode: 'insert', kind: 'scene', objects: p.maps.flatMap((m) => m.objects), place: (r) => select({ scene: r.scene, command: undefined }) } })}>Insert…</button>} onRename={(x, name) => edit((d) => { d.scenes.find((s) => s.id === x)!.name = name }, `scene.${x}.name`)} />
     {view === 'graph' ? <main className="story"><div className="toolbar">{tabs}<span className="push" /><GraphTools /></div><StoryGraphView /></main> : scene ? <main className="story">
-      <div className="toolbar">{tabs}<b>{scene.name}</b>{p.meta.startScene === scene.id ? <span className="pill">Game starts here</span> : <button type="button" onClick={() => edit((d) => { d.meta.startScene = scene.id })}>Start the game here</button>}<button type="button" className="push" onClick={() => play({ kind: 'scene', id: scene.id })}>▶ Play scene</button></div>
+      <div className="toolbar">{tabs}<b>{scene.name}</b>{p.meta.startScene === scene.id ? <span className="pill">Game starts here</span> : <button type="button" onClick={() => edit((d) => { d.meta.startScene = scene.id })}>Start the game here</button>}<button type="button" className="push" title="Saves this scene with what it needs, to insert it in other games" onClick={() => set({ piece: { mode: 'save', from: { kind: 'scene', id: scene.id }, name: scene.name } })}>Save for other games…</button><button type="button" onClick={() => play({ kind: 'scene', id: scene.id })}>▶ Play scene</button></div>
       {view === 'script' ? <ScriptEditor key={scene.id} scene={scene} /> : <EventEditor key={scene.id} nodes={view === 'nodes'} list={scene.commands} empty="This scene is empty. Pick Dialogue or Narration on the right to start writing." mutate={(fn, merge) => edit((d) => { const s = d.scenes.find((x) => x.id === scene.id); if (s) fn(s.commands) }, merge)} />}
     </main> : <main className="story"><div className="toolbar">{tabs}</div><div className="blank"><p>Select or create a scene.</p></div></main>}
   </div>
@@ -254,6 +256,8 @@ export function SettingsTab() {
     <h3>Saving</h3>
     <Row label="Save slots (1–6)"><Num min={1} max={6} value={m.saves.slots} onChange={(v) => change((x) => { x.saves.slots = Math.max(1, Math.min(6, v)) }, 'slots')} /></Row>
     <p className="hint">Use the commands Save game, Load game and Check save in a scene. A common setup is a START scene with a choice that saves, and a first scene that offers to continue.</p>
+    <TemplateForm />
+    <BackupList />
   </main>
 }
 

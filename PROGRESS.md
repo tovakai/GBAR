@@ -106,13 +106,23 @@ All of it with rain, waves, filters, shaking and every transition: 59/68 lines, 
 three flashes or blackouts within a second give warnings; flashes spread over several scenes or events are not counted.
 Maps that fill the screen now continue beyond their edges, so waves and sliding show no black there.
 
+**Backups.** Made on opening, at most every 10 minutes (5 to 60) while working, before an upgrade and before restoring;
+also by hand with a name. Tested: each file version is stored once; restoring gives back every byte and can itself be
+undone; a damaged copy is refused before anything is written; a project that no longer opens offers its copies; thinning
+leaves about 100 copies after a year. In Chromium: comparing, one scene back with undo, everything back, a broken map file.
+The desktop self-test makes a copy and compares it.
+
+**Templates and pieces.** Four starters, each played to its end in mGBA with the same pictures as in the preview. Own
+templates; scenes, commands and map objects saved with what they need and inserted in other games in one undo step.
+Tested: variables renamed in conditions, calculations and texts; equal pictures shared, different ones with the same name
+kept apart; missing expressions added to a character; translations; references that lead nowhere become errors; a chest
+inserted twice works in mGBA; the library is upgraded with the project format.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
 
 ## Not implemented
-
-Backups, templates. The editor shows no controls for these.
 
 Every command in the specification now exists. *Change map* without the player hides the player; the author moves
 back with a second *Change map*, since the previous place is not remembered.
@@ -143,6 +153,10 @@ back with a second *Change map*, since the previous place is not remembered.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
 - Projects are upgraded to format 15 on their next save; older copies of the editor then refuse to open them.
+- Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
+- Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
+  Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
+  undone stay in `assets/`. Deleting from the library leaves an empty folder.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -160,4 +174,5 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Backups and templates.
+1. Full budget analyser (sprites per scanline), a list of where a variable is used.
+2. Packaging (AUR) and an author guide.

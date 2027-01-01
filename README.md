@@ -29,12 +29,16 @@ npm run desktop                          # desktop editor (first start compiles 
 npm run editor                           # same editor in a browser, http://127.0.0.1:5199, projects in examples/
 npm run demo                             # build the demo to build/last-tram.gba
 npm run reverie -- new my-game           # command line: new, check, build, run
+npm run reverie -- new my-story --template novel   # or map, both, or the folder of another project
 npm run reverie -- run examples/last-tram
 ```
 
 In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
 
 ### A first game
+
+A new project can start empty, as a small visual novel, as a map to walk around in, or as both. The last three are
+complete little games with pictures to replace. To begin with nothing:
 
 1. **Assets:** drop in images. Say what each one is: picture, character sprite, walking sheet or tileset.
 2. **Characters:** create one and give it expressions from your sprites.
@@ -78,7 +82,13 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
     at most three flashes a second. That is a precaution, not a medical test of your game.
 16. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
-17. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+17. **Backups** are made by themselves, when you open a project and while you work. Project Settings lists them with what has
+    changed since; bring back one scene, map or character, or everything. They are in the project folder
+    (`.reverie/backups`), so they do not help if the disk fails: copy the project elsewhere too.
+18. **For other games:** *Save for other games* keeps a scene, a command with those after it, or a map object, with the
+    pictures, characters and variables it needs. *Insert* puts it into any project and asks what should stand for them
+    there. *Save as template* in Project Settings keeps a whole project for new ones to start from.
+19. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

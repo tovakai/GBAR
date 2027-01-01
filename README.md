@@ -38,7 +38,8 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
 
 1. **Assets:** drop in images. Say what each one is: picture, character sprite, walking sheet or tileset.
 2. **Characters:** create one and give it expressions from your sprites.
-3. **Story:** pick commands on the right. In a text box, Ctrl+Enter starts the next line.
+3. **Story:** pick commands on the right. In a text box, Ctrl+Enter starts the next line. The stage beside the list
+   shows the screen at the selected command; drag characters there, and add people and backgrounds.
 4. **Maps:** paint tiles, mark walls, double-click with the Objects tool to place things to interact with.
    An object can have several *states*, and a map several *variations*, chosen by conditions.
 5. **Saving:** make a scene with a choice that runs *Save game*, and select it as the START menu in Project

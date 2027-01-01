@@ -124,6 +124,8 @@ export async function buildGame(launch: boolean) {
     notify(`Built build/game.gba (${(rom.length / 1024).toFixed(0)} KiB)${launch ? ' and opened it in mGBA' : ''}`)
   } finally { set({ building: false }) }
 }
+/** Compiles something other than the open project, with its files and test values. */
+export const compileOther = (p: Project) => compile(p, { readAsset, cache, overrides: state.overrides })
 export const play = (t: Omit<PlayTarget, 'token'>) => set({ play: { ...t, token: Date.now() } })
 
 // --- Navigation -------------------------------------------------------------

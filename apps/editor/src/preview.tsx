@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { KEY, RUNTIME_ERRORS, Simulator, commandAt, type CompileResult } from '@reverie/core'
 import wasmUrl from '@reverie/core/runtime/runtime.wasm?url'
+import { StageView } from './stage.tsx'
 import { Speaker } from './audio.ts'
 import { compileNow, get, notify, play, set, useProject, useStore } from './store.ts'
 
@@ -25,7 +26,7 @@ const cartridges = new Map<string, Uint8Array>()
 
 export function Preview() {
   const path = useStore((s) => s.path)
-  const target = useStore((s) => s.play), p = useProject()
+  const target = useStore((s) => s.play), p = useProject(), composing = useStore((s) => (s.tab === 'story' && s.storyView === 'list' ? s.sel.scene : undefined))
   const canvas = useRef<HTMLCanvasElement>(null), held = useRef(0), pressed = useRef(0), pausedRef = useRef(false), stepOnce = useRef(false), erased = useRef(false), sim = useRef<Simulator | null>(null)
   const [muted, setMuted] = useState(() => localStorage.getItem('reverie.muted') === '1'), volume = useRef(1)
   volume.current = muted ? 0 : 1
@@ -72,6 +73,7 @@ export function Preview() {
     // The running game keeps the project it was started with; restart to pick up edits.
   }, [target])
 
+  if (!target && composing && p.scenes.some((s) => s.id === composing)) return <StageView key={composing} scene={composing} />
   if (!target) return <section className="preview idle"><button type="button" className="primary" onClick={() => play({ kind: 'start' })}>▶ Play from start</button></section>
   const names = target.kind === 'scene' ? p.scenes.find((s) => s.id === target.id)?.name : target.kind === 'map' ? p.maps.find((m) => m.id === target.id)?.name : 'start'
   return <section className="preview">

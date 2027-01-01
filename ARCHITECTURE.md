@@ -49,6 +49,11 @@ command JSON → registry entry's compile() → IR (ir.ts) → bytecode → vm.c
 its palette, inspector and reference checks from the same entry. The planned node editor and
 screenplay view must produce the same command lists or the same IR.
 
+The scene composer (`stage.ts`) works out what is on screen at a command without playing, and which command is
+responsible for each part. It draws that as a tiny game in the real runtime (about 3 ms), and edits the responsible
+command. Where branches disagree it assumes the first and says so. A new command that changes the picture, the
+characters or the text box needs a case in `stageAt`; `tests/stage.test.ts` compares the result with the running game.
+
 The screenplay view (`screenplay.ts`) is text made from the command list, never stored. Commands without a text form are
 `[[… #id]]` lines pointing at the original. Edited lines keep their ids, because saved games refer to them.
 

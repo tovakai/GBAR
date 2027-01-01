@@ -6,7 +6,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 |---|---|
 | 1. Hardware proof of concept | done, verified in mGBA |
 | 2. Minimal usable editor | done, verified end to end |
-| 3. Narrative authoring | started: story graph, screenplay view, object states, map variations, variable manager with usage counts, compound conditions |
+| 3. Narrative authoring | started: story graph, screenplay view, scene composer, object states, map variations, variable manager with usage counts, compound conditions |
 | 4. Production features | started: saving, audio, picture conversion, basic budget report |
 | 5. Refinement | started: demo game, automated tests |
 
@@ -14,7 +14,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 
 1. ~~Story graph~~ done
 2. ~~Screenplay view~~ done for scenes; not for map objects
-3. Scene composer on the real preview renderer
+3. ~~Scene composer~~ done for scenes; not over maps
 4. Node editor for logic, producing the same IR
 5. Remaining commands: replace tile, pan camera, show/hide object, jump, parallel events
 6. Debugging: named test presets, execution history, visited branches, list of variable uses

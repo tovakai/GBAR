@@ -29,13 +29,17 @@ mGBA's recorded output matches the preview (similarity above 0.97 per quarter se
 **Screenplay view (milestone 3).** Scenes as text and back. All demo scenes and events and 3000 random lists survive
 unchanged; typed in Chromium. Unfinished text is marked, kept while the editor is open, and not applied.
 
+**Scene composer (milestone 3).** The stage shows the screen at the selected command; characters can be dragged,
+nudged, added, moved, hidden and given expressions, and backgrounds chosen. Its picture is identical to the running
+game at all 13 comparable lines of the demo and 211 lines of random scenes. Used in Chromium by a test.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
 
 ## Not implemented
 
-Node editor, scene composer, UI designer, effects beyond fade, flash
+Node editor, UI designer, effects beyond fade, flash
 and shake, localisation, backups, templates. The editor shows no controls for these.
 
 Commands from the specification still missing: change character layer, jump to event, change
@@ -46,11 +50,14 @@ collision, replace tile, change map without the player, pan camera, follow chara
 - Not tested on a physical GBA, including SRAM. The "If saving failed" branch (no save memory) has no automated test.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
+- The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
+  choice options always. The screenplay view has no stage.
+- A scene that returns to a map stops with “Missing resource reference” when played alone with *Play scene*.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
 - Projects are upgraded to format 3 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
-- A fifth simultaneous character is a runtime error in the preview, not a compile-time one.
+- A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
 - Movement is grid based with four directions. No smooth or diagonal movement.
 - Other objects stand still while a script runs, unless told to walk.
 - Potential endless loops are detected only for `while`/`forever` blocks, not for scenes that jump to each other.
@@ -64,6 +71,5 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Scene composer on the preview renderer.
-2. Remaining commands (list above), test presets and execution history.
-3. Test the demo, including saving and sound, on a flash cartridge.
+1. Remaining commands (list above), test presets and execution history.
+2. Test the demo, including saving and sound, on a flash cartridge.

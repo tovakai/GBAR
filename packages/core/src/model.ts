@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 5
+export const PROJECT_VERSION = 6
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -20,6 +20,9 @@ export interface ProjectMeta {
   player: { sheet: string | null; speed: number }
   text: { framesPerChar: number }
   theme: Theme
+  ui: UiLayout
+  /** Shown when the game starts and after it ends. Null: the first scene starts at once. */
+  title: TitleScreen | null
   /** Number of save slots. Fewer slots leave more room in each. */
   saves: { slots: number }
   /** Scene that runs when START is pressed while exploring. */
@@ -29,6 +32,25 @@ export interface Theme { box: string; text: string; shadow: string; border: stri
 export const DEFAULT_THEME: Theme = {
   box: '#181828', text: '#f0f0e8', shadow: '#383850', border: '#7878a0', outline: '#080810', accent: '#f8c860', selection: '#303058',
 }
+
+export type Side = 'left' | 'center' | 'right'
+export const SIDES: Side[] = ['left', 'center', 'right']
+export const FRAMES = ['double', 'single', 'rounded', 'none'] as const
+/** Positions and sizes in tiles of 8 pixels on a screen of 30 by 20; padding in pixels. */
+export interface UiLayout {
+  box: { x: number; y: number; width: number; height: number; padX: number; padY: number }
+  frame: (typeof FRAMES)[number]; name: Side; menu: Side
+}
+export const DEFAULT_UI: UiLayout = { box: { x: 0, y: 14, width: 30, height: 6, padX: 10, padY: 6 }, frame: 'double', name: 'left', menu: 'right' }
+export interface TitleScreen {
+  picture: string | null; music: string | null
+  /** Empty when the picture already shows the name. */
+  heading: string; headingSize: 1 | 2; headingY: number; menuY: number
+  newGame: string; continueGame: string
+  /** With several save slots: the word before each number, and the way back. */
+  slot: string; back: string
+}
+export const newTitle = (heading: string): TitleScreen => ({ picture: null, music: null, heading, headingSize: 2, headingY: 3, menuY: 13, newGame: 'New game', continueGame: 'Continue', slot: 'Save', back: 'Back' })
 
 export interface Variable { id: string; name: string; kind: 'flag' | 'number' | 'enum'; initial: number; values?: string[]; note?: string
   /** Shared by all save slots and kept when the game restarts. */
@@ -113,7 +135,7 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME },
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), title: null,
       saves: { slots: 3 }, menuScene: null,
     },
     variables: [], characters: [], maps: [], assets: [], tests: [], graph: {},

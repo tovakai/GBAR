@@ -9,7 +9,7 @@ interface Exports {
   memory: WebAssembly.Memory; __heap_base: WebAssembly.Global
   rv_boot(p: number): void; rv_frame(k: number): void; rv_render(): number; rv_debug_ptr(): number; rv_vars_ptr(): number; rv_sram_ptr(): number; rv_touch_vars(): void; rv_audio_ring(): number; rv_audio_mixed(): number; rv_trace(): number; rv_traced(): number
 }
-export interface DebugState { frame: number; mode: 'narrative' | 'explore'; scriptActive: boolean; error: number; pc: number; map: number; picture: number; x: number; y: number; maxOps: number }
+export interface DebugState { frame: number; mode: 'narrative' | 'explore'; scriptActive: boolean; /** The player is choosing from a menu. */ choosing: boolean; error: number; pc: number; map: number; picture: number; x: number; y: number; maxOps: number }
 
 /** `top` is the top of the stack before the operation: the value stored or tested. */
 export interface TraceItem { pc: number; op: number; top: number }
@@ -56,7 +56,7 @@ export class Simulator {
   render(): Uint8ClampedArray { return new Uint8ClampedArray(this.x.memory.buffer, this.x.rv_render(), 240 * 160 * 4) }
   debug(): DebugState {
     const d = new DataView(this.x.memory.buffer, this.x.rv_debug_ptr())
-    return { frame: d.getUint32(4, true), mode: d.getUint8(8) ? 'explore' : 'narrative', scriptActive: !!d.getUint8(9), error: d.getUint8(11), pc: d.getUint32(12, true),
+    return { frame: d.getUint32(4, true), mode: d.getUint8(8) ? 'explore' : 'narrative', scriptActive: !!d.getUint8(9), choosing: d.getUint8(10) === 3, error: d.getUint8(11), pc: d.getUint32(12, true),
       map: d.getUint16(16, true), picture: d.getUint16(18, true), x: d.getInt16(20, true), y: d.getInt16(22, true), maxOps: d.getUint32(28, true) }
   }
   getVar(i: number): number { return new DataView(this.x.memory.buffer).getInt32(this.x.rv_vars_ptr() + i * 4, true) }

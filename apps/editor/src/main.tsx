@@ -8,7 +8,9 @@ import { Preview, selfTest } from './preview.tsx'
 import { buildGame, closeProject, errorsOf, get, guard, openProject, play, playSetup, redo, save, set, undo, useStore, type Tab } from './store.ts'
 import './styles.css'
 
-const TABS: [Tab, string, () => React.JSX.Element][] = [['story', 'Story', StoryTab], ['maps', 'Maps', MapsTab], ['characters', 'Characters', CharactersTab], ['assets', 'Assets', AssetsTab], ['audio', 'Audio', AudioTab], ['variables', 'Variables', VariablesTab], ['settings', 'Project Settings', SettingsTab], ['build', 'Build and Test', BuildTab]]
+import { InterfaceTab } from './interface.tsx'
+
+const TABS: [Tab, string, () => React.JSX.Element][] = [['story', 'Story', StoryTab], ['maps', 'Maps', MapsTab], ['characters', 'Characters', CharactersTab], ['assets', 'Assets', AssetsTab], ['audio', 'Audio', AudioTab], ['variables', 'Variables', VariablesTab], ['ui', 'Interface', InterfaceTab], ['settings', 'Project Settings', SettingsTab], ['build', 'Build and Test', BuildTab]]
 
 function Welcome() {
   const [recent, setRecent] = useState<string[]>([]), [name, setName] = useState('My Game')

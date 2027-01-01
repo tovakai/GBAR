@@ -42,10 +42,10 @@ test('story graph, START menu and saving in the editor', { skip: present ? false
     // A game saved in the preview is offered again after a restart, until it is erased.
     await p.click('role=tab[name=/^Variables/]'); assert.equal(await p.locator('tr', { hasText: 'been_here' }).getByLabel('Keep after restart').isChecked(), true)
     await p.click('role=tab[name=/^Story/]'); await p.click('.side li:has-text("START menu")'); await p.click('.segment >> text=Events'); await p.click('text=▶ Play scene')
-    const live = p.locator('.live tr', { hasText: 'A saved game exists' }).locator('input'), screen = p.getByTestId('screen')
+    const screen = p.getByTestId('screen'), title = async () => { await p.waitForTimeout(1200); return screen.evaluate((c: HTMLCanvasElement) => c.toDataURL()) }
     await screen.waitFor(); await p.waitForTimeout(400); await screen.press('ArrowDown', { delay: 60 }); await screen.press('KeyZ', { delay: 60 }); await p.waitForTimeout(600)
-    await p.click('button:text-is("▶ Play")'); await p.waitForFunction(() => [...document.querySelectorAll('.live tr')].some((r) => r.textContent!.includes('A saved game exists') && r.querySelector('input')!.value === '1'))
-    await p.click('text=Erase saves'); await p.waitForTimeout(700); assert.equal(await live.inputValue(), '0')
+    await p.click('button:text-is("▶ Play")'); const offered = await title(); await p.click('text=Restart'); assert.equal(await title(), offered, 'the title stands still')
+    await p.click('text=Erase saves'); assert.notEqual(await title(), offered, 'Continue is gone')
     await p.click('role=tab[name=/^Project Settings/]'); await p.screenshot({ path: join(repo, 'build/settings.png') })
     assert.deepEqual(problems, [])
   } finally { await browser.close(); server.kill(); await rm(dir, { recursive: true, force: true }) }

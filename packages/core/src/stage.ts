@@ -17,6 +17,8 @@ export interface Stage {
   slots: (Actor | null)[]
   /** Commands whose text is still showing. */
   box: Command[]
+  /** Large text, which replaces the dialogue box. */
+  caption: Command | null
   /** Shown with all its options, also those with a condition. */
   choice: Command | null
   /** Faded out, which the composer ignores so that there is something to see. */
@@ -57,17 +59,18 @@ export function stageAt(p: Project, scene: string, target?: string): Stage {
       case 'say': case 'narration': {
         const who = !c.expression ? null : s.slots.find((x) => x?.character === c.speaker)
         if (who) { who.expression = c.expression as string; who.look = at }
-        s.box = c.append ? [...s.box, c] : [c]; break
+        s.box = c.append ? [...s.box, c] : [c]; s.caption = null; break
       }
       case 'choice': s.choice = c; break
-      case 'hideBox': s.box = []; break
+      case 'caption': s.box = []; s.caption = c; break
+      case 'hideBox': s.box = []; s.caption = null; break
       case 'background':
-        if (c.transition === 'fade') { s.box = []; s.dark = false }
+        if (c.transition === 'fade') { s.box = []; s.caption = null; s.dark = false }
         if (!c.keepCharacters) s.slots.fill(null)
         s.picture = (c.picture as string) || ''; s.background = at; s.map = false; s.known = true; break
       case 'enterNarrative': s.picture = ''; s.background = null; s.map = false; s.known = true; break
       case 'changeMap': case 'enterExploration':
-        if (c.transition === 'fade') { s.box = []; s.dark = false }
+        if (c.transition === 'fade') { s.box = []; s.caption = null; s.dark = false }
         if (c.type === 'changeMap' || !s.map) s.slots.fill(null)
         s.picture = ''; s.background = null; s.map = s.known = true; break
       case 'fade': s.dark = c.direction !== 'in'; break
@@ -117,7 +120,7 @@ export function stageAt(p: Project, scene: string, target?: string): Stage {
     ends.next.push(s)
     return ends
   }
-  const blank: Stage = { known: false, map: false, picture: '', background: null, slots: Array(MAX_ACTORS).fill(null), box: [], choice: null, dark: false, unsure: [], tooMany: [] }
+  const blank: Stage = { known: false, map: false, picture: '', background: null, slots: Array(MAX_ACTORS).fill(null), box: [], caption: null, choice: null, dark: false, unsure: [], tooMany: [] }
   const e = run(root, blank, scene, [])
   return found ?? e.next[0] ?? blank
 }
@@ -129,7 +132,7 @@ export function stageProject(p: Project, s: Stage): Project {
   let n = 0
   const add = (type: string, fields: object, id = `stage_${n++}`) => { const c: Command = { id, type }; for (const f of COMMANDS.get(type)!.fields) c[f.key] = structuredClone(f.default); list.push(Object.assign(c, fields, { id })) }
   const kinds = new Map(p.assets.map((a) => [a.id, a.kind]))
-  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme }
+  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui }
   q.assets = p.assets; q.characters = p.characters; q.variables = p.variables
   add('background', { picture: kinds.get(s.picture) === 'picture' ? s.picture : '', transition: 'cut' })
   for (const a of s.slots) {
@@ -137,6 +140,7 @@ export function stageProject(p: Project, s: Stage): Project {
     if (a && e && kinds.get(e.asset) === 'sprite') add('showCharacter', { character: a.character, expression: a.expression, position: 'custom', x: a.x, y: a.y, layer: a.layer })
   }
   add('textSpeed', { speed: 0 })
+  if (s.caption) add('caption', { text: s.caption.text, size: s.caption.size, y: s.caption.y })
   const box = s.box.filter((c) => c.type === 'narration' || p.characters.some((x) => x.id === c.speaker))
   box.forEach((c, i) => add(c.type, { ...c, expression: '', append: i > 0, noWait: i < box.length - 1 || !!s.choice, text: String(c.text ?? '').replace(/\{(?:pause|speed)[^}]*\}/g, '') }, i === box.length - 1 && !s.choice ? LAST : undefined))
   if (s.choice) add('choice', { options: (s.choice.options as { text: string }[]).map((o) => ({ text: o.text, condition: null, commands: [] })) }, LAST)
@@ -154,5 +158,19 @@ export async function stagePicture(wasm: Uint8Array, built: CompileResult): Prom
     if (there) settle++
     sim.step(!there && i % 4 === 3 ? KEY.A : 0) // earlier pages of a continued text
   }
+  return new Uint8ClampedArray(sim.render())
+}
+
+/** A game that shows nothing but the title screen of `p`. Compile with `sampleTitle`. */
+export function titleProject(p: Project): Project {
+  const q = emptyProject('Title')
+  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, saves: p.meta.saves, title: p.meta.title && { ...p.meta.title, music: null } }
+  q.assets = p.assets; q.variables = p.variables
+  return q
+}
+export async function titlePicture(wasm: Uint8Array, built: CompileResult): Promise<Uint8ClampedArray> {
+  if (!built.pack) throw new Error(built.diagnostics.find((d) => d.severity === 'error')?.message ?? 'The title screen cannot be drawn')
+  const sim = await Simulator.create(wasm, built.pack)
+  for (let i = 0; i < 40; i++) sim.step()
   return new Uint8ClampedArray(sim.render())
 }

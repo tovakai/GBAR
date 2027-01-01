@@ -41,6 +41,12 @@ results are kept in saves. A save made with the previous version loads (tried on
 executed commands with results (value stored, option chosen, condition true or not), ✓ on commands that have run, and a
 count per scene and map. Used in Chromium by a test. The runtime on the cartridge is unchanged by it.
 
+**Interface designer (milestone 4, first part).** Place, size, padding, frame and colours of the dialogue box; side of names
+and menus; a title screen with picture, music, name, *New game* and *Continue* (with a list when there are several save
+slots); the command *Large text*. Four layouts, large text and the title are compared with mGBA; the tab is used in
+Chromium by a test. Fixed on the way: a menu of six very wide options wrote past the text buffer. Menus are now checked
+by the compiler. Drawing text from fast memory reduced dropped frames in the demo playthrough from 4 to 1.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -60,6 +66,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
   choice options always. The screenplay view has no stage.
+- The title screen has one menu with fixed entries. B does not go back in menus. Large text is one line.
 - History and ✓ marks exist only in the preview, not for games run in mGBA, and are forgotten when the project is closed.
   History keeps the last 500 entries and shows 60. *Keep as setup* returns to the start of a scene, not to the exact line.
 - *Play scene* starts on the first map that leads to the scene, beside the object that runs it. Another place cannot be chosen.
@@ -67,7 +74,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 5 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 6 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -85,4 +92,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 ## Next
 
 1. Test the demo, including saving and sound, on a flash cartridge.
-2. UI designer; localisation; node editor for logic.
+2. Rest of the UI designer (dialogue history, skipping read text, auto-advance, fonts); localisation; node editor for logic.

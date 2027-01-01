@@ -8,7 +8,7 @@ import { encodePng } from '../packages/core/src/image.ts'
 import { nodeFS } from '../packages/core/src/node.ts'
 import { saveProject } from '../packages/core/src/project-io.ts'
 import { COMMANDS } from '../packages/core/src/commands.ts'
-import { DEFAULT_THEME, LAYERS, PROJECT_VERSION, type Command, type Direction, type Expr, type GameMap, type MapObject, type ObjectPage, type Project, type Trigger } from '../packages/core/src/model.ts'
+import { DEFAULT_THEME, DEFAULT_UI, LAYERS, PROJECT_VERSION, type Command, type Direction, type Expr, type GameMap, type MapObject, type ObjectPage, type Project, type Trigger } from '../packages/core/src/model.ts'
 
 const root = fileURLToPath(new URL('./last-tram', import.meta.url))
 await rm(root, { recursive: true, force: true })
@@ -303,8 +303,6 @@ const scenes = [
     ),
   ] },
   { id: 'opening', name: 'Opening', commands: [
-    c('checkSave', { slot: 1, variable: 'has_save' }),
-    cond(v('has_save'), [choice(['Continue', [c('loadGame', { slot: 1 })]], ['Begin again', []])]),
     c('fade', { direction: 'out', frames: 0 }), c('background', { picture: 'apartment_night', transition: 'cut' }), c('playMusic', { music: 'night', frames: 0 }), c('wait', { frames: 20 }), c('fade', { direction: 'in', frames: 50 }),
     cond(v('been_here'), [tell('The clock had stopped three hours ago.{pause 30} Again.')], [tell('The clock had stopped three hours ago.')]), tell('I only noticed when the silence woke me.'),
     c('showCharacter', { character: 'mira', expression: 'neutral', position: 'right', entrance: 'from right' }),
@@ -355,12 +353,12 @@ const scenes = [
 
 const flag = (id: string, name: string) => ({ id, name, kind: 'flag' as const, initial: 0 })
 const project: Project = {
-  meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, saves: { slots: 1 }, menuScene: 'menu' },
+  meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: { ...DEFAULT_UI, menu: 'center' }, title: { picture: 'empty_street', music: null, heading: 'The Last Tram', headingSize: 2, headingY: 3, menuY: 12, newGame: 'Begin', continueGame: 'Continue', slot: 'Save', back: 'Back' }, saves: { slots: 1 }, menuScene: 'menu' },
   variables: [
     flag('kept_photo', 'Kept the photograph (hidden)'), flag('talked_to_mira', 'Talked to Mira'), flag('mira_knows', 'Told Mira about the photograph'), flag('power_on', 'Power restored'),
     flag('switch_left', 'Left switch up'), flag('switch_middle', 'Middle switch up'), flag('switch_right', 'Right switch up'), flag('saw_street', 'Has been outside'), flag('saw_rails', 'Heard the rails'),
     { id: 'trust', name: 'Mira\'s trust', kind: 'number', initial: 0 }, { id: 'suitcase_looks', name: 'Times suitcase checked', kind: 'number', initial: 0 },
-    flag('has_save', 'A saved game exists'), { ...flag('been_here', 'Has finished the game before'), persistent: true },
+    { ...flag('been_here', 'Has finished the game before'), persistent: true },
   ],
   characters: [
     { id: 'mira', name: 'Mira', displayName: 'Mira', color: '#f09080', expressions: ['neutral', 'worried', 'smile'].map((e) => ({ id: e, name: e, asset: `mira_${e}` })) },

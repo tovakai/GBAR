@@ -66,12 +66,6 @@
     "initial": 0
   },
   {
-    "id": "has_save",
-    "name": "A saved game exists",
-    "kind": "flag",
-    "initial": 0
-  },
-  {
     "id": "been_here",
     "name": "Has finished the game before",
     "kind": "flag",

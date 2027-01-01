@@ -1,4 +1,4 @@
-import { PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
+import { DEFAULT_UI, PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
 
 /** Minimal storage interface. Implemented by Node, Tauri and the dev server.
  *  Paths are relative to the project folder and always use '/'. */
@@ -41,6 +41,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   3() {},
   // 5: test setups
   4(files) { files.set('tests.json', []) },
+  // 6: layout of text box and menus, title screen
+  5(files) { Object.assign(files.get('project.json')!, { ui: structuredClone(DEFAULT_UI), title: null }) },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/

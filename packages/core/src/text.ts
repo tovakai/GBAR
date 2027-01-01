@@ -1,9 +1,15 @@
 /** Inline markup, line wrapping, pagination and encoding of dialogue text.
  *  Markup: {variable_id}  {pause 30}  {speed 2}  {color accent}  {color text} */
-import { FONT, glyphIndex, glyphWidth } from './font.ts'
+import { FONT, LINE_HEIGHT, glyphIndex, glyphWidth } from './font.ts'
+import { DEFAULT_UI, type UiLayout } from './model.ts'
 
-export const BOX_TEXT_WIDTH = 220
-export const LINES_PER_PAGE = 3
+/** Room for text inside the dialogue box. */
+export interface TextArea { width: number; lines: number }
+export const textArea = (b: UiLayout['box']): TextArea => ({ width: b.width * 8 - 2 * b.padX, lines: Math.floor((b.height * 8 - 2 * b.padY) / LINE_HEIGHT) })
+/** Size in tiles of a menu whose widest option has this many pixels; mirrors choice_show(). */
+export const menuSize = (width: number, options: number) => ({ width: Math.min(26, (width + 23) >> 3), height: (options * 12 + 16) >> 3 })
+/** Tiles left for menus beside this dialogue box; mirrors text_init(). */
+export const menuTiles = (b: UiLayout['box']) => 512 - 1 - Math.max(120, b.width * b.height + 26)
 export const CHOICE_TEXT_WIDTH = 192
 export const NAME_TEXT_WIDTH = 92
 const COLORS: Record<string, number> = { text: 2, dim: 4, accent: 6, name: 14 }
@@ -58,12 +64,12 @@ const plain = (bytes: number[], chars: string[]) => {
   return s
 }
 
-export function layoutDialogue(text: string, varIndex: (id: string) => number | undefined, start = { x: 0, line: 0 }): TextResult {
+export function layoutDialogue(text: string, varIndex: (id: string) => number | undefined, start = { x: 0, line: 0 }, area = textArea(DEFAULT_UI.box)): TextResult {
   const problems: string[] = [], bytes: number[] = []
   const pages: string[][] = [['']]
   let x = start.x, line = start.line, spaces: number[] = [], spaceW = 0
   const breakLine = () => {
-    if (++line === LINES_PER_PAGE) { bytes.push(2); line = 0; pages.push(['']) }
+    if (++line >= area.lines) { bytes.push(2); line = 0; pages.push(['']) }
     else { bytes.push(1); pages.at(-1)!.push('') }
     x = 0; spaces = []; spaceW = 0
   }
@@ -74,12 +80,12 @@ export function layoutDialogue(text: string, varIndex: (id: string) => number | 
   for (const t of tokenize(text, varIndex, problems)) {
     if (t.newline) { breakLine(); continue }
     if (t.space) { spaces.push(...t.bytes); spaceW += t.width; continue }
-    if (t.width > BOX_TEXT_WIDTH) problems.push(`"${plain(t.bytes, FONT.chars).slice(0, 20)}..." is wider than the dialogue box`)
-    if (x > 0 && x + spaceW + t.width > BOX_TEXT_WIDTH) breakLine()
+    if (t.width > area.width) problems.push(`"${plain(t.bytes, FONT.chars).slice(0, 20)}..." is wider than the dialogue box`)
+    if (x > 0 && x + spaceW + t.width > area.width) breakLine()
     emit([...spaces, ...t.bytes], spaceW + t.width)
     spaces = []; spaceW = 0
   }
-  if (spaces.length && x + spaceW <= BOX_TEXT_WIDTH) emit(spaces, spaceW) // matters when text is appended
+  if (spaces.length && x + spaceW <= area.width) emit(spaces, spaceW) // matters when text is appended
   bytes.push(0)
   return { bytes, pages, problems, endX: x, endLine: line }
 }

@@ -5,7 +5,7 @@ import runtimeUrl from '@reverie/core/runtime/runtime.bin?url'
 import { backend } from './backend.ts'
 
 setAutoFreeze(true)
-export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'settings' | 'build'
+export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'ui' | 'settings' | 'build'
 export interface Selection { scene?: string; map?: string; object?: string; page?: string; character?: string; asset?: string; command?: string }
 export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: number; y?: number; token: number
   /** From a test setup; otherwise the test values of the Variables tab apply. */
@@ -129,14 +129,14 @@ export async function buildGame(launch: boolean) {
   } finally { set({ building: false }) }
 }
 /** Compiles something other than the open project, with its files and test values. */
-export const compileOther = (p: Project) => compile(p, { readAsset, cache, overrides: state.overrides })
+export const compileOther = (p: Project, extra: { sampleTitle?: boolean } = {}) => compile(p, { readAsset, cache, overrides: state.overrides, ...extra })
 export const play = (t: Omit<PlayTarget, 'token'>) => set({ play: { ...t, token: Date.now() } })
 
 export const playSetup = (t: TestSetup) => play({ ...t.place, setup: t })
 
 // --- Navigation -------------------------------------------------------------
 export function goTo(at: Location) {
-  const tab: Record<Location['kind'], Tab> = { project: 'settings', scene: 'story', map: 'maps', character: 'characters', asset: 'assets', variable: 'variables' }
+  const tab: Record<Location['kind'], Tab> = { project: 'settings', scene: 'story', map: 'maps', character: 'characters', asset: 'assets', variable: 'variables', ui: 'ui' }
   const s: Selection = { command: at.command }
   if (at.kind === 'scene') s.scene = at.id
   if (at.kind === 'map') { s.map = at.id; s.object = at.object; s.page = at.page }

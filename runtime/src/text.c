@@ -6,14 +6,16 @@ enum { C_CLEAR, C_FILL, C_TEXT, C_SHADOW, C_LIGHT, C_DARK, C_ACCENT, C_SELECT, C
 
 typedef struct { u8 tx, ty, tw, th; u16 base; u8 open; } Win;
 
-/* Canvas budget (512 tiles): 1 blank, box 30x7 max, name 13x2, choices 26x10. */
+/* Canvas (512 tiles): 1 blank, the box, the name, and menus in what is left. The
+ * compiler checks every menu against that. A caption uses the space of box and name. */
 #define BASE_BOX 1
-#define BASE_NAME (BASE_BOX + 30 * 7)
-#define BASE_CHOICE (BASE_NAME + 13 * 2)
+#define NAME_W 13
+#define CAPTION_TILES (30 * 4)
 #define CHOICE_MAX_W 26
 #define CHOICE_ROW 12
 
-static Win box, name, menu;
+static Win box, name, menu, caption;
+static u16 base_menu;
 
 /* Drawing goes to shadows in EWRAM and reaches VRAM during VBlank, so a
  * half-drawn glyph or window is never visible. */
@@ -56,7 +58,7 @@ static struct {
 
 static struct {
     u16 str[MAX_CHOICES];
-    u8 value[MAX_CHOICES], count, cursor, busy, result, fallback;
+    u8 value[MAX_CHOICES], count, cursor, busy, result, fallback, row, modal;
     u16 timeout, total;
 } ch;
 
@@ -78,7 +80,8 @@ static void touch_rows(const Win *w, s32 y, s32 h) {
     if (y1 > (y >> 3)) touch(w->base + (u32)(y >> 3) * w->tw, w->base + (u32)y1 * w->tw);
 }
 
-static void rect(const Win *w, s32 x, s32 y, s32 cw, s32 h, u32 c) {
+/* In fast memory: large text and menus are made of hundreds of these. */
+IWRAM_CODE static void rect(const Win *w, s32 x, s32 y, s32 cw, s32 h, u32 c) {
     touch_rows(w, y, h);
     c *= 0x11111111u;
     for (s32 yy = y; yy < y + h; yy++)
@@ -120,13 +123,30 @@ static s32 put(const Win *w, s32 x, s32 y, u8 code, u32 c) {
     return g < font->count ? font->data[g] : 0;
 }
 
+static void ring(const Win *w, s32 i, u32 c) {
+    s32 pw = w->tw * 8 - 2 * i, ph = w->th * 8 - 2 * i;
+    rect(w, i, i, pw, 1, c); rect(w, i, i + ph - 1, pw, 1, c);
+    rect(w, i, i, 1, ph, c); rect(w, i + pw - 1, i, 1, ph, c);
+}
+
 static void frame(const Win *w) {
-    s32 pw = w->tw * 8, ph = w->th * 8;
+    s32 r = w->tw * 8 - 1, b = w->th * 8 - 1;
     hw_fill(canvas + w->base * 8, C_FILL * 0x11111111u, (u32)w->tw * w->th * 32);
-    rect(w, 0, 0, pw, 1, C_DARK); rect(w, 0, ph - 1, pw, 1, C_DARK);
-    rect(w, 0, 0, 1, ph, C_DARK); rect(w, pw - 1, 0, 1, ph, C_DARK);
-    rect(w, 1, 1, pw - 2, 1, C_LIGHT); rect(w, 1, ph - 2, pw - 2, 1, C_LIGHT);
-    rect(w, 1, 1, 1, ph - 2, C_LIGHT); rect(w, pw - 2, 1, 1, ph - 2, C_LIGHT);
+    touch(w->base, w->base + (u32)w->tw * w->th);
+    if (ui->frame == 3) return;
+    if (ui->frame == 1) { ring(w, 0, C_LIGHT); return; }
+    ring(w, 0, C_DARK);
+    ring(w, 1, C_LIGHT);
+    if (ui->frame != 2) return;
+    for (u32 k = 0; k < 4; k++) {
+        s32 x = k & 1 ? r : 0, y = k & 2 ? b : 0, dx = k & 1 ? -1 : 1, dy = k & 2 ? -1 : 1;
+        rect(w, x, y, 1, 1, C_CLEAR); rect(w, x + dx, y, 1, 1, C_CLEAR); rect(w, x, y + dy, 1, 1, C_CLEAR);
+        rect(w, x + dx, y + dy, 1, 1, C_DARK);
+    }
+}
+
+static s32 side(u8 where, s32 from, s32 room, s32 w) {
+    return where == 0 ? from : where == 1 ? from + ((room - w) >> 1) : from + room - w;
 }
 
 static void map_win(Win *w, int show) {
@@ -179,9 +199,12 @@ void text_init(void) {
     dirty_lo = 0; dirty_hi = 1;
     map_dirty = 1;
     for (u32 i = 0; i < 16; i++) PALRAM[PAL_BANK * 16 + i] = ui->palette[i];
-    box = (Win){0, ui->box_row, 30, ui->box_rows, BASE_BOX, 0};
-    name = (Win){1, ui->box_row - 2, 13, 2, BASE_NAME, 0};
-    menu.open = 0;
+    u32 area = (u32)ui->box_cols * ui->box_rows;
+    box = (Win){ui->box_col, ui->box_row, ui->box_cols, ui->box_rows, BASE_BOX, 0};
+    /* Above the box, or below it when the box is at the top. */
+    name = (Win){0, ui->box_row >= 2 ? ui->box_row - 2 : ui->box_row + ui->box_rows, NAME_W, 2, BASE_BOX + area, 0};
+    base_menu = BASE_BOX + (area + NAME_W * 2 > CAPTION_TILES ? area + NAME_W * 2 : CAPTION_TILES);
+    menu.open = caption.open = 0;
     say.active = 0;
     say.base_speed = ui->frames_per_char;
     ch.busy = 0;
@@ -205,7 +228,8 @@ static void set_name(u16 speaker) {
     name_color = s->color; name_dirty = 1;
     s32 w = line(&name, 0, 0, string(s->name), 0, 0) + 12;
     if (name.open) map_win(&name, 0);
-    name.tw = w > 13 * 8 ? 13 : (w + 7) >> 3;
+    name.tw = w > NAME_W * 8 ? NAME_W : (w + 7) >> 3;
+    name.tx = side(ui->name_side, box.tx + 1, box.tw - 2, name.tw);
     frame(&name);
     line(&name, 6, 2, string(s->name), C_NAME, 1);
     map_win(&name, 1);
@@ -213,6 +237,7 @@ static void set_name(u16 speaker) {
 
 void text_say(u16 speaker, u16 str, u8 flags) {
     int append = (flags & SAY_APPEND) && box.open;
+    if (caption.open) map_win(&caption, 0);
     if (!box.open) { frame(&box); map_win(&box, 1); }
     if (!append) { clear_page(); set_name(speaker); say.color = C_TEXT; }
     say.p = string(str);
@@ -227,8 +252,49 @@ void text_hide(void) {
     if (box.open) map_win(&box, 0);
     if (name.open) map_win(&name, 0);
     if (menu.open) map_win(&menu, 0);
+    if (caption.open) map_win(&caption, 0);
     say.active = 0;
     ch.busy = 0;
+}
+
+/* One pass over a glyph in blocks of `s` pixels, grown by `grow` for the outline. */
+static void big_glyph(s32 x, s32 y, u32 g, s32 s, s32 grow, u32 c) {
+    const u8 *rows = glyph_rows + g * font->height;
+    for (s32 r = 0; r < font->height; r++)
+        for (s32 i = 0; i < 8;) {
+            if (!(rows[r] >> i & 1)) { i++; continue; }
+            s32 n = 1;
+            while (i + n < 8 && (rows[r] >> (i + n) & 1)) n++;
+            rect(&caption, x + i * s - grow, y + r * s - grow, n * s + 2 * grow, s + 2 * grow, c);
+            i += n;
+        }
+}
+
+void text_caption(u16 str, u8 row, u8 size) {
+    text_hide();
+    if (size != 2) size = 1;
+    caption = (Win){0, row, 30, size == 2 ? 4 : 2, BASE_BOX, 0};
+    hw_fill(canvas + caption.base * 8, 0, 30u * caption.th * 32);
+    touch(caption.base, caption.base + 30u * caption.th);
+    const u8 *p = string(str);
+    s32 from = (240 - line(&caption, 0, 0, p, 0, 0) * size) >> 1;
+    if (from < 2) from = 2;
+    for (u32 pass = 0; pass < 2; pass++) {
+        s32 x = from;
+        for (const u8 *q = p; *q; q++) {
+            u8 b[12]; u8 n = 0;
+            if (*q >= 0x20) { b[0] = *q; n = 1; }
+            else if (*q == TC_VAR) { n = format_int(vars[(q[1] | q[2] << 8) & (MAX_VARS - 1)], b); q += 2; }
+            else if (*q == TC_PAUSE || *q == TC_COLOR || *q == TC_SPEED) q++;
+            for (u8 i = 0; i < n; i++) {
+                u32 g = b[i] - 0x20u;
+                if (g >= font->count || x + 8 * size + 2 > 240) continue;
+                big_glyph(x, 2, g, size, pass ? 0 : 1, pass ? C_TEXT : C_DARK);
+                x += font->data[g] * size;
+            }
+        }
+    }
+    map_win(&caption, 1);
 }
 
 static void prompt(int on) {
@@ -283,7 +349,8 @@ static void choice_timer(void) {
     rect(&menu, 3 + w, y, full - w, 1, C_FILL);
 }
 
-void choice_begin(void) { ch.count = 0; }
+void choice_begin(void) { ch.count = 0; ch.row = 0xFF; ch.modal = 0; }
+void choice_place(u8 row, u8 modal) { ch.row = row; ch.modal = modal; }
 void choice_add(u16 s, u8 v) {
     if (ch.count >= MAX_CHOICES) return; /* compiler rejects this statically */
     ch.str[ch.count] = s; ch.value[ch.count++] = v;
@@ -300,14 +367,20 @@ void choice_show(u16 timeout, u8 fallback) {
     w = (w + 16 + 7) >> 3;
     if (w > CHOICE_MAX_W) w = CHOICE_MAX_W;
     s32 h = (ch.count * CHOICE_ROW + 9 + 7) >> 3;
-    menu = (Win){29 - w, ui->box_row - 2 - h, w, h, BASE_CHOICE, 0};
+    while (w > 4 && base_menu + w * h > CANVAS_TILES) w--;
+    /* On the roomier side of the box, leaving space for the name. */
+    s32 above = ui->box_row, below = 20 - ui->box_row - ui->box_rows, y;
+    if (ch.row != 0xFF) y = ch.row; else if (above >= below) y = above - 2 - h; else y = 20 - below + 2;
+    if (y > 20 - h) y = 20 - h;
+    if (y < 0) y = 0;
+    menu = (Win){side(ui->menu_side, 1, 28, w), y, w, h, base_menu, 0};
     frame(&menu);
     choice_draw();
     choice_timer();
     map_win(&menu, 1);
     ch.busy = 1;
 }
-int choice_timed(void) { return ch.total != 0; }
+int choice_locked(void) { return ch.total != 0 || ch.modal; }
 int choice_busy(void) { return ch.busy; }
 int choice_result(void) { return ch.result; }
 
@@ -317,13 +390,13 @@ static void choice_update(void) {
     if (keys_new & K_DOWN) ch.cursor = ch.cursor + 1 < ch.count ? ch.cursor + 1 : 0;
     if (ch.cursor != old) choice_draw();
     int done = 0;
-    if (keys_new & K_A) { ch.result = ch.value[ch.cursor]; done = 1; }
+    if (keys_new & (ch.modal ? K_A | K_START : K_A)) { ch.result = ch.value[ch.cursor]; done = 1; }
     else if (ch.total) {
         ch.timeout--;
         choice_timer();
         if (!ch.timeout) { ch.result = ch.fallback; done = 1; }
     }
-    if (done) { map_win(&menu, 0); ch.busy = 0; keys_new &= ~K_A; }
+    if (done) { map_win(&menu, 0); ch.busy = 0; keys_new &= ~(ch.modal ? K_A | K_START : K_A); }
 }
 
 void text_update(void) {

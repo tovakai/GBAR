@@ -1,0 +1,44 @@
+/** Interface designer: numbers, dragging, and a title screen that the preview then shows. */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { access, cp, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+import { demoDir, repo } from './harness.ts'
+
+const CHROMIUM = process.env.CHROMIUM ?? '/usr/bin/chromium', port = 5319
+const present = await access(CHROMIUM).then(() => true, () => false)
+
+test('interface designer in the editor', { skip: present ? false : 'Chromium not installed', timeout: 60000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'reverie-e2e-')); await cp(demoDir, join(dir, 'tram'), { recursive: true })
+  const server = spawn(join(repo, 'node_modules/.bin/vite'), ['apps/editor', '-c', 'apps/editor/vite.config.ts'], { cwd: repo, env: { ...process.env, REVERIE_PROJECTS: dir, REVERIE_PORT: String(port) }, stdio: 'ignore' })
+  const browser = await chromium.launch({ executablePath: CHROMIUM })
+  try {
+    const p = await browser.newPage({ viewport: { width: 1600, height: 950 } }); p.setDefaultTimeout(8000)
+    const problems: string[] = []; p.on('pageerror', (e) => problems.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) })
+    for (let i = 0; ; i++) { try { await p.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 200) throw e; await new Promise((r) => setTimeout(r, 100)) } }
+    const meta = async () => { await p.waitForTimeout(1000); await p.locator('.save.saved').waitFor(); return JSON.parse(await readFile(join(dir, 'tram/project.json'), 'utf8')) }
+    const picture = async () => { await p.waitForTimeout(400); return p.getByTestId('interface').evaluate((c: HTMLCanvasElement) => c.toDataURL()) }
+    await p.click('button:text-is("tram")'); await p.click('role=tab[name="Interface"]')
+    const first = await picture(), box = p.locator('[data-part=box]'), grab = async (sel: string, dx: number, dy: number) => {
+      const r = (await p.locator(sel).boundingBox())!, unit = (await p.getByTestId('interface').boundingBox())!.width / 30, x = r.x + r.width / 2, y = r.y + r.height / 2
+      await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx * unit / 2, y + dy * unit / 2); await p.mouse.move(x + dx * unit, y + dy * unit); await p.mouse.up()
+    }
+    await p.getByTestId('textarea').filter({ hasText: '3 lines of 220 pixels' }).waitFor()
+    // Size by the corner, place by dragging; one undo step each.
+    await grab('[data-part=size]', -6, 0); await grab('[data-part=box]', 3, -2); let m = await meta(); assert.deepEqual([m.ui.box.x, m.ui.box.y, m.ui.box.width, m.ui.box.height], [3, 12, 24, 6]); assert.notEqual(await picture(), first)
+    await p.click('button[title^=Undo]'); m = await meta(); assert.deepEqual([m.ui.box.x, m.ui.box.y, m.ui.box.width], [0, 14, 24]); await p.click('button[title^=Undo]'); assert.equal(await picture(), first); assert.equal(await box.count(), 1)
+    await p.getByLabel('Frame', { exact: true }).selectOption('rounded'); await p.getByLabel('Name side').selectOption('right'); await p.getByLabel('Accent').fill('#40ff40'); assert.notEqual(await picture(), first)
+    await p.click('button:text-is("Menu")'); await p.waitForTimeout(400); await p.screenshot({ path: join(repo, 'build/interface-menu.png') })
+    await p.getByLabel('Title text').fill('Sista vagnen'); await p.getByLabel('New game').fill('Börja'); await p.locator('[data-part=heading]').waitFor(); await grab('[data-part=heading]', 0, 2); await grab('[data-part=menu]', 0, 1)
+    m = await meta(); assert.deepEqual([m.title.heading, m.title.newGame, m.title.headingY, m.title.menuY, m.ui.frame, m.ui.name, m.theme.accent], ['Sista vagnen', 'Börja', 5, 13, 'rounded', 'right', '#40ff40'])
+    await picture(); await p.screenshot({ path: join(repo, 'build/interface-title.png') })
+    await p.locator('.uiview >> text=Play from start').click(); await p.getByTestId('screen').waitFor(); await p.waitForTimeout(1500); await p.screenshot({ path: join(repo, 'build/interface-play.png') })
+    // A mistake is reported and leads back here.
+    await p.getByLabel('Box left').fill('10'); await p.locator('.uiview .note.error').waitFor(); await p.click('role=tab[name=/^Build/]'); await p.locator('.problems button', { hasText: 'beyond the screen' }).first().click(); await p.getByLabel('Box left').fill('0'); await p.locator('.uiview .note.error').waitFor({ state: 'detached' })
+    await p.getByLabel('Show a title screen').uncheck(); assert.equal((await meta()).title, null); assert.equal(await p.locator('button:text-is("Title screen")').isDisabled(), true)
+    assert.deepEqual(problems, [])
+  } finally { await browser.close(); server.kill(); await rm(dir, { recursive: true, force: true }) }
+})

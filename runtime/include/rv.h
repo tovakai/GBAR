@@ -9,7 +9,7 @@
 #define MAX_OBJECTS 64   /* per map, excluding the player */
 #define MAX_ACTORS 16    /* objects with a visible sheet, including the player */
 #define MAX_CHARS 4
-#define MAX_CHOICES 6
+#define MAX_CHOICES 7 /* authors get 6; the title lists 6 saves and Back */
 #define MAX_PERSIST 120
 #define MAX_EDITS 64      /* cells changed by commands while a map is loaded */
 
@@ -68,8 +68,10 @@ void text_load(void);
 void choice_begin(void);
 void choice_add(u16 string, u8 value);
 void choice_show(u16 timeout, u8 fallback);
+void choice_place(u8 row, u8 modal);
+void text_caption(u16 string, u8 row, u8 size);
 int choice_busy(void);
-int choice_timed(void);
+int choice_locked(void);
 int choice_result(void);
 
 /* video.c */

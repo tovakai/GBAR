@@ -41,7 +41,7 @@ test('audio in the editor', { skip: present ? false : 'Chromium not installed', 
     assert.deepEqual(assets.slice(-2).map((a) => a.kind), ['music', 'sound'])
     assert.deepEqual(await readFile(join(dir, 'tram', assets.at(-2)!.file)), await readFile(join(demoDir, 'assets/stop.xm')))
     // The story preview is heard, and can be muted.
-    await p.evaluate(() => { (window as any).played = [] }); await p.click('button:text-is("▶ Play")'); await loud(); await p.click('button:text-is("Mute")')
+    await p.evaluate(() => { (window as any).played = [] }); await p.click('button:text-is("▶ Play")'); await p.getByTestId('screen').waitFor(); await p.waitForTimeout(900); await p.getByTestId('screen').press('KeyZ', { delay: 60 }); await loud(); await p.click('button:text-is("Mute")')
     await p.click('role=tab[name=/^Story/]'); await p.locator('.palette').getByRole('button', { name: 'Play music', exact: true }).click(); await p.locator('.inspector select').first().waitFor()
     assert.equal(await p.locator('.inspector select').first().inputValue(), 'night')
     assert.deepEqual(problems, [])

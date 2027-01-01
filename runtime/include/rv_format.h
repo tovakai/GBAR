@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 4
+#define RV_FORMAT_VERSION 5
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -65,8 +65,11 @@ typedef struct {
 
 typedef struct {
     u16 palette[16];
-    u8 frames_per_char, box_row, box_rows, pad_x;
-    u8 pad_y, page_lines, pad0, pad1;
+    u8 frames_per_char, box_col, box_row, box_cols; /* in tiles */
+    u8 box_rows, pad_x, pad_y;
+    u8 name_side, menu_side; /* 0 left, 1 centre, 2 right */
+    u8 frame;                /* 0 double, 1 single, 2 rounded, 3 none */
+    u8 pad0, pad1;
 } RvUi;
 
 /* Full-screen 240x160 8bpp illustration using BG palette entries 0..239. */
@@ -174,6 +177,8 @@ enum {
     OP_CAMERA,       /* u8 object to follow or 0xFF, s16 x, s16 y (pixels, centre), u16 frames, u8 wait */
     OP_INTERACT,     /* u8 object: runs its active page like a call */
     OP_SKIP_ENTER,   /* the map just loaded does not run its arrival events */
+    OP_CAPTION,      /* u16 string, u8 tile row, u8 size 1 or 2: large centred text */
+    OP_MENU_AT,      /* u8 tile row of the menu being built, u8 1 = START confirms and opens no menu */
     OP_COUNT
 };
 enum { SAY_APPEND = 1, SAY_NO_WAIT = 2 };

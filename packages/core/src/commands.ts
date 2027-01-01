@@ -1,8 +1,9 @@
 /** Command registry. A command is defined once, here: its form fields drive the
  *  editor and reference checking, and `compile` lowers it to IR. Adding a command
  *  that uses existing opcodes needs no change to the editor or the compiler. */
-import { DIRECTIONS, LAYERS, type LayerName, type Command, type Direction, type Expr } from './model.ts'
+import { DIRECTIONS, LAYERS, type LayerName, type Command, type Direction, type Expr, type TitleScreen } from './model.ts'
 import type { Label, OpName } from './ir.ts'
+import { menuSize } from './text.ts'
 
 export type FieldKind =
   | 'text' | 'longtext' | 'number' | 'bool' | 'enum' | 'character' | 'expression' | 'picture' | 'scene' | 'map'
@@ -35,6 +36,10 @@ export interface Emitter {
   expression(character: unknown, expression: unknown): number
   dialogue(text: unknown, append: boolean): number
   line(text: unknown): number
+  /** Large centred text. */
+  caption(text: unknown, y: number, size: number): void
+  /** Checks that a menu fits, by default next to the dialogue box. */
+  menu(options: string[], y?: number): void
   object(id: unknown): number
   /** Declares or jumps to a named place in the same script. */
   mark(name: unknown): void
@@ -114,6 +119,7 @@ const DEFS: CommandDef[] = [
       if (!opts.length) { e.error('Choice has no options'); return }
       if (opts.length > 6) e.error('A choice can show at most 6 options')
       if (opts.every((o) => o.condition)) e.warn('Every option is conditional; if none applies the choice is skipped')
+      e.menu(opts.map((o) => String(o.text ?? '')))
       e.op('CHOICE_BEGIN')
       opts.forEach((o, i) => {
         const skip = e.label()
@@ -147,6 +153,9 @@ const DEFS: CommandDef[] = [
       e.op('PICTURE', pic)
       if (c.transition === 'fade') { e.op('WAIT', 2); e.op('FADE', 1, 0, 16) }
     } },
+  { type: 'caption', label: 'Large text', group: 'Scene',
+    fields: [f('text', 'Text', 'text', ''), f('size', 'Size', 'enum', 'large', { options: ['normal', 'large'] }), f('y', 'Height (0 = top, 8 pixels each)', 'number', 8, { min: 0, max: 18 })],
+    summary: (c) => quote(c.text), compile: (c, e) => e.caption(c.text, c.y, c.size === 'normal' ? 1 : 2) },
   { type: 'showCharacter', label: 'Show character', group: 'Scene',
     fields: [f('character', 'Character', 'character', ''), f('expression', 'Expression', 'expression', ''), ...position,
       f('layer', 'Layer (0 = front)', 'number', 1, { min: 0, max: 3 }),
@@ -352,7 +361,43 @@ function yields(cmds: unknown): boolean {
   return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
 }
 
-export const COMMANDS = new Map(DEFS.map((d) => [d.type, d]))
+/** Not offered to authors: the compiler builds it from the project's title screen. */
+const TITLE: CommandDef = { type: 'titleScreen', label: 'Title screen', group: 'Scene', fields: [], summary: () => 'Title screen',
+  compile(c, e) {
+    const t = c.title as TitleScreen, slots = c.slots as number, top = e.label(), menu = e.label(), load = e.label(), v = e.hiddenVar('title')
+    const begin = (y: number) => { e.op('CHOICE_BEGIN'); e.op('MENU_AT', y, 1) }
+    const restore = (s: number) => { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 16); e.op('RESTORE', s); e.op('POP'); e.op('JMP', top) }
+    e.place(top)
+    e.op('HIDE_BOX'); e.op('FADE', 0, 0, 0); e.op('HIDE', NONE); e.op('PICTURE', t.picture ? e.ref('picture', t.picture) : NONE)
+    if (t.music) e.op('MUSIC', e.ref('music', t.music), 0)
+    e.op('WAIT', 2); e.op('FADE', 1, 0, 24)
+    if (t.heading.trim()) e.caption(t.heading, t.headingY, t.headingSize)
+    e.place(menu)
+    e.menu(slots ? [t.continueGame, t.newGame] : [t.newGame], t.menuY)
+    begin(t.menuY)
+    if (slots) {
+      const none = e.label()
+      if (!c.sample) { for (let s = 0; s < slots; s++) { e.op('HAS_SAVE', s); if (s) e.op('OR') } e.op('JZ', none) }
+      e.op('CHOICE_ADD', e.line(t.continueGame), 0); e.place(none)
+    }
+    e.op('CHOICE_ADD', e.line(t.newGame), 1)
+    e.op('CHOICE_SHOW', 0, 1); e.op('STORE', v); e.op('LOAD', v); e.op('JZ', load)
+    e.op('HIDE_BOX'); if (t.music) e.op('MUSIC', NONE, 30)
+    e.op('FADE', 0, 0, 16); e.op('PICTURE', NONE); e.op('FADE', 1, 0, 0); e.op('GOTO', c.start)
+    e.place(load)
+    if (slots === 1) restore(0)
+    else if (slots) {
+      const names = Array.from({ length: slots }, (_, s) => `${t.slot} ${s + 1}`)
+      const y = Math.min(t.menuY, 20 - menuSize(0, slots + 1).height) // a longer list moves up
+      e.menu([...names, t.back], y); begin(y)
+      names.forEach((n, s) => { const none = e.label(); e.op('HAS_SAVE', s); e.op('JZ', none); e.op('CHOICE_ADD', e.line(n), s); e.place(none) })
+      e.op('CHOICE_ADD', e.line(t.back), slots); e.op('CHOICE_SHOW', 0, slots); e.op('STORE', v)
+      names.forEach((_, s) => { const next = e.label(); e.op('LOAD', v); e.op('PUSH', s); e.op('EQ'); e.op('JZ', next); restore(s); e.place(next) })
+      e.op('JMP', menu)
+    }
+  } }
+
+export const COMMANDS = new Map([...DEFS, TITLE].map((d) => [d.type, d]))
 export const COMMAND_LIST: readonly CommandDef[] = DEFS
 
 export interface ChildList { label: string; commands: Command[]; path: (string | number)[] }

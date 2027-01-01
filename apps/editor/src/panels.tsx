@@ -132,6 +132,7 @@ function usage(p: Project): Map<string, { read: number; write: number }> {
       if (f.kind === 'options') for (const o of (c[f.key] as any[]) ?? []) { ex(o.condition); text(o.text) }
     }
   })
+  text(p.meta.title?.heading)
   p.scenes.forEach((s) => cmds(s.commands))
   p.maps.forEach((x) => { cmds(x.onEnter); x.patches.forEach((q) => ex(q.condition)); x.objects.forEach((o) => o.pages.forEach((g) => { ex(g.condition); cmds(g.commands) })) })
   return m
@@ -173,9 +174,6 @@ export function SettingsTab() {
     <h3>Saving</h3>
     <Row label="Save slots (1–6)"><Num min={1} max={6} value={m.saves.slots} onChange={(v) => change((x) => { x.saves.slots = Math.max(1, Math.min(6, v)) }, 'slots')} /></Row>
     <p className="hint">Use the commands Save game, Load game and Check save in a scene. A common setup is a START scene with a choice that saves, and a first scene that offers to continue.</p>
-    <h3>Text</h3>
-    <Row label="Frames per character (0 = instant)"><Num min={0} max={60} value={m.text.framesPerChar} onChange={(v) => change((x) => { x.text.framesPerChar = Math.max(0, Math.min(60, v)) }, 'fpc')} /></Row>
-    {(Object.keys(m.theme) as (keyof typeof m.theme)[]).map((k) => <Row key={k} label={{ box: 'Box', text: 'Text', shadow: 'Text shadow', border: 'Border', outline: 'Outline', accent: 'Accent', selection: 'Selected choice' }[k]}><input type="color" value={m.theme[k]} onChange={(e) => { const v = e.target.value; change((x) => { x.theme[k] = v }, `theme.${k}`) }} /></Row>)}
   </main>
 }
 

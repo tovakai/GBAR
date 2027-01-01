@@ -1,6 +1,6 @@
 {
   "format": "reverie-project",
-  "version": 5,
+  "version": 6,
   "id": "last_tram",
   "name": "The Last Tram",
   "romTitle": "LAST TRAM",
@@ -21,6 +21,31 @@
     "outline": "#080810",
     "accent": "#f8c860",
     "selection": "#303058"
+  },
+  "ui": {
+    "box": {
+      "x": 0,
+      "y": 14,
+      "width": 30,
+      "height": 6,
+      "padX": 10,
+      "padY": 6
+    },
+    "frame": "double",
+    "name": "left",
+    "menu": "center"
+  },
+  "title": {
+    "picture": "empty_street",
+    "music": null,
+    "heading": "The Last Tram",
+    "headingSize": 2,
+    "headingY": 3,
+    "menuY": 12,
+    "newGame": "Begin",
+    "continueGame": "Continue",
+    "slot": "Save",
+    "back": "Back"
   },
   "saves": {
     "slots": 1

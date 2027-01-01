@@ -127,7 +127,7 @@ void vm_menu(void) {
 }
 static void interrupt(void) {
     if (!(keys_new & K_START) || hdr->menu_script == RV_NONE16 || t.menu || t.depth >= CALLS) return;
-    if (t.wait != W_TEXT && !(t.wait == W_CHOICE && !choice_timed())) return;
+    if (t.wait != W_TEXT && !(t.wait == W_CHOICE && !choice_locked())) return;
     text_hide();
     t.calls[t.depth++] = t.redo;
     t.menu = t.depth + 1;
@@ -187,6 +187,13 @@ void vm_update(void) {
             u16 to = rd16(pc);
             if (t.sp >= STACK) { fail(ERR_STACK); break; }
             choice_show(to, code[t.pc++]); t.wait = W_CHOICE;
+            break;
+        }
+        case OP_MENU_AT: { u8 row = code[t.pc++]; choice_place(row, code[t.pc++]); break; }
+        case OP_CAPTION: {
+            u16 s = rd16(pc); u8 row = code[t.pc++], size = code[t.pc++];
+            t.redo = start; t.said = t.pc; /* a menu that follows brings it back */
+            text_caption(s, row, size);
             break;
         }
         case OP_HIDE_BOX: text_hide(); break;

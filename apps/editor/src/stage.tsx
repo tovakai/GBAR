@@ -1,7 +1,7 @@
 /** Scene composer: the screen at the selected command, drawn by the game's own runtime.
  *  Changing something edits the command that put it there; the buttons add new commands. */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { COMMANDS, MAX_ACTORS, POSITIONS, decodePng, stageAt, stagePicture, stageProject, type Actor, type Command, type Project, type Ref as By, type Stage } from '@reverie/core'
+import { COMMANDS, MAX_ACTORS, POSITIONS, decodePng, stageAt, stagePicture, stageProject, type Actor, type Command, type Project, type Ref as By } from '@reverie/core'
 import { createCommand } from './events.tsx'
 import { Num, Pick, Row } from './fields.tsx'
 import { loadWasm } from './preview.tsx'
@@ -31,11 +31,11 @@ function setPlace(c: Command, x: number, y: number) {
 const clampX = (x: number) => Math.max(-64, Math.min(304, x)), clampY = (y: number) => Math.max(0, Math.min(224, y))
 
 /** Draws the newest stage; while one is being drawn, later ones replace each other. */
-function useDrawing(p: Project, stage: Stage, overrides: Record<string, number>) {
+export function useDrawing(draw: () => Promise<Uint8ClampedArray>, when: unknown[]) {
   const canvas = useRef<HTMLCanvasElement>(null), next = useRef<(() => Promise<void>) | null>(null), busy = useRef(false), [error, setError] = useState('')
   useEffect(() => {
     next.current = async () => {
-      const r = await compileOther(stageProject(p, stage)), px = await stagePicture(await loadWasm(), r)
+      const px = await draw()
       canvas.current?.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), W, H), 0, 0); setError('')
     }
     const work = async () => {
@@ -45,7 +45,7 @@ function useDrawing(p: Project, stage: Stage, overrides: Record<string, number>)
       busy.current = false
     }
     void work()
-  }, [p.assets, p.characters, p.variables, p.meta.theme, overrides, JSON.stringify(stage)])
+  }, when)
   return { canvas, error }
 }
 
@@ -55,7 +55,7 @@ export function StageView({ scene }: { scene: string }) {
   const actual = useMemo(() => stageAt(p, scene, target), [p.scenes, scene, target])
   const [picked, setPicked] = useState<string | null>(null), [drag, setDrag] = useState<{ character: string; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null), [, measured] = useState(0)
   const stage = useMemo(() => (drag ? { ...actual, slots: actual.slots.map((a) => (a?.character === drag.character ? { ...a, x: drag.x, y: drag.y } : a)) } : actual), [actual, drag])
-  const { canvas, error } = useDrawing(p, stage, overrides)
+  const { canvas, error } = useDrawing(async () => stagePicture(await loadWasm(), await compileOther(stageProject(p, stage))), [p.assets, p.characters, p.variables, p.meta.theme, p.meta.ui, overrides, JSON.stringify(stage)])
   const actors = stage.slots.filter((a) => a !== null), me = actors.find((a) => a.character === picked), name = (id: string) => p.characters.find((c) => c.id === id)?.name ?? id
   const files = actors.map((a) => spriteOf(p, a)?.file).filter((f) => f !== undefined)
   useEffect(() => {

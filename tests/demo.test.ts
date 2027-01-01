@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { Player, compileDir, demoDir, pixelDiff, repo, replay } from './harness.ts'
-import { KEY } from '../packages/core/src/index.ts'
+import { KEY, TITLE_ID } from '../packages/core/src/index.ts'
 
 const APARTMENT = 0, HALLWAY = 1, STREET = 2
 const mapId = (p: Player, n: number) => p.project.maps.findIndex((m) => m.id === ['apartment', 'hallway', 'street'][n])
@@ -29,7 +29,7 @@ async function verify(p: Player, save?: string) {
 async function start() {
   const { project, result } = await compileDir(demoDir)
   assert.deepEqual(result.diagnostics, [])
-  return Player.start(project, result)
+  const p = await Player.start(project, result); p.toChoice(); p.shot('title'); p.pick(0); p.until(() => p.command() !== TITLE_ID); return p
 }
 const solveFuses = (p: Player) => { p.face('U'); p.tap(KEY.A); p.free(); p.walk('R2'); p.face('U'); p.tap(KEY.A); p.free() }
 
@@ -62,7 +62,7 @@ test('demo: hidden ending, compared with mGBA throughout', async () => {
   const got = await verify(p, join(repo, 'build/shots'))
   assert.ok(got.at(-1)!.vblank < 68, `commit took ${got.at(-1)!.vblank} of 68 VBlank lines`)
   console.log(`dropped frames: ${got.at(-1)!.lag}, longest commit: ${got.at(-1)!.vblank}/68 lines`)
-  assert.ok(got.at(-1)!.lag <= 4, `${got.at(-1)!.lag} dropped frames`)
+  assert.ok(got.at(-1)!.lag <= 2, `${got.at(-1)!.lag} dropped frames`)
 })
 
 test('demo: plain ending is reachable without the hidden flag', async () => {

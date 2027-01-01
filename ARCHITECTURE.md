@@ -49,6 +49,10 @@ command JSON → registry entry's compile() → IR (ir.ts) → bytecode → vm.c
 its palette, inspector and reference checks from the same entry. The planned node editor and
 screenplay view must produce the same command lists or the same IR.
 
+The title screen is not special to the runtime: `titleScreen` in `commands.ts` compiles `meta.title` to a script of
+ordinary operations that becomes the start script. Box layout is in `RvUi`; `menuSize()` and `menuTiles()` in `text.ts`
+mirror `text.c`, so the compiler can reject menus that fit neither the screen nor the 512 text tiles.
+
 Execution history comes from `hw_trace()` in the VM: a ring of executed operations in the simulator, nothing at all on
 the console. `history.ts` turns it into commands with their results.
 

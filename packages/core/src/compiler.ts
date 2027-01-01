@@ -3,11 +3,11 @@ import { COMMANDS, walkCommands, type Emitter } from './commands.ts'
 import { FONT, FONT_HEIGHT, LINE_HEIGHT } from './font.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, type Rgba } from './image.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
-import { DIRECTIONS, LAYERS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type Project } from './model.ts'
+import { DIRECTIONS, FRAMES, LAYERS, SIDES, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type Project } from './model.ts'
 import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
-import { CHOICE_TEXT_WIDTH, LINES_PER_PAGE, NAME_TEXT_WIDTH, encodeLine, layoutDialogue } from './text.ts'
+import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
-export interface Location { kind: 'project' | 'scene' | 'map' | 'character' | 'asset' | 'variable'; id: string; object?: string; page?: string; command?: string }
+export interface Location { kind: 'project' | 'scene' | 'map' | 'character' | 'asset' | 'variable' | 'ui'; id: string; object?: string; page?: string; command?: string }
 export interface Diagnostic { severity: 'error' | 'warning'; message: string; at: Location }
 export interface MapBudget { map: string; tiles: number; palettes: number; objects: number; sprites: number; ram: number }
 export interface Report {
@@ -25,8 +25,13 @@ export interface CompileResult {
   variables: Map<string, number>
 }
 export interface CompileOptions { readAsset(file: string): Promise<Uint8Array>; startScene?: string; startMap?: { map: string; x: number; y: number }; overrides?: Record<string, number>
+  /** Draws the title menu as if there were a saved game. */
+  sampleTitle?: boolean
   /** Keeps converted art between builds. Drop entries of a file (key prefix `file|`) when it changes. */
   cache?: Map<string, unknown> }
+
+/** Stands for the title screen in the source map. */
+export const TITLE_ID = 'title_screen'
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
 export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
@@ -117,6 +122,19 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
   const varIndex = (id: string) => vars.get(id)
 
+  // --- Interface
+  const ui = p.meta.ui, area = textArea(ui.box)
+  {
+    const b = ui.box, where: Location = { kind: 'ui', id: 'box' }, bad = (m: string) => report('error', m, where)
+    const range = (name: string, v: number, lo: number, hi: number) => { if (!Number.isInteger(v) || v < lo || v > hi) bad(`${name} of the dialogue box must be a whole number from ${lo} to ${hi}`) }
+    range('The width', b.width, 16, 30); range('The height', b.height, 3, 10); range('The position from the left', b.x, 0, 30); range('The position from the top', b.y, 0, 20)
+    range('The space at the sides', b.padX, 4, 32); range('The space above', b.padY, 3, 16)
+    if (b.x + b.width > 30 || b.y + b.height > 20) bad('The dialogue box reaches beyond the screen')
+    else if (b.y < 2 && b.y + b.height > 18) bad('There is no room for the name above or below the dialogue box')
+    if (area.lines < 1) bad('No line of text fits into the dialogue box. Make it higher or use less space above')
+    if (!FRAMES.includes(ui.frame) || !SIDES.includes(ui.name) || !SIDES.includes(ui.menu)) bad('Unknown frame or alignment')
+  }
+
   // --- Lowering
   const code = new Code()
   const sceneRefs = new Set<string>(), mapRefs = new Set<string>()
@@ -134,7 +152,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (op === 'SAVE') saves = true
         // A save can resume behind calls and saves, and at text interrupted by the START
         // menu. Command ids keep the place when the scene is edited.
-        const behind = op === 'SAVE' || op === 'CALL' || op === 'INTERACT', before = !!p.meta.menuScene && (op === 'SAY' || op === 'CHOICE_BEGIN')
+        const behind = op === 'SAVE' || op === 'CALL' || op === 'INTERACT', before = !!p.meta.menuScene && (op === 'SAY' || op === 'CHOICE_BEGIN' || op === 'CAPTION')
         const l: Label = { offset: -1 }
         if (before) ir.push({ label: l })
         ir.push({ op, args, source })
@@ -175,7 +193,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const s = String(text ?? '')
         if (!s.trim()) report('warning', 'Empty dialogue text')
         if (append && !textEnd) report('warning', 'Continued text does not directly follow other text; it may not wrap correctly')
-        const r = layoutDialogue(s, varIndex, append && textEnd ? textEnd : undefined)
+        const r = layoutDialogue(s, varIndex, append && textEnd ? textEnd : undefined, area)
         r.problems.forEach((m) => report('error', m))
         nextEnd = { x: r.endX, line: r.endLine }
         return addString(r.bytes)
@@ -185,6 +203,19 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (!String(text ?? '').trim()) report('error', 'Choice option has no text')
         r.problems.forEach((m) => report('error', m))
         return addString(r.bytes)
+      },
+      caption(text, y, size) {
+        const r = encodeLine(String(text ?? ''), Math.floor(228 / size), varIndex)
+        if (!String(text ?? '').trim()) report('warning', 'Empty large text')
+        r.problems.forEach((m) => report('error', size === 2 ? `${m}. Shorten it or use the normal size` : m))
+        if (y + size * 2 > 20) report('error', `Large text at height ${y} reaches below the screen; use ${20 - size * 2} or less`)
+        e.op('CAPTION', addString(r.bytes), y, size)
+      },
+      menu(options, y) {
+        const b = p.meta.ui.box, size = menuSize(Math.max(0, ...options.map((o) => encodeLine(o, 9999, varIndex).width)), options.length)
+        const room = y === undefined ? Math.max(b.y, 20 - b.y - b.height) - 2 : 20 - y
+        if (size.height > room) report('error', `This menu is ${size.height * 8} pixels high, but there is only room for ${room * 8}. ${y === undefined ? 'Use fewer options, or a lower or smaller dialogue box in Interface' : 'Move the menu up in Interface'}`)
+        else if (size.width * size.height > menuTiles(b)) report('error', `This menu is too large to show next to a dialogue box of this size. Use fewer or shorter options, or a smaller dialogue box in Interface`)
       },
       object(id) {
         if (id === 'player') return 0
@@ -333,6 +364,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const persistent = p.variables.flatMap((v, i) => (v.persistent && opt.overrides?.[v.id] === undefined ? [i] : []))
   if (persistent.length > LIMITS.persistent) report('error', `${persistent.length} variables are kept between games; the limit is ${LIMITS.persistent}`)
   if (!Number.isInteger(slots) || slots < 1 || slots > 6) report('error', 'The number of save slots must be 1 to 6')
+  if (p.meta.title) hiddenVar('title')
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
   const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - 2048) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
@@ -349,6 +381,17 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   if (opt.startMap) {
     start = scriptOffsets.length
     scriptOffsets.push(code.encode(lower([{ id: '', type: 'changeMap', map: opt.startMap.map, x: opt.startMap.x, y: opt.startMap.y, direction: 'down', transition: 'cut' }], 'RET')))
+  }
+
+  if (p.meta.title && opt.startScene === undefined && !opt.startMap) {
+    const t = p.meta.title; at = { kind: 'ui', id: 'title' }
+    const ok = [t.headingY, t.menuY].every((v) => Number.isInteger(v) && v >= 0 && v < 20) && (t.headingSize === 1 || t.headingSize === 2)
+    if (!ok) report('error', 'Positions on the title screen must be whole numbers from 0 to 19')
+    else {
+      const ir = lower([{ id: TITLE_ID, type: 'titleScreen', title: t, slots: saves || opt.sampleTitle ? slots : 0, sample: !!opt.sampleTitle, start }], 'RET')
+      start = scriptOffsets.length; scriptOffsets.push(code.encode(ir))
+    }
+    at = { kind: 'project', id: p.meta.id }
   }
 
   // --- Reachability from the project start, over scene and map references
@@ -385,7 +428,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     const t = p.meta.theme
     const pal = [0, hex15(t.box), hex15(t.text), hex15(t.shadow), hex15(t.border), hex15(t.outline), hex15(t.accent), hex15(t.selection)]
     for (let i = 0; i < 16; i++) w.u16(pal[i] ?? 0)
-    w.bytes([p.meta.text.framesPerChar, 14, 6, 10, 6, LINES_PER_PAGE, 0, 0])
+    w.bytes([p.meta.text.framesPerChar, ui.box.x, ui.box.y, ui.box.width, ui.box.height, ui.box.padX, ui.box.padY, SIDES.indexOf(ui.name), SIDES.indexOf(ui.menu), FRAMES.indexOf(ui.frame), 0, 0])
   })
   await section('Story text', () => {
     const o = strings.map((s) => { const a = w.len; w.bytes(s); return a })
@@ -556,7 +599,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(4); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(5); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -581,7 +624,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 4) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 5) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

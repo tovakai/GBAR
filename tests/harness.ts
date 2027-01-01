@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { KEY, SRAM_BYTES, Simulator, buildRom, compile, encodePng, loadProject, type CompileOptions, type CompileResult, type Project } from '../packages/core/src/index.ts'
+import { KEY, SRAM_BYTES, Simulator, TITLE_ID, buildRom, compile, encodePng, loadProject, type CompileOptions, type CompileResult, type Project } from '../packages/core/src/index.ts'
 import { nodeFS, runtimeBin, runtimeWasm } from '../packages/core/src/node.ts'
 
 export const repo = fileURLToPath(new URL('..', import.meta.url))
@@ -50,6 +50,7 @@ export class Player {
   }
   waitKind(): string {
     const id = this.command(); if (!id) return ''
+    if (id === TITLE_ID) return this.sim.debug().choosing ? 'choice' : ''
     return JSON.stringify(this.project).includes(`{"id":"${id}","type":"choice"`) ? 'choice' : 'text'
   }
   command() { const pc = this.sim.debug().pc; let hit = ''; for (const [o, id] of this.result.sourceMap) { if (o > pc) break; hit = id } return hit }

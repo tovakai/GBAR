@@ -303,6 +303,11 @@ static u32 run(u32 most) {
         case OP_WEATHER: { u8 k = code[t->pc++]; video_weather(k, code[t->pc++]); break; }
         case OP_WAVE: { u8 k = code[t->pc++], px = code[t->pc++], sz = code[t->pc++], sp = code[t->pc++]; video_wave(k, px, sz, sp, rd16(pc)); break; }
         case OP_CYCLE: video_cycle_speed(code[t->pc++]); break;
+        case OP_FLICKER: { u8 w = code[t->pc++], k = code[t->pc++], s = code[t->pc++], p = code[t->pc++]; video_flicker(w, k, s, p, rd16(pc)); break; }
+        case OP_BLACKOUT: { u8 w = code[t->pc++]; video_blackout(w, rd16(pc)); break; }
+        case OP_BLINK: { u16 ch = rd16(pc), sp = rd16(pc); u8 p = code[t->pc++]; chars_blink(ch, sp, p, rd16(pc)); break; }
+        case OP_SLIDE: { u8 px = code[t->pc++], v = code[t->pc++]; u16 fr = rd16(pc); video_slide(px, v, fr, rd16(pc)); break; }
+        case OP_GLITCH: { u8 k = code[t->pc++], s = code[t->pc++], p = code[t->pc++]; video_glitch(k, s, p, rd16(pc)); break; }
         case OP_FLASH: video_flash(rd16(pc)); break;
         case OP_SHAKE: { u8 m = code[t->pc++]; video_shake(m, rd16(pc)); break; }
         case OP_MAP: {

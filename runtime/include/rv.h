@@ -104,6 +104,13 @@ extern s8 shake_x, shake_y;
 void video_wave(u8 kind, u8 pixels, u8 size, u8 speed, u16 frames);
 void video_cycles(const RvCycle *c, u32 n);
 void video_cycle_speed(u8 rate);
+void video_flicker(u8 who, u8 kind, u8 strength, u8 pace, u16 frames);
+void video_blackout(u8 who, u16 frames);
+void video_glitch(u8 kind, u8 strength, u8 pace, u16 frames);
+u32 burst(u32 clock, u8 pace, u32 seed); /* 0 or 9..16: when flickering things are off */
+s32 glitch_piece(u32 i); /* how far a part of a character is out of place */
+u32 effects_blocks(void);
+extern s8 pic_x, pic_y, front_x, front_y; /* where the picture and what stands before it are moved to */
 void effects_lines(void);
 void effects_cycles(void);
 void effects_reset(void);
@@ -126,6 +133,12 @@ void chars_expression(u16 ch, u16 sprite);
 void chars_layer(u16 ch, u8 layer);
 void chars_move(u16 ch, s16 x, s16 y, u16 frames);
 int chars_moving(void);
+void chars_blink(u16 ch, u16 sprite, u8 pace, u16 frames);
+void chars_blink_save(void);
+void chars_blink_load(void);
+void video_slide(u8 pixels, u8 vertical, u16 frames, u16 hold);
+u32 video_slide_state(void);
+void video_slide_set(u32 v);
 
 /* world.c */
 void world_reset(void);

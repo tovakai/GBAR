@@ -54,6 +54,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   // 11: frame pictures
   10(files) { const m = files.get('project.json')!; m.ui = { ...m.ui, framePicture: null } },
   // 12: colour filters, weather, more ways to cover the screen
+  // 15: flickering, blackout, sliding, glitches and {cut}; nothing existing changes
+  14() {},
   // 14: events that run beside the story; nothing existing changes
   13() {},
   // 13: waves, colour cycling, shaking text; walking pictures follow the distance instead of the time

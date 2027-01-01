@@ -39,11 +39,12 @@ static void queue_flush(u32 budget) {
 static u16 oam[128 * 4];
 static u8 n_obj;
 s8 shake_x, shake_y;
+s8 pic_x, pic_y, front_x, front_y;
 static s8 text_x, text_y; /* the same for the text */
 static u16 mosaic; /* object attribute while the screen turns to pixels */
 
 void video_obj(s32 x, s32 y, u16 a0, u16 a1, u16 a2) {
-    x += shake_x; y += shake_y;
+    x += front_x; y += front_y;
     if (n_obj >= 128 || x <= -64 || x >= 240 || y <= -64 || y >= 160) return;
     u16 *o = oam + n_obj++ * 4;
     o[0] = a0 | mosaic | (y & 0xFF); o[1] = a1 | (x & 0x1FF); o[2] = a2;
@@ -59,6 +60,8 @@ static struct {
     s16 x, y, x0, y0, x1, y1;
     u16 t, frames;
     u8 layer, used;
+    u8 blink, off;     /* 1 + pace while flickering; now invisible or the other picture */
+    u16 other, clock, left; /* its sprite, NONE invisible; time; frames to go, 0 = no end */
 } chars[MAX_CHARS];
 
 void chars_reset(void) { for (u32 i = 0; i < MAX_CHARS; i++) chars[i].used = 0; }
@@ -68,12 +71,57 @@ static int char_find(u16 id) {
     return -1;
 }
 
-static void char_art(int i, u16 sprite) {
+/* Puts a picture on screen without making it the character's own. */
+static void char_draw(int i, u16 sprite) {
     if (sprite >= hdr->n_sprites) { rv_debug.error = ERR_BAD_REF; return; }
     const RvSprite *s = at(table(hdr->o_sprites, sprite));
-    chars[i].spr = s; chars[i].sprite = sprite;
+    chars[i].spr = s;
     video_queue(OBJ_TILES + (CHAR_TILE0 + i * CHAR_TILES) * 32, at(s->o_tiles), s->n_tiles * 32);
     video_palette(256 + (CHAR_PAL0 + i) * 16, at(s->o_palette), 16);
+}
+
+static void char_art(int i, u16 sprite) {
+    chars[i].sprite = sprite;
+    if (!chars[i].off || chars[i].other == RV_NONE16) char_draw(i, sprite); /* else when the other one goes */
+}
+
+static void blink_set(u32 i, int off) {
+    if (chars[i].off == off) return;
+    chars[i].off = off;
+    if (chars[i].other != RV_NONE16) char_draw((int)i, off ? chars[i].other : chars[i].sprite);
+}
+void chars_blink(u16 id, u16 sprite, u8 pace, u16 frames) {
+    for (u32 i = 0; i < MAX_CHARS; i++) {
+        if (!chars[i].used || (id != RV_NONE16 && chars[i].id != id)) continue;
+        blink_set(i, 0);
+        chars[i].blink = pace > 2 ? 0 : pace + 1;
+        chars[i].other = sprite; chars[i].clock = 0; chars[i].left = frames;
+    }
+}
+static void blink_update(u32 i) {
+    if (!chars[i].blink) return;
+    blink_set(i, burst(chars[i].clock++, chars[i].blink - 1, i + 7) != 0);
+    if (chars[i].left && !--chars[i].left) { blink_set(i, 0); chars[i].blink = 0; }
+}
+/* Only what goes on without an end. */
+void chars_blink_save(void) {
+    u32 n = 0;
+    for (u32 i = 0; i < MAX_CHARS; i++) n += chars[i].used && chars[i].blink && !chars[i].left;
+    sv_put(n);
+    for (u32 i = 0; i < MAX_CHARS; i++) {
+        if (!chars[i].used || !chars[i].blink || chars[i].left) continue;
+        sv_put(key_of(KEY_CHARACTER, chars[i].id));
+        sv_put(chars[i].other == RV_NONE16 ? 0 : key_of(KEY_SPRITE, chars[i].other));
+        sv_put(chars[i].blink);
+    }
+}
+void chars_blink_load(void) {
+    u32 n = sv_get();
+    for (u32 i = 0; i < n && i < MAX_CHARS; i++) {
+        u16 id = key_find(KEY_CHARACTER, sv_get()); u32 key = sv_get(), pace = sv_get();
+        u16 other = key ? key_find(KEY_SPRITE, key) : RV_NONE16;
+        if (id != RV_NONE16 && pace && (!key || other != RV_NONE16)) chars_blink(id, other, pace - 1, 0);
+    }
 }
 
 void chars_show(u16 id, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx) {
@@ -82,7 +130,7 @@ void chars_show(u16 id, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx) 
     if (i < 0) { rv_debug.error = ERR_NO_SLOT; return; }
     chars[i].used = 1; chars[i].id = id; chars[i].layer = layer;
     chars[i].x = chars[i].x1 = x; chars[i].y = chars[i].y1 = y;
-    chars[i].t = chars[i].frames = 0;
+    chars[i].t = chars[i].frames = 0; chars[i].blink = chars[i].off = 0;
     char_art(i, sprite);
     if (frames) { chars[i].x = x + dx; chars_move(id, x, y, frames); }
 }
@@ -119,6 +167,7 @@ int chars_moving(void) {
 
 static void chars_update(void) {
     for (u32 i = 0; i < MAX_CHARS; i++) {
+        if (chars[i].used) blink_update(i);
         if (!chars[i].used || !chars[i].frames) continue;
         s32 t = ++chars[i].t, n = chars[i].frames;
         /* ease-out: 1-(1-t)^2 in 8-bit fixed point */
@@ -135,11 +184,11 @@ static void chars_draw(void) {
         for (int i = MAX_CHARS - 1; i >= 0; i--) {
             if (!chars[i].used || chars[i].layer != layer) continue;
             const RvSprite *s = chars[i].spr;
-            if (!s) continue;
+            if (!s || (chars[i].off && chars[i].other == RV_NONE16)) continue;
             s32 ox = chars[i].x - s->w / 2, oy = chars[i].y - s->h;
             for (u32 p = 0; p < s->n_pieces; p++) {
                 const RvPiece *q = &s->pieces[p];
-                video_obj(ox + q->x, oy + q->y, q->shape << 14, q->size << 14,
+                video_obj(ox + q->x + glitch_piece(i * 8 + (u32)(q->y >> 4 & 7)), oy + q->y, q->shape << 14, q->size << 14,
                           (CHAR_TILE0 + i * CHAR_TILES + q->tile) | prio << 10 | (CHAR_PAL0 + i) << 12);
             }
         }
@@ -162,6 +211,27 @@ void video_shake(u8 how, u16 frames) {
     if (on) { text_shake.mag = mag; text_shake.t = mag ? frames : 0; }
     text_shake.both = on == 2;
 }
+static struct { u8 from, to, now, vertical; u16 t, n, hold; } slide;
+void video_slide(u8 pixels, u8 vertical, u16 frames, u16 hold) {
+    if (pixels) slide.vertical = vertical;
+    slide.from = slide.now; slide.to = pixels; slide.t = 0; slide.n = frames; slide.hold = pixels ? hold : 0;
+    if (!frames) slide.now = pixels;
+}
+/* For saved games: what stays. */
+u32 video_slide_state(void) { return slide.hold ? 0 : slide.to | (u32)slide.vertical << 8; }
+void video_slide_set(u32 v) { video_slide((u8)v, v >> 8 & 1, 0, 0); }
+static s8 within(s32 v, s32 room) { return (s8)(v < -room ? -room : v > room ? room : v); }
+/* The picture goes one way, everything before it the other. */
+static void slide_update(void) {
+    if (slide.t < slide.n) { slide.t++; slide.now = (u8)(slide.from + (slide.to - slide.from) * (s32)slide.t / (s32)slide.n); }
+    else if (slide.hold && !--slide.hold) { slide.from = slide.now; slide.to = 0; slide.t = 0; if (!slide.n) slide.now = 0; }
+    pic_x = front_x = shake_x; pic_y = front_y = shake_y;
+    if (!slide.now) return;
+    s32 back = slide.now >> 1, front = slide.now - back;
+    if (slide.vertical) { pic_y = within(shake_y - back, 8); front_y = within(shake_y + front, 8); return; }
+    s32 room = video_mode == MODE_EXPLORE ? 4 : 8; /* see stream() in world.c */
+    pic_x = within(shake_x - back, room); front_x = within(shake_x + front, room);
+}
 static s8 tremble(u32 r, u32 mag) { return (s8)((r & 0xFF) % (2u * mag + 1)) - (s8)mag; }
 
 static void effects_update(void) {
@@ -183,6 +253,7 @@ static void effects_update(void) {
         if (text_shake.both) { text_x = shake_x; text_y = shake_y; }
         else { u32 r = rng_next(); text_x = tremble(r, text_shake.mag); text_y = tremble(r >> 8, text_shake.mag); }
     }
+    slide_update();
 }
 
 /* After a load the screen stays dark while the queue fills VRAM, then returns
@@ -228,6 +299,7 @@ void video_reset(void) {
     picture = rv_debug.picture = RV_NONE16;
     fade.t = fade.n = 0; fade.level = 0;
     flash.t = shake.t = text_shake.t = 0;
+    slide.now = slide.to = 0; slide.t = slide.n = slide.hold = 0;
     cam_x = cam_y = 0;
     resume.hold = 0;
     PALRAM[0] = 0;
@@ -304,6 +376,7 @@ void video_commit(void) {
         shadow_dirty = 0;
         budget -= EWRAM_COST(sizeof shadow_map);
     }
+    budget -= effects_blocks();
     budget -= EWRAM_COST(text_commit());
     budget -= EWRAM_COST(effects_commit());
 
@@ -316,8 +389,9 @@ void video_commit(void) {
     s32 sx = video_mode == MODE_EXPLORE ? cam_x : 0, sy = video_mode == MODE_EXPLORE ? cam_y : 0;
     REG16(R_BGHOFS(0)) = -text_x & 0x1FF; REG16(R_BGVOFS(0)) = -text_y & 0x1FF;
     for (u32 b = 1; b < 4; b++) {
-        REG16(R_BGHOFS(b)) = (sx - shake_x) & 0x1FF;
-        REG16(R_BGVOFS(b)) = (sy - shake_y) & 0x1FF;
+        int front = b == 1; /* the layer of a map that hides the characters moves with them */
+        REG16(R_BGHOFS(b)) = (sx - (front ? front_x : pic_x)) & 0x1FF;
+        REG16(R_BGVOFS(b)) = (sy - (front ? front_y : pic_y)) & 0x1FF;
     }
     effects_lines();
 

@@ -82,7 +82,7 @@ Checked in mGBA: every wave line is only moved, by no more than asked, with fill
 straight; colours take turns in the chosen order, also backwards, under a filter and in several palettes; plain letters
 beside moving ones stay as they are; all of it at once with weather and each transition, 61/68 lines, no dropped frames.
 Warnings for waves with shaking beyond the edge, a flash cut short by a fade or hidden by one, too strong waves on a map.
-The composer's stage shows neither filters, weather, waves nor moving colours; the preview does.
+The composer's stage shows neither filters, weather, waves, glitches nor moving colours; the preview does.
 
 **Walking.** The author found walking floaty. Cause: pictures changed by time, so one pose slid 14 pixels, and a step began
 with the standing picture. Now they follow the distance: one step per cell from its first frame, at all speeds, with
@@ -98,13 +98,21 @@ music: 30/68 lines, no dropped frames. This first dropped 29 frames, because eac
 now only its cell is redrawn. Commands that belong to the story are errors, also inside called scenes, and are not
 offered in the editor. The demo's tram stop has a broken lamp.
 
+**Flickering and glitches.** Flickering light and characters, blackouts, glitches, picture and characters sliding apart,
+lines that break off with `{cut}`. Checked frame by frame in mGBA: bursts start at least 40, 20 or 8 frames apart; text never
+changes; the picture is exactly the same afterwards, also on maps; expressions changed during a flicker are kept; a line that
+breaks off stays long enough to be read even when hurried or shown at once; effects without an end are kept in saved games.
+All of it with rain, waves, filters, shaking and every transition: 59/68 lines, no dropped frames. Fast flashing and more than
+three flashes or blackouts within a second give warnings; flashes spread over several scenes or events are not counted.
+Maps that fill the screen now continue beyond their edges, so waves and sliding show no black there.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
 
 ## Not implemented
 
-Flickering as a command, interrupted dialogue, backups, templates. The editor shows no controls for these.
+Backups, templates. The editor shows no controls for these.
 
 Every command in the specification now exists. *Change map* without the player hides the player; the author moves
 back with a second *Change map*, since the previous place is not remembered.
@@ -134,7 +142,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 14 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 15 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -152,4 +160,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Flickering and interrupted dialogue.
+1. Backups and templates.

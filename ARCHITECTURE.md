@@ -114,6 +114,9 @@ story: names carry the event's key, and scenes they call are compiled once more 
 waits for whoever is in the way, and yields to the story. They are not saved: a loaded map starts them again, and objects
 they moved are saved at their original place. Only the author's variables (`n_named`) make conditions be evaluated again.
 
+Everything that flickers asks `burst()` in `effects.c`, which starts bursts at least 40, 20 or 8 frames apart. It counts from
+the start of the effect and uses no random numbers of the game, so effects never change how the story goes.
+
 Conditions of object states and map variations are bytecode expressions, re-evaluated when any variable
 changes. The last matching state wins.
 

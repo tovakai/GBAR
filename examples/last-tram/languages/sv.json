@@ -122,99 +122,99 @@
       "source": "Mira moved away {color accent}four years ago{color text}.",
       "text": "Mira flyttade härifrån {color accent}för fyra år sedan{color text}."
     },
-    "d0124": {
+    "d0126": {
       "source": "Light. Far down the hall, a lock lets go.",
       "text": "Ljus. Långt bort i korridoren släpper ett lås."
     },
-    "d0125": {
+    "d0127": {
       "source": "Mira is not in the hallway anymore.",
       "text": "Mira är inte kvar i korridoren."
     },
-    "d0133": {
+    "d0135": {
       "source": "There you are. Did you hear that? The tram.",
       "text": "Där är du. Hörde du? Spårvagnen."
     },
-    "d0134": {
+    "d0136": {
       "source": "There has been no tram on this street since we were children.",
       "text": "Det har inte gått någon spårvagn på den här gatan sedan vi var barn."
     },
-    "d0142/0": {
+    "d0144/0": {
       "source": "\"You're not really here.\"",
       "text": "\"Du är inte här på riktigt.\""
     },
-    "d0142/1": {
+    "d0144/1": {
       "source": "\"Let's fix the lights.\"",
       "text": "\"Vi lagar ljuset.\""
     },
-    "d0142/2": {
+    "d0144/2": {
       "source": "\"I kept our photograph.\"",
       "text": "\"Jag behöll vårt foto.\""
     },
-    "d0135": {
+    "d0137": {
       "source": "No.{pause 40} But you came out anyway.",
       "text": "Nej.{pause 40} Men du kom ut ändå."
     },
-    "d0137": {
+    "d0139": {
       "source": "Practical. As always.",
       "text": "Praktisk. Som alltid."
     },
-    "d0139": {
+    "d0141": {
       "source": "Then hold on to it. Åke will ask.",
       "text": "Håll hårt i det då. Åke kommer att fråga."
     },
-    "d0143": {
+    "d0145": {
       "source": "The fuse box is by the wall. Three switches. Look at the picture if you forget.",
       "text": "Proppskåpet sitter vid väggen. Tre brytare. Titta på bilden om du glömmer."
     },
-    "d0148": {
+    "d0150": {
       "source": "The tram is simply there, as if the street had always been drawn around it.",
       "text": "Vagnen bara står där, som om gatan alltid hade ritats runt den."
     },
-    "d0150": {
+    "d0152": {
       "source": "Line zero. Last departure. You're expected.",
       "text": "Linje noll. Sista avgången. Du är väntad."
     },
-    "d0155/0": {
+    "d0157/0": {
       "source": "Board the tram",
       "text": "Stig ombord"
     },
-    "d0155/1": {
+    "d0157/1": {
       "source": "Show him the photograph",
       "text": "Visa honom fotot"
     },
-    "d0155/2": {
+    "d0157/2": {
       "source": "Not yet",
       "text": "Inte än"
     },
-    "d0153": {
+    "d0155": {
       "source": "It is always five past three. Take your time.",
       "text": "Klockan är alltid fem över tre. Ta den tid du behöver."
     },
-    "d0156": {
+    "d0158": {
       "source": "Mind the step.",
       "text": "Se upp för trappsteget."
     },
-    "d0163": {
+    "d0169": {
       "source": "In the morning there were no tracks in the snow, and no one to look for them.",
       "text": "På morgonen fanns inga spår i snön, och ingen som letade efter dem."
     },
-    "d0167": {
+    "d0173": {
       "source": "{color accent}ENDING 1 – Line Zero",
       "text": "{color accent}SLUT 1 – Linje noll"
     },
-    "d0169": {
-      "source": "Hm. Two passengers in this one.{pause 30} Then you already travelled.",
-      "text": "Hm. Två resenärer på den här.{pause 30} Då har du redan åkt."
-    },
     "d0175": {
+      "source": "Hm. Two passengers in this one.{pause 30} Then you already trav–{cut 30}elled.",
+      "text": "Hm. Två resenärer på den här.{pause 30} Då har du redan å–{cut 30}kt."
+    },
+    "d0181": {
       "source": "Footprints. Two pairs, leading away from the stop.",
       "text": "Fotspår. Två par, som leder bort från hållplatsen."
     },
-    "d0176": {
+    "d0182": {
       "source": "Upstairs a clock begins to strike seven.",
       "text": "En trappa upp börjar en klocka slå sju."
     },
-    "d0180": {
+    "d0186": {
       "source": "{color accent}ENDING 2 – Five Past Seven",
       "text": "{color accent}SLUT 2 – Fem över sju"
     },

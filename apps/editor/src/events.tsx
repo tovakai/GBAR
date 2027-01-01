@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useFace } from './art.ts'
 import { NodeView } from './nodes.tsx'
-import { besideProblem, COMMANDS, COMMAND_LIST, childLists, disconnect, slotList, type Slot, layoutDialogue, newId, textArea, walkCommands, type Command, type CommandDef, type Field } from '@reverie/core'
+import { besideProblem, unsaid, COMMANDS, COMMAND_LIST, childLists, disconnect, slotList, type Slot, layoutDialogue, newId, textArea, walkCommands, type Command, type CommandDef, type Field } from '@reverie/core'
 import { ConditionEditor, FieldInput, Num, Row, STRUCTURAL, Text } from './fields.tsx'
 import { get, locate, notify, select, set, useProject, useStore } from './store.ts'
 
@@ -167,7 +167,8 @@ function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; 
     {def.hint && <p className="hint">{def.hint}</p>}
     {lay && <>
       <div className="pages" aria-label="Line breaks on screen">{lay.pages.map((pg, i) => <pre key={i}>{pg.join('\n') || ' '}</pre>)}</div>
-      <p className="hint">{lay.pages.length > 1 ? `${lay.pages.length} pages; the player presses A between them. ` : ''}Ctrl+Enter adds the next line.<br />Insert values with {'{variable_id}'}, and {'{pause 30}'}, {'{speed 4}'}, {'{color accent}'}, {'{color text}'}, {'{shake on}'}, {'{shake off}'}, {'{garble 30}'}, {'{garble off}'}.</p>
+      <p className="hint">{lay.pages.length > 1 ? `${lay.pages.length} pages; the player presses A between them. ` : ''}Ctrl+Enter adds the next line.<br />Insert values with {'{variable_id}'}, and {'{pause 30}'}, {'{speed 4}'}, {'{color accent}'}, {'{color text}'}, {'{shake on}'}, {'{shake off}'}, {'{garble 30}'}, {'{garble off}'}. {'{cut}'} breaks the line off there, and the next command cuts in without a key.</p>
+      {unsaid(String(c.text ?? '')) && <p className="hint">Never shown, because the line breaks off before: “{unsaid(String(c.text))}”</p>}
     </>}
   </aside>
 }

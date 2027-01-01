@@ -206,6 +206,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     let source: string | undefined, textEnd: { x: number; line: number }[] | null = null
     let nextEnd = null as { x: number; line: number }[] | null
     const base = at
+    let repeats = false // the next block is the body of a loop
     const ownVar = (name: string) => hiddenVar(beside ? `${beside.key} ${name}` : name)
     const e: Emitter = {
       beside: !!beside,
@@ -237,8 +238,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       label: () => ({ offset: -1 }),
       place(l) { ir.push({ label: l }) },
       expr: (x) => expr(x, e),
-      block(list) { textEnd = null; run((list as Command[]) ?? []); textEnd = null },
-      loop(l, body) { breaks.push(l); body(); breaks.pop() },
+      block(list) { const again = repeats; repeats = false; textEnd = null; run((list as Command[]) ?? [], again); textEnd = null },
+      loop(l, body) { breaks.push(l); repeats = true; body(); breaks.pop() },
       breakTarget: () => breaks.at(-1),
       // Named after the command, so that a saved game finds its loop counters again.
       hiddenVar: ownVar, counter: () => { let n = 0; const name = `loop ${[base.kind, base.id, base.object, base.page, source].join('/')}`; while (hidden.has(`${beside ? `${beside.key} ` : ''}${name}#${n}`)) n++; return ownVar(`${name}#${n}`) },
@@ -269,6 +270,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const laid = all.map((n) => {
           const r = layoutDialogue(textOf(n, line), varIndex, append && textEnd ? textEnd[n] : undefined, area, face)
           r.problems.forEach((m) => problem(n, line.key, m))
+          if (n && r.cuts !== layoutDialogue(textOf(0, line), varIndex, undefined, area, face).cuts) report('warning', `${names[n]}: ${r.cuts ? 'this text breaks off with {cut}, but the original does not' : 'the original breaks off with {cut}, but this text waits for a key'}`, { kind: 'language', id: p.languages[n - 1]!.id, command: line.key })
           if (!n && reading.history !== 'none' && r.values > LIMITS.historyValues) report('warning', `This text inserts ${r.values} numbers; the dialogue history shows 0 for those after the first ${LIMITS.historyValues}. Divide the text`)
           return r
         })
@@ -334,8 +336,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       },
       error: (m) => report('error', m), warn: (m) => report('warning', m),
     }
-    const run = (list: Command[]) => {
-      const clashes = effectClashes(list, !!currentMap)
+    const run = (list: Command[], again = false) => {
+      const clashes = effectClashes(list, !!currentMap, again)
       for (const c of list) {
         const def = COMMANDS.get(c.type), outer = source
         at = { ...base, command: c.id }
@@ -358,7 +360,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         source = outer
       }
     }
-    run(commands)
+    run(commands, !!beside && base.kind === 'map')
     for (const j of jumps) {
       const m = marks.get(j.name)
       if (!m) { report('error', `There is no label called "${j.name}" in this scene or event`, j.at); ir.push({ label: j.label }); continue }
@@ -466,7 +468,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
   const galleryIds = gallery.map((id) => { at = { kind: 'ui', id: 'gallery' }; const i = useAsset('picture', id); at = { kind: 'project', id: p.meta.id }; return i })
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
-  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
+  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + 2 + 1 + 4 * 3 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
 
   // --- Start point
@@ -768,7 +770,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(13); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(14); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -794,7 +796,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 13) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 14) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

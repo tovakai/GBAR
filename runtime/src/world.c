@@ -193,12 +193,14 @@ IWRAM_CODE static void draw_tiles(s32 tx, s32 ty, s32 w, s32 h) {
     for (s32 y = ty; y < ty + h; y++)
         for (s32 x = tx; x < tx + w; x++) {
             u32 d = (u32)(y & 31) * 32 + (u32)(x & 31);
-            s32 cx = x >> 1, cy = y >> 1;
+            /* A map that fills the screen continues a little beyond its edges, for shake, waves and slides. */
+            s32 px = mw < 15 ? x : x < 0 ? 0 : x >= mw * 2 ? mw * 2 - 1 : x, py = mh < 10 ? y : y < 0 ? 0 : y >= mh * 2 ? mh * 2 - 1 : y;
+            s32 cx = px >> 1, cy = py >> 1;
             if (cx < 0 || cy < 0 || cx >= mw || cy >= mh) {
                 shadow_map[0][d] = shadow_map[1][d] = shadow_map[2][d] = 0;
                 continue;
             }
-            s32 c = cy * mw + cx, q = (y & 1) * 2 + (x & 1);
+            s32 c = cy * mw + cx, q = (py & 1) * 2 + (px & 1);
             /* BG1 = foreground, BG2 = detail, BG3 = ground */
             shadow_map[2][d] = meta[layers[0][c] * 4 + q];
             shadow_map[1][d] = meta[layers[1][c] * 4 + q];

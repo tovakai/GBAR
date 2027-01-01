@@ -104,6 +104,13 @@ const WAVES = ['none', 'waves', 'torn'] as const, WAVE_SIZES = ['small', 'medium
 /** Pixels the picture or map continues beyond the edges of the screen; `room` in effects.c. */
 const ROOM = { scene: 8, map: 4 }
 const CYCLE_SPEEDS: Record<string, number> = { normal: 16, slow: 8, fast: 32, stopped: 0 }, SHAKEN = ['picture', 'text', 'everything'] as const
+const LIT = ['everything', 'scenery', 'characters'] as const, litOf = (v: unknown) => v === 'scenery' ? 1 : v === 'characters' ? 2 : 3
+const FLICKERS = ['none', 'failing light', 'pulsing'] as const, GLITCHES = ['none', 'mixed', 'torn lines', 'wrong blocks', 'wrong colours'] as const, GLITCH_BITS = [0, 7, 1, 2, 4], STRENGTHS = ['light', 'medium', 'heavy'] as const
+const SAFE = 'At most three times a second with slow and medium; fast flashes more often, which can be harmful to people with photosensitive epilepsy.'
+const tooFast = (e: Emitter, what: string) => e.warn(`${what} at this pace can flash more than three times a second, which can trigger seizures in people with photosensitive epilepsy. Use medium or slow, or warn players at the start of the game`)
+const pace = (when: (c: any) => boolean) => f('pace', 'Pace', 'enum', 'medium', { options: SPEEDS, when }), paceOf = (v: unknown) => Math.max(0, SPEEDS.indexOf(v as (typeof SPEEDS)[number]))
+const ends = (def: number, when: (c: any) => boolean) => f('frames', 'Ends after (frames, 0 = goes on)', 'number', def, { min: 0, max: 3600, when })
+const lasting = (c: any) => c.frames ? ` (${c.frames})` : ', goes on'
 
 const frames = (def: number, label = 'Duration (frames)') => f('frames', label, 'number', def, { min: 0, max: 3600 })
 const dirIndex = (d: Direction) => Math.max(0, DIRECTIONS.indexOf(d))
@@ -262,6 +269,16 @@ const DEFS: CommandDef[] = [
     fields: [f('character', 'Character', 'character', ''), f('expression', 'Expression', 'expression', '')],
     summary: (c) => `${c.character || '?'} looks ${c.expression}`,
     compile: (c, e) => e.op('EXPRESSION', e.ref('character', c.character), e.expression(c.character, c.expression)) },
+  { type: 'characterFlicker', label: 'Flickering character', group: 'Scene', hint: `Lasts until it ends, or the character is shown again or hidden. ${SAFE}`,
+    fields: [f('character', 'Character (none = all)', 'character', '', { optional: true }), f('how', 'Flickers', 'enum', 'in and out', { options: ['in and out', 'between expressions', 'no more'] }),
+      f('expression', 'Other expression', 'expression', '', { when: (c) => c.how === 'between expressions' }), pace((c) => c.how !== 'no more'), ends(60, (c) => c.how !== 'no more')],
+    summary: (c) => `${c.character || 'All characters'} ${c.how === 'no more' ? 'steady again' : c.how === 'between expressions' ? `flickering to ${c.expression || '?'}, ${c.pace}${lasting(c)}` : `flickering in and out, ${c.pace}${lasting(c)}`}`,
+    compile(c, e) {
+      const who = c.character ? e.ref('character', c.character) : NONE, off = c.how === 'no more'
+      if (c.how === 'between expressions' && !c.character) { e.error('Choose the character whose expression flickers'); return }
+      if (!off && c.pace === 'fast') tooFast(e, 'A flickering character')
+      e.op('BLINK', who, c.how === 'between expressions' ? e.expression(c.character, c.expression) : NONE, off ? 255 : paceOf(c.pace), off ? 0 : c.frames)
+    } },
   { type: 'characterLayer', label: 'Change layer', group: 'Scene',
     fields: [f('character', 'Character', 'character', ''), f('layer', 'Layer (0 = front)', 'number', 0, { min: 0, max: 3 })],
     summary: (c) => `${c.character || '?'} to layer ${c.layer}`, compile: (c, e) => e.op('LAYER', e.ref('character', c.character), c.layer) },
@@ -285,6 +302,36 @@ const DEFS: CommandDef[] = [
       const on = c.kind !== 'none'
       if (on && e.onMap && c.strength > ROOM.map) e.warn(`On a map only ${ROOM.map} pixels are possible, because the console keeps no more of the map beside the screen. The distortion will have ${ROOM.map}`)
       e.op('WAVE', Math.max(0, WAVES.indexOf(c.kind)), on ? c.strength : 0, Math.max(0, WAVE_SIZES.indexOf(c.size)), Math.max(0, SPEEDS.indexOf(c.speed)), c.frames)
+    } },
+  { type: 'flicker', label: 'Flickering light', group: 'Scene', hint: `Text stays as it is. ${SAFE}`,
+    fields: [f('kind', 'Light', 'enum', 'failing light', { options: FLICKERS }), f('strength', 'Darkness (%)', 'number', 60, { min: 5, max: 100, when: (c) => c.kind !== 'none' }), pace((c) => c.kind !== 'none'),
+      f('target', 'Applies to', 'enum', 'everything', { options: LIT, when: (c) => c.kind !== 'none' }), ends(0, (c) => c.kind !== 'none')],
+    summary: (c) => c.kind === 'none' ? 'Light steady again' : `${c.kind === 'pulsing' ? 'Pulsing' : 'Failing'} light ${c.strength}%, ${c.pace}, on ${c.target}${lasting(c)}`,
+    compile(c, e) {
+      if (c.kind === 'failing light' && c.pace === 'fast') tooFast(e, 'A failing light')
+      e.op('FLICKER', litOf(c.target), Math.max(0, FLICKERS.indexOf(c.kind)), Math.max(1, Math.round(c.strength * 16 / 100)), paceOf(c.pace), c.kind === 'none' ? 0 : c.frames)
+    } },
+  { type: 'blackout', label: 'Blackout', group: 'Scene', hint: 'Dark at once, without a fade. Text stays readable, and pictures, maps and characters can change unseen.',
+    fields: [f('light', 'Light', 'enum', 'goes out', { options: ['goes out', 'comes back'] }), f('target', 'Goes dark', 'enum', 'everything', { options: LIT, when: (c) => c.light !== 'comes back' }),
+      f('frames', 'For (frames, 0 = until it comes back)', 'number', 0, { min: 0, max: 3600, when: (c) => c.light !== 'comes back' }), f('wait', 'Wait until it is back', 'bool', true, { when: (c) => c.light !== 'comes back' && Number(c.frames) > 0 })],
+    summary: (c) => c.light === 'comes back' ? 'The light comes back' : `Blackout${c.target === 'everything' ? '' : ` of ${c.target}`}${c.frames ? ` (${c.frames})` : ', until the light comes back'}`,
+    compile(c, e) { if (c.light === 'comes back') { e.op('BLACKOUT', 0, 0); return } e.op('BLACKOUT', litOf(c.target), c.frames); if (c.frames && c.wait) e.op('WAIT', c.frames) } },
+  { type: 'glitch', label: 'Glitch', group: 'Scene', hint: `Short bursts of a broken picture. Text stays readable; {garble 30} breaks that too. ${SAFE}`,
+    fields: [f('kind', 'Glitch', 'enum', 'mixed', { options: GLITCHES }), f('strength', 'Strength', 'enum', 'medium', { options: STRENGTHS, when: (c) => c.kind !== 'none' && c.kind !== 'wrong colours' }), pace((c) => c.kind !== 'none'), ends(30, (c) => c.kind !== 'none')],
+    summary: (c) => c.kind === 'none' ? 'Glitches end' : `Glitch: ${c.kind}${c.kind === 'wrong colours' ? '' : `, ${c.strength}`}, ${c.pace}${lasting(c)}`,
+    compile(c, e) {
+      const bits = GLITCH_BITS[GLITCHES.indexOf(c.kind)] ?? 0
+      if (bits & 4 && c.pace === 'fast') tooFast(e, 'A glitch with wrong colours')
+      e.op('GLITCH', bits, Math.max(0, STRENGTHS.indexOf(c.strength)) + 1, paceOf(c.pace), bits ? c.frames : 0)
+    } },
+  { type: 'slide', label: 'Slide apart', group: 'Scene', hint: 'The picture moves one way, the characters the other. On a map the top layer goes with the characters.',
+    fields: [f('strength', 'Apart (pixels, 0 = together again)', 'number', 8, { min: 0, max: 16 }), f('direction', 'Direction', 'enum', 'sideways', { options: ['sideways', 'up and down'], when: (c) => Number(c.strength) > 0 }), frames(4, 'Comes or goes over (frames)'),
+      f('hold', 'Back after (frames, 0 = stays)', 'number', 20, { min: 0, max: 3600, when: (c) => Number(c.strength) > 0 })],
+    summary: (c) => c.strength ? `Slide ${c.strength}px apart, ${c.direction}${c.hold ? ` (${c.hold})` : ', stays'}` : `Slide together (${c.frames})`,
+    compile(c, e) {
+      const most = 2 * (e.onMap && c.direction !== 'up and down' ? ROOM.map : ROOM.scene)
+      if (c.strength > most) e.warn(`On a map only ${most} pixels apart are possible sideways, because the console keeps no more of the map beside the screen. It will be ${most}`)
+      e.op('SLIDE', c.strength, c.direction === 'up and down' ? 1 : 0, c.frames, c.strength ? c.hold : 0)
     } },
   { type: 'colorCycle', label: 'Colour cycling', group: 'Scene', hint: 'Which colours move is chosen for each picture and tileset under Graphics. They move by themselves as soon as the picture or map is shown.',
     fields: [f('speed', 'Speed', 'enum', 'stopped', { options: Object.keys(CYCLE_SPEEDS) }), f('backwards', 'Backwards', 'bool', false, { when: (c) => c.speed !== 'stopped' })],
@@ -480,13 +527,13 @@ const DEFS: CommandDef[] = [
 
 const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'chooseLanguage', 'settingsMenu', 'panCamera', 'followCamera'])
 function yields(cmds: unknown): boolean {
-  return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
+  return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || (c.type === 'blackout' && c.light !== 'comes back' && Number(c.frames) > 0 && !!c.wait) || childLists(c).some((l) => yields(l.commands)))
 }
 
 /** Commands for events beside the story. Dialogue, pictures, fades, the camera, saving and changing map belong
  *  to the story: there is one screen and one player. */
 const BESIDE = new Set(['wait', 'setVariable', 'if', 'switch', 'random', 'repeat', 'break', 'label', 'jump', 'callScene', 'return', 'walk', 'face', 'teleport', 'showObject', 'changeTile',
-  'flash', 'shake', 'filter', 'weather', 'waves', 'colorCycle', 'playMusic', 'stopMusic', 'musicVolume', 'playSound', 'comment'])
+  'flash', 'shake', 'filter', 'weather', 'waves', 'colorCycle', 'flicker', 'blackout', 'glitch', 'slide', 'playMusic', 'stopMusic', 'musicVolume', 'playSound', 'comment'])
 /** Why a command cannot run beside the story, or null if it can. */
 export function besideProblem(c: { type: string; object?: unknown }): string | null {
   if (!BESIDE.has(c.type)) return `“${COMMANDS.get(c.type)?.label ?? c.type}” belongs to the story and cannot be used in an event that runs beside it`
@@ -496,19 +543,32 @@ export function besideProblem(c: { type: string; object?: unknown }): string | n
 
 /** Effects that need the same part of the hardware at the same time. Only what is certain from one
  *  list of commands is reported: anything that waits for the player ends the search. */
-export function effectClashes(list: Command[], onMap: boolean): Map<Command, string[]> {
-  const out = new Map<Command, string[]>(), say = (c: Command, m: string) => out.set(c, [...(out.get(c) ?? []), m])
+export function effectClashes(list: Command[], onMap: boolean, again = false): Map<Command, string[]> {
+  const out = new Map<Command, string[]>(), say = (c: Command, m: string) => { const l = out.get(c) ?? []; if (!l.includes(m)) out.set(c, [...l, m]) }
   const room = onMap ? ROOM.map : ROOM.scene
-  let flash = 0, shake = 0, strong = 0, wave = 0, dark = false
-  const both = (c: Command) => { if (wave && shake && wave + strong > room) say(c, `Waves of ${wave} and shaking of ${strong} pixels together move the picture further than the ${room} pixels the console has beside it. The waves will be cut off; use at most ${room} together, or one after the other`) }
-  for (const c of list) {
+  let flash = 0, shake = 0, strong = 0, wave = 0, dark = false, black = false, apart = 0, slide = 0, time = 0, lights: number[] = []
+  const both = (c: Command) => {
+    if (wave && shake && wave + strong > room) say(c, `Waves of ${wave} and shaking of ${strong} pixels together move the picture further than the ${room} pixels the console has beside it. The waves will be cut off; use at most ${room} together, or one after the other`)
+    const others = (wave || 0) + (shake ? strong : 0)
+    if (slide && others && apart + others > room) say(c, `Sliding apart moves the picture by ${apart} pixels, and ${[wave && 'waves', shake && 'shaking'].filter(Boolean).join(' and ')} by ${others} more, further than the ${room} the console has beside it. The movement will be cut off; use less of one, or one after the other`)
+  }
+  /** Light that changes for the whole screen, as in a strobe. */
+  const light = (c: Command) => { lights = [...lights.filter((t) => time - t < 60), time]; if (lights.length > 3) say(c, 'This is the fourth flash or blackout within a second. More than three can trigger seizures in people with photosensitive epilepsy. Wait longer between them') }
+  // What repeats is looked at twice, so that its end meets its beginning.
+  for (const c of again ? [...list, ...list] : list) {
     const covers = c.type === 'fade' ? Number(c.frames) > 0 : (c.type === 'background' || c.type === 'changeMap') && c.transition !== 'cut'
     if (covers && flash > 0) say(c, `The flash before this still has ${flash} frames to go. The console can only change the brightness once at a time, so it is cut short. Wait ${flash} frames first`)
-    if (c.type === 'flash') { if (dark) say(c, 'The screen is faded out here, so the flash cannot be seen. Fade in first'); else flash = Number(c.frames) || 0 }
+    if (c.type === 'flash') { if (dark) say(c, 'The screen is faded out here, so the flash cannot be seen. Fade in first'); else { flash = Number(c.frames) || 0; light(c) } }
+    else if (c.type === 'blackout') {
+      black = c.light !== 'comes back'; if (black) light(c)
+      const n = Number(c.frames) || 0; if (black && n) { black = false; if (c.wait) { time += n; flash = Math.max(0, flash - n); shake = Math.max(0, shake - n); slide = Math.max(0, slide - n) } }
+    }
+    else if (black && c.type === 'flicker' && c.kind !== 'none') say(c, 'It is dark here, so the flickering cannot be seen until the light comes back')
+    else if (c.type === 'slide') { apart = Math.min(room, Number(c.strength) >> 1); slide = !apart ? 0 : Number(c.hold) ? Number(c.hold) + 2 * Number(c.frames) : Infinity; if (c.direction !== 'up and down') both(c) }
     else if (c.type === 'shake' && c.target !== 'text') { shake = Number(c.frames) || 0; strong = Number(c.strength) || 0; both(c) }
     else if (c.type === 'waves') { wave = c.kind === 'none' ? 0 : Math.min(room, Number(c.strength) || 0); both(c) }
-    else if (c.type === 'wait') { const n = Number(c.frames) || 0; flash = Math.max(0, flash - n); shake = Math.max(0, shake - n) }
-    else if (YIELDS.has(c.type) || childLists(c).length || c.type === 'label') { flash = shake = 0; if (c.type !== 'fade') dark = false; if (childLists(c).length || c.type === 'label' || c.type === 'callScene') wave = 0 }
+    else if (c.type === 'wait') { const n = Number(c.frames) || 0; flash = Math.max(0, flash - n); shake = Math.max(0, shake - n); slide = Math.max(0, slide - n); time += n }
+    else if (YIELDS.has(c.type) || childLists(c).length || c.type === 'label') { flash = shake = 0; lights = []; if (slide !== Infinity) slide = 0; if (c.type !== 'fade') dark = false; if (childLists(c).length || c.type === 'label' || c.type === 'callScene') { wave = slide = 0; black = false } }
     if (c.type === 'fade') dark = c.direction === 'out'
   }
   return out

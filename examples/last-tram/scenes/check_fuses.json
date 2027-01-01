@@ -3,7 +3,7 @@
   "name": "Fuse puzzle",
   "commands": [
     {
-      "id": "d0127",
+      "id": "d0129",
       "type": "if",
       "condition": {
         "op": "and",
@@ -63,24 +63,38 @@
         {
           "id": "d0123",
           "type": "wait",
-          "frames": 50
+          "frames": 20
         },
         {
           "id": "d0124",
+          "type": "flicker",
+          "kind": "failing light",
+          "strength": 70,
+          "pace": "medium",
+          "target": "everything",
+          "frames": 90
+        },
+        {
+          "id": "d0125",
+          "type": "wait",
+          "frames": 90
+        },
+        {
+          "id": "d0126",
           "type": "narration",
           "text": "Light. Far down the hall, a lock lets go.",
           "append": false,
           "noWait": false
         },
         {
-          "id": "d0126",
+          "id": "d0128",
           "type": "if",
           "condition": {
             "var": "talked_to_mira"
           },
           "then": [
             {
-              "id": "d0125",
+              "id": "d0127",
               "type": "narration",
               "text": "Mira is not in the hallway anymore.",
               "append": false,

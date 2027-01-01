@@ -1,24 +1,28 @@
-/* Colour filters, colour cycling, waves and weather. All keep running while the story goes on. */
+/* Colour filters, flickering light, glitches, colour cycling, waves and weather. All keep running while the story goes on. */
 #include "rv.h"
 
 /* --- Colour filters --------------------------------------------------------
  * One for the scenery and one for the characters. The colours of the game are
  * kept as they are in `plain`; what reaches palette memory is computed from
  * them. The palette of the text is never touched. */
-enum { F_GREY, F_INVERT, F_RED, F_GREEN, F_BLUE, F_COUNT }; /* 0..16, 0..16, then 0..31 to take away */
+enum { F_GREY, F_INVERT, F_RED, F_GREEN, F_BLUE, F_COUNT, /* 0..16, 0..16, then 0..31 to take away */
+       F_DARK = F_COUNT, F_TURN, F_ALL }; /* not chosen but computed: 0..16 and 0..2, red, green and blue trade places */
 #define TEXT_PAL 240 /* the last background palette belongs to text.c */
 typedef struct { u8 now[F_COUNT], from[F_COUNT], to[F_COUNT]; u16 t, n; } Filter;
 static Filter filters[2];
+static u8 look[2][F_ALL]; /* what is applied now */
 static EWRAM_BSS u16 plain[512], shown[512];
 static u8 all_shown; /* `shown` goes to palette memory in the next VBlank */
 
-static int active(const Filter *f) { u32 n = f->t < f->n; for (u32 i = 0; i < F_COUNT; i++) n |= f->now[i]; return n != 0; }
+static int active(const u8 *p) { u32 n = 0; for (u32 i = 0; i < F_ALL; i++) n |= p[i]; return n != 0; }
 
 IWRAM_CODE __attribute__((noinline)) static void apply(const u8 *p, u32 first, u32 n) {
-    s32 grey = p[F_GREY], inv = p[F_INVERT], mr = 31 - p[F_RED], mg = 31 - p[F_GREEN], mb = 31 - p[F_BLUE];
+    s32 grey = p[F_GREY], inv = p[F_INVERT], lit = 16 - p[F_DARK], turn = p[F_TURN];
+    s32 mr = (31 - p[F_RED]) * lit >> 4, mg = (31 - p[F_GREEN]) * lit >> 4, mb = (31 - p[F_BLUE]) * lit >> 4;
     for (u32 i = first; i < first + n; i++) {
         u32 c = plain[i];
         s32 r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
+        if (turn == 1) { s32 k = r; r = g; g = b; b = k; } else if (turn == 2) { s32 k = b; b = g; g = r; r = k; }
         if (grey) {
             s32 l = (5 * r + 9 * g + 2 * b) >> 4;
             r += ((l - r) * grey) >> 4; g += ((l - g) * grey) >> 4; b += ((l - b) * grey) >> 4;
@@ -30,18 +34,18 @@ IWRAM_CODE __attribute__((noinline)) static void apply(const u8 *p, u32 first, u
 }
 static int weather_on(void);
 /* Weather belongs to the scenery, although its drops are objects. */
-static const Filter *filter_of(u32 i) { return &filters[i >= 256 && !(weather_on() && i >> 4 == 16 + WEATHER_PAL)]; }
+static const u8 *look_of(u32 i) { return look[i >= 256 && !(weather_on() && i >> 4 == 16 + WEATHER_PAL)]; }
 static void apply_all(void) {
-    apply(filters[0].now, 0, TEXT_PAL);
-    for (u32 i = 256; i < 512; i += 16) apply(filter_of(i)->now, i, 16);
+    apply(look[0], 0, TEXT_PAL);
+    for (u32 i = 256; i < 512; i += 16) apply(look_of(i), i, 16);
     all_shown = 1;
 }
 
 /* Every palette except that of the text goes through here. `n` colours, even. */
 void video_palette(u32 first, const u16 *src, u32 n) {
     for (u32 i = 0; i < n; i++) plain[first + i] = src[i];
-    const Filter *f = filter_of(first);
-    if (active(f)) { apply(f->now, first, n); src = shown + first; }
+    const u8 *p = look_of(first);
+    if (active(p)) { apply(p, first, n); src = shown + first; }
     video_queue(PALRAM + first, src, n * 2);
 }
 
@@ -55,18 +59,111 @@ void video_filter(u8 targets, u8 grey, u8 invert, u16 cut, u16 frames) {
         f->t = 0; f->n = frames ? frames : 1;
     }
 }
+
+/* --- Flickering, darkness, glitches ------------------------------------------
+ * All of them come in bursts. Two bursts never begin closer together than PERIOD
+ * frames: at the slow and medium pace at most three times a second, which is the
+ * usual limit for people who react to flashing light. Waits and depths vary. */
+static u32 hash(u32 v);
+static const u8 PERIOD[3] = {40, 20, 8};
+u32 burst(u32 clock, u8 pace, u32 seed) {
+    u32 p = PERIOD[pace > 2 ? 1 : pace], n = clock / p, h = hash(n * 61 + seed);
+    /* One in four is left out, never two in a row and never the first. */
+    if (n && h & 1 && !(hash((n - 1) * 61 + seed) & 1)) return 0;
+    if (clock % p >= 2 + (h >> 8 & 0xFF) % (p / 2 - 1)) return 0;
+    return 9 + (h >> 16 & 7);
+}
+static struct { u8 who, kind, strength, pace; u16 left; u32 clock; } flick;
+static struct { u8 who; u16 left; } black;
+static struct { u8 kind, strength, pace, now; u16 left; u32 clock, seed; } glitch; /* now: what this burst shows */
+
+void video_flicker(u8 who, u8 kind, u8 strength, u8 pace, u16 frames) {
+    flick.who = who; flick.kind = kind; flick.strength = strength > 16 ? 16 : strength; flick.pace = pace > 2 ? 1 : pace;
+    flick.left = frames; flick.clock = 0;
+}
+void video_blackout(u8 who, u16 frames) { black.who = who; black.left = frames; }
+void video_glitch(u8 k, u8 strength, u8 pace, u16 frames) {
+    glitch.kind = k; glitch.strength = strength > 3 ? 3 : strength ? strength : 1; glitch.pace = pace > 2 ? 1 : pace;
+    glitch.left = frames; glitch.clock = 0;
+}
+static u32 flicker_now(void) {
+    if (!flick.kind) return 0;
+    u32 c = flick.clock++, d;
+    if (flick.kind == 1) d = burst(c, flick.pace, 3);
+    else { /* darker and lighter again, evenly */
+        static const u8 STEP[3] = {3, 6, 11}; /* of 512: about 3, 1 1/2 and 3/4 seconds */
+        u32 a = c * STEP[flick.pace] & 511;
+        d = (a < 256 ? a : 511 - a) >> 4;
+        d += d >> 3;
+    }
+    d = (d * flick.strength + 8) >> 4;
+    if (flick.left && !--flick.left) flick.kind = 0;
+    return d;
+}
+static void glitch_update(void) {
+    u32 before = glitch.now;
+    glitch.now = 0;
+    if (glitch.kind) {
+        u32 c = glitch.clock++, b = burst(c, glitch.pace, 5), p = PERIOD[glitch.pace];
+        if (b) {
+            u32 h = hash(c / p + 99);
+            glitch.now = glitch.kind;
+            /* Together: not always everything, but always something. */
+            if (glitch.kind == 7 && c >= p) glitch.now = 1 + h % 7;
+            glitch.seed = hash(c / p * 64 + c % p / 3); /* a new disorder every 3 frames */
+        }
+        if (glitch.left && !--glitch.left) glitch.kind = 0;
+    }
+    if ((before | glitch.now) & 2) shadow_dirty = 1; /* puts the right blocks back first */
+}
+static void looks_update(void) {
+    u32 flicker = flicker_now(), change = 0;
+    for (u32 k = 0; k < 2; k++) {
+        u32 dark = black.who >> k & 1 ? 16 : flick.who >> k & 1 ? flicker : 0;
+        for (u32 i = 0; i < F_ALL; i++) {
+            u8 v = i < F_COUNT ? filters[k].now[i] : i == F_DARK ? dark : glitch.now & 4 ? 1 + (glitch.clock / PERIOD[glitch.pace] & 1) : 0;
+            change |= look[k][i] ^ v; look[k][i] = v;
+        }
+    }
+    if (black.left && !--black.left) black.who = 0;
+    if (change) apply_all();
+}
+s32 glitch_piece(u32 i) {
+    if (!(glitch.now & 1)) return 0;
+    u32 h = hash(glitch.seed + i);
+    return h & 1 ? (s32)((h >> 8) % (glitch.strength * 16u + 1)) - glitch.strength * 8 : 0;
+}
+/* In VBlank, after the map of the screen: parts of it in the wrong place. */
+IWRAM_CODE __attribute__((noinline)) static u32 blocks_draw(void) {
+    u32 done = 0;
+    int map = video_mode == MODE_EXPLORE;
+    u32 tx = map ? (u32)cam_x >> 3 : 0, ty = map ? (u32)cam_y >> 3 : 0;
+    for (u32 i = 0; i < 3u * glitch.strength; i++) {
+        u32 h = hash(glitch.seed + 200 + i), w = 2 + (h & 7), n = 1 + (h >> 3 & 1);
+        u32 x = tx + (h >> 4 & 31), y = ty + (h >> 9 & 15) + (h >> 13 & 3), from = h >> 16;
+        done += n * w;
+        for (u32 r = 0; r < n; r++) for (u32 k = 0; k < w; k++) {
+            u32 to = ((y + r) & 31) * 32 + ((x + k) & 31), src = ((ty + (from & 15) + r) & 31) * 32 + ((tx + (from >> 5) + k) & 31);
+            if (map) SB_PTR(3)[to] = shadow_map[2][src];
+            else SB_PTR(2)[to] = shadow_map[1][src];
+        }
+    }
+    return done;
+}
+/* Returns what it costs, in bytes copied from ROM. */
+u32 effects_blocks(void) { return glitch.now & 2 ? blocks_draw() * 32 + 1000 : 0; }
+
 static void filters_update(void) {
-    int change = 0;
     for (u32 k = 0; k < 2; k++) {
         Filter *f = &filters[k];
         if (f->t >= f->n) continue;
         f->t++;
         for (u32 i = 0; i < F_COUNT; i++) {
             u8 v = (u8)(f->from[i] + (f->to[i] - f->from[i]) * (s32)f->t / (s32)f->n);
-            if (v != f->now[i]) { f->now[i] = v; change = 1; }
+            f->now[i] = v;
         }
     }
-    if (change) apply_all();
+    looks_update();
 }
 
 /* --- Colour cycling ---------------------------------------------------------
@@ -89,7 +186,7 @@ static void cycles_update(void) {
         for (u32 k = 0; k < c->n_entries; k++) {
             u32 from = e[k * 2 + 1] + now;
             plain[e[k * 2]] = colors[from >= c->n_colors ? from - c->n_colors : from];
-            apply(filters[0].now, e[k * 2], 1);
+            apply(look[0], e[k * 2], 1);
         }
         cyc.changed = 1;
     }
@@ -109,7 +206,6 @@ void effects_cycles(void) {
 static struct { u8 kind, size, speed, from, to, now; u16 t, n; u32 clock; } wave; /* strength in 1/16 pixels */
 static u32 lines[2][LINES * 3]; /* one on screen, one being drawn */
 static u8 lines_back, lines_on;
-static u32 hash(u32 v);
 
 void video_wave(u8 kind, u8 pixels, u8 size, u8 speed, u16 frames) {
     if (kind) { wave.kind = kind; wave.size = size > 2 ? 2 : size; wave.speed = speed > 2 ? 2 : speed; }
@@ -117,7 +213,7 @@ void video_wave(u8 kind, u8 pixels, u8 size, u8 speed, u16 frames) {
     wave.t = 0; wave.n = frames;
     if (!frames) wave.now = wave.to;
 }
-IWRAM_CODE __attribute__((noinline)) static void wave_lines(u32 *d, s32 hofs, u32 vofs, s32 amp, u32 phase, u32 step, s32 lo, s32 hi) {
+IWRAM_CODE __attribute__((noinline)) static void wave_lines(u32 *d, s32 hofs, u32 vofs, s32 hofs1, u32 vofs1, s32 amp, u32 phase, u32 step, s32 lo, s32 hi) {
     for (u32 y = 0; y < LINES; y++, phase += step) {
         s32 a = phase >> 8 & 127, off = a * (128 - a) * amp >> 12; /* close enough to a sine */
         off = (off + 8) >> 4;
@@ -125,10 +221,10 @@ IWRAM_CODE __attribute__((noinline)) static void wave_lines(u32 *d, s32 hofs, u3
         if (off < lo) off = lo;
         if (off > hi) off = hi;
         u32 v = ((u32)(hofs + off) & 0x1FF) | vofs;
-        *d++ = v; *d++ = v; *d++ = v;
+        *d++ = ((u32)(hofs1 + off) & 0x1FF) | vofs1; *d++ = v; *d++ = v;
     }
 }
-static void torn_lines(u32 *d, s32 hofs, u32 vofs, s32 amp, u32 turn, u32 height, s32 top, s32 lo, s32 hi) {
+static void torn_lines(u32 *d, s32 hofs, u32 vofs, s32 hofs1, u32 vofs1, s32 amp, u32 turn, u32 height, s32 top, s32 lo, s32 hi) {
     for (s32 y = 0, left = 0, off = 0; y < LINES; y++, left--) {
         if (!left) {
             u32 band = (u32)(y + top) / height, h = hash(band * 64 + turn + 1);
@@ -138,20 +234,24 @@ static void torn_lines(u32 *d, s32 hofs, u32 vofs, s32 amp, u32 turn, u32 height
             if (off > hi) off = hi;
         }
         u32 v = ((u32)(hofs + off) & 0x1FF) | vofs;
-        *d++ = v; *d++ = v; *d++ = v;
+        *d++ = ((u32)(hofs1 + off) & 0x1FF) | vofs1; *d++ = v; *d++ = v;
     }
 }
 static void waves_draw(void) {
     if (wave.t < wave.n) { wave.t++; wave.now = (u8)(wave.from + (wave.to - wave.from) * (s32)wave.t / (s32)wave.n); }
-    if (!(lines_on = wave.now != 0)) return;
+    int broken = glitch.now & 1;
+    if (!(lines_on = wave.now != 0 || broken)) return;
     static const u16 STEP[3] = {2731, 1365, 683}, SPEED[3] = {546, 1092, 2185}; /* 24, 48, 96 lines; 2, 1, 1/2 seconds */
     int map = video_mode == MODE_EXPLORE;
     s32 x = map ? cam_x : 0, y = map ? cam_y : 0, room = map ? 4 : 8, amp = wave.now;
     if (amp > room * 16) amp = room * 16; /* beyond that the other edge would come into view */
-    u32 v = ((u32)(y - shake_y) & 0x1FF) << 16, c = ++wave.clock;
-    s32 lo = shake_x - room, hi = shake_x + room;
-    if (wave.kind == 1) wave_lines(lines[lines_back], x - shake_x, v, amp, c * SPEED[wave.speed] + (u32)y * STEP[wave.size], STEP[wave.size], lo, hi);
-    else torn_lines(lines[lines_back], x - shake_x, v, amp, c >> (3 - wave.speed), 4u << wave.size, y < 0 ? 0 : y, lo, hi);
+    u32 *d = lines[lines_back], c = ++wave.clock;
+    u32 v = ((u32)(y - pic_y) & 0x1FF) << 16, v1 = ((u32)(y - front_y) & 0x1FF) << 16;
+    s32 lo = (pic_x > front_x ? pic_x : front_x) - room, hi = (pic_x < front_x ? pic_x : front_x) + room;
+    if (broken) /* here the other edge may come into view */
+        torn_lines(d, x - pic_x, v, x - front_x, v1, glitch.strength * 20 * 16, glitch.seed, 4u << (glitch.seed >> 12) % 3, y < 0 ? 0 : y, -99, 99);
+    else if (wave.kind == 1) wave_lines(d, x - pic_x, v, x - front_x, v1, amp, c * SPEED[wave.speed] + (u32)y * STEP[wave.size], STEP[wave.size], lo, hi);
+    else torn_lines(d, x - pic_x, v, x - front_x, v1, amp, c >> (3 - wave.speed), 4u << wave.size, y < 0 ? 0 : y, lo, hi);
 }
 /* In VBlank. */
 void effects_lines(void) {
@@ -187,7 +287,7 @@ static int weather_on(void) {
     for (u32 i = 0; i < DROPS; i++) if (drop_kind[i]) return 1;
     return 0;
 }
-static u32 hash(u32 v) { v = v * 0x9E3779B1u; v ^= v >> 15; v *= 0x85EBCA77u; return v ^ v >> 13; }
+IWRAM_CODE __attribute__((noinline)) static u32 hash(u32 v) { v = v * 0x9E3779B1u; v ^= v >> 15; v *= 0x85EBCA77u; return v ^ v >> 13; }
 
 static void weather_art(void) {
     video_queue(OBJ_TILES + WEATHER_TILE * 32, WEATHER_TILES, sizeof WEATHER_TILES);
@@ -226,12 +326,14 @@ static void weather_draw(void) {
 void effects_reset(void) {
     for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < F_COUNT; i++) filters[k].now[i] = filters[k].to[i] = 0;
     filters[0].t = filters[0].n = filters[1].t = filters[1].n = 0;
+    for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < F_ALL; i++) look[k][i] = 0;
+    flick.kind = black.who = glitch.kind = glitch.now = 0;
     wave.kind = wave.now = wave.to = 0; wave.t = wave.n = 0; wave.clock = 0; lines_on = 0;
     video_cycles(NULL, 0); cyc.rate = 16;
     kind = amount = 0; all_shown = 0; plain[0] = 0;
     for (u32 i = 0; i < DROPS; i++) drop_kind[i] = 0;
 }
-void effects_draw(void) { filters_update(); cycles_update(); waves_draw(); weather_draw(); }
+void effects_draw(void) { glitch_update(); filters_update(); cycles_update(); waves_draw(); weather_draw(); }
 /* Returns the bytes copied. */
 u32 effects_commit(void) {
     if (!all_shown) return 0;
@@ -248,6 +350,11 @@ void effects_save(void) {
     }
     sv_put(kind | (u32)amount << 8);
     sv_put(wave.kind | (u32)wave.to << 8 | (u32)wave.size << 16 | (u32)wave.speed << 20 | (u32)(cyc.rate ^ 16) << 24);
+    /* Since version 14. What ends by itself is not kept. */
+    sv_put((flick.kind && !flick.left ? flick.kind | (u32)flick.who << 2 | (u32)flick.pace << 4 | (u32)flick.strength << 6 : 0) |
+           (black.left ? 0 : (u32)black.who << 11) | (glitch.kind && !glitch.left ? (u32)glitch.kind << 13 | (u32)glitch.strength << 16 | (u32)glitch.pace << 18 : 0));
+    sv_put(video_slide_state());
+    chars_blink_save();
 }
 void effects_load(void) {
     for (u32 k = 0; k < 2; k++) {
@@ -261,5 +368,12 @@ void effects_load(void) {
     video_wave(v & 0xFF ? v & 0xFF : 0, 0, v >> 16 & 15, v >> 20 & 15, 0);
     wave.now = wave.to = v >> 8 & 0xFF;
     cyc.rate = (u8)(v >> 24) ^ 16;
+    v = sv_get();
+    video_flicker(v >> 2 & 3, v & 3, v >> 6 & 31, v >> 4 & 3, 0);
+    video_blackout(v >> 11 & 3, 0);
+    video_glitch(v >> 13 & 7, v >> 16 & 3, v >> 18 & 3, 0);
+    video_slide_set(sv_get());
+    chars_blink_load();
+    looks_update();
     apply_all();
 }

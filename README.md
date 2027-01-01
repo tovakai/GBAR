@@ -72,6 +72,10 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
     colours in order. In dialogue, `{shake on}` and `{garble 30}` make letters tremble or come out wrong, until
     `{shake off}` and `{garble off}`. *Shake* moves the picture, the text or both. Combinations that the console cannot
     show are reported.
+    *Flickering light*, *Flickering character*, *Blackout*, *Glitch* (torn lines, misplaced blocks, wrong colours) and
+    *Slide apart* unsettle a scene. With `{cut}` in a line, somebody interrupts: the line breaks off there and the next
+    command follows without a key. Fast flashing gets a warning, because it can trigger seizures; the other speeds start
+    at most three flashes a second. That is a precaution, not a medical test of your game.
 16. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
 17. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.

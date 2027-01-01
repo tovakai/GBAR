@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 13
+#define RV_FORMAT_VERSION 14
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -152,7 +152,8 @@ enum { PREF_TEXT, PREF_MUSIC, PREF_SOUND, PREFS };
 
 /* String control codes. Bytes >= 0x20 are glyph index + 0x20. */
 enum { TC_END, TC_NEWLINE, TC_PAGE, TC_PAUSE, TC_COLOR, TC_VAR, TC_SPEED,
-       TC_FX /* u8: 0..100 percent of the letters that come out wrong, 128 stop shaking, 129 shake */ };
+       TC_FX, /* u8: 0..100 percent of the letters that come out wrong, 128 stop shaking, 129 shake */
+       TC_CUT /* u8 frames: the line breaks off; the next command follows without a key */ };
 
 /* Bytecode. Operand kinds are listed after each opcode. Append only. */
 enum {
@@ -218,6 +219,11 @@ enum {
     OP_WEATHER,      /* u8 kind 0 none 1 rain 2 snow 3 petals 4 embers, u8 drops */
     OP_WAVE,         /* u8 kind 0 none 1 waves 2 torn, u8 pixels, u8 size, u8 speed 0..2, u16 frames */
     OP_CYCLE,        /* u8 speed of colour cycling in 1/16, 128 = backwards */
+    OP_FLICKER,      /* u8 1 scenery + 2 characters, u8 kind 0 none 1 failing 2 pulsing, u8 darkness 0..16, u8 pace 0..2, u16 frames (0 = goes on) */
+    OP_BLACKOUT,     /* u8 1 scenery + 2 characters, 0 = light again; u16 frames (0 = goes on) */
+    OP_BLINK,        /* u16 character (NONE = all), u16 other sprite (NONE = invisible), u8 pace 0..2, 255 = stop, u16 frames (0 = goes on) */
+    OP_SLIDE,        /* u8 pixels apart, u8 1 = up and down, u16 frames to get there, u16 frames until it goes back (0 = stays) */
+    OP_GLITCH,       /* u8 1 lines + 2 blocks + 4 colours, 0 = none; u8 strength 1..3, u8 pace 0..2, u16 frames (0 = goes on) */
     OP_COUNT
 };
 enum { FADE_PLAIN, FADE_PIXELS, FADE_WIPE, FADE_CURTAIN, FADE_BOX };

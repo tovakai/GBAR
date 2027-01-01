@@ -324,7 +324,7 @@ const scenes = [
   ] },
   { id: 'check_fuses', name: 'Fuse puzzle', commands: [
     cond(and(v('switch_left'), not(v('switch_middle')), v('switch_right')), [
-      c('hideBox'), c('wait', { frames: 20 }), c('flash', { frames: 20 }), c('playSound', { sound: 'power' }), c('shake', { strength: 3, frames: 40 }), set('power_on'), c('wait', { frames: 50 }),
+      c('hideBox'), c('wait', { frames: 20 }), c('flash', { frames: 20 }), c('playSound', { sound: 'power' }), c('shake', { strength: 3, frames: 40 }), set('power_on'), c('wait', { frames: 20 }), c('flicker', { strength: 70, frames: 90 }), c('wait', { frames: 90 }),
       tell('Light. Far down the hall, a lock lets go.'),
       cond(v('talked_to_mira'), [tell('Mira is not in the hallway anymore.')]),
     ]),
@@ -353,11 +353,11 @@ const scenes = [
     ),
   ] },
   { id: 'ending_tram', name: 'Ending: Line Zero', commands: [
-    say('ake', 'Mind the step.'), c('hideCharacter'), c('hideBox'), c('playSound', { sound: 'bell' }), c('shake', { strength: 1, frames: 90 }), c('wait', { frames: 90 }), c('background', { picture: 'empty_street' }),
+    say('ake', 'Mind the step.'), c('hideBox'), c('characterFlicker', { character: 'ake', frames: 50 }), c('wait', { frames: 50 }), c('hideCharacter'), c('glitch', { strength: 'light', frames: 50 }), c('wait', { frames: 60 }), c('playSound', { sound: 'bell' }), c('shake', { strength: 1, frames: 90 }), c('wait', { frames: 90 }), c('background', { picture: 'empty_street' }),
     tell('In the morning there were no tracks in the snow, and no one to look for them.'), c('stopMusic', { frames: 60 }), c('fade', { frames: 60 }), set('been_here'), tell('{color accent}ENDING 1 – Line Zero'), c('endGame'),
   ] },
   { id: 'ending_morning', name: 'Ending: Five Past Seven', commands: [
-    say('ake', 'Hm. Two passengers in this one.{pause 30} Then you already travelled.', 'smile'), c('fade', { color: 'white', frames: 60 }), c('hideCharacter'), c('background', { picture: 'empty_street', transition: 'cut' }), c('wait', { frames: 30 }), c('fade', { direction: 'in', color: 'white', frames: 60 }),
+    say('ake', 'Hm. Two passengers in this one.{pause 30} Then you already trav–{cut 30}elled.', 'smile'), c('fade', { color: 'white', frames: 60 }), c('hideCharacter'), c('background', { picture: 'empty_street', transition: 'cut' }), c('wait', { frames: 30 }), c('fade', { direction: 'in', color: 'white', frames: 60 }),
     tell('Footprints. Two pairs, leading away from the stop.'), tell('Upstairs a clock begins to strike seven.'), c('stopMusic', { frames: 60 }), c('fade', { frames: 60 }), set('been_here'), tell('{color accent}ENDING 2 – Five Past Seven'), c('endGame'),
   ] },
 ]

@@ -69,6 +69,8 @@ static struct {
     u16 pause, blink, str, shown;
     u8 fx, row;
     u8 seen, held; /* read before; B must be let go first */
+    u8 cut; /* 1 + frames the broken off line stays at least */
+    u16 age; /* frames since this page began */
     s16 x;
     u8 num[12];
 } say;
@@ -292,7 +294,7 @@ static s32 line(const Win *w, s32 x, s32 y, const u8 *p, u32 c, int draw) {
                 if (draw) x += put(w, x, y, b[i] - 0x20, c); else x += font->data[b[i] - 0x20];
             }
             p += 2;
-        } else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED || *p == TC_FX) p++;
+        } else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED || *p == TC_FX || *p == TC_CUT) p++;
     }
     return x;
 }
@@ -356,7 +358,7 @@ void text_say(u16 speaker, u16 str, u8 flags) {
     say.active = 1;
     say.no_wait = (flags & SAY_NO_WAIT) != 0;
     say.waiting = say.fast = say.tick = say.num_len = say.num_pos = 0;
-    say.pause = say.shown = 0;
+    say.pause = say.shown = say.age = say.cut = 0;
     say.speed = say.base_speed;
     say.str = str;
     say.seen = read_get(str);
@@ -401,7 +403,7 @@ void text_caption(u16 str, u8 row, u8 size) {
             u8 b[12]; u8 n = 0; u32 one = 0;
             if (*q >= 0x20) { one = next_glyph(&q); q--; n = 1; b[0] = 0; }
             else if (*q == TC_VAR) { n = format_int(vars[(q[1] | q[2] << 8) & (MAX_VARS - 1)], b); q += 2; }
-            else if (*q == TC_PAUSE || *q == TC_COLOR || *q == TC_SPEED || *q == TC_FX) q++;
+            else if (*q == TC_PAUSE || *q == TC_COLOR || *q == TC_SPEED || *q == TC_FX || *q == TC_CUT) q++;
             for (u8 i = 0; i < n; i++) {
                 u32 g = b[i] ? b[i] - 0x20u : one;
                 if (g >= font->count || x + font->data[g] * size + 2 > 240) continue;
@@ -448,6 +450,7 @@ static int step(void) {
         say.num_pos = 0; say.p += 3; break;
     case TC_SPEED: say.speed = say.p[1]; say.p += 2; break;
     case TC_FX: say.fx = say.p[1] & 128 ? (say.fx & 127) | (say.p[1] & 1) << 7 : (say.fx & 128) | say.p[1]; say.p += 2; break;
+    case TC_CUT: say.cut = say.p[1] == 255 ? 255 : say.p[1] + 1; return 0; /* p stays here */
     default: say.p++;
     }
     return 1;
@@ -549,7 +552,7 @@ static void history_add(u16 who, u16 str) {
         if (*p >= 0xF0) { if (p[1]) p++; }
         else if (*p == TC_NEWLINE || *p == TC_PAGE) e->lines++;
         else if (*p == TC_VAR) { if (n < H_VALUES) e->value[n++] = vars[(p[1] | p[2] << 8) & (MAX_VARS - 1)]; p += 2; }
-        else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED || *p == TC_FX) p++;
+        else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED || *p == TC_FX || *p == TC_CUT) p++;
     }
 }
 u32 history_mark(void) { return h_total; }
@@ -593,7 +596,7 @@ static void history_line(u32 n) {
     for (const u8 *p = string(e->str); *p; p++) {
         if (*p == TC_NEWLINE || *p == TC_PAGE) { if (!n--) return; }
         else if (*p == TC_COLOR) c = *++p & 15;
-        else if (*p == TC_PAUSE || *p == TC_SPEED || *p == TC_FX) p++;
+        else if (*p == TC_PAUSE || *p == TC_SPEED || *p == TC_FX || *p == TC_CUT) p++;
         else if (*p == TC_VAR) {
             u8 b[12]; u8 len = format_int(v < H_VALUES ? e->value[v] : 0, b);
             v++; p += 2;
@@ -700,13 +703,20 @@ void text_update(void) {
         say.blink++;
         if (auto_on && say.blink >= ui->auto_delay + 2u * say.shown) advance = 1;
         if (!advance) return;
-        say.shown = 0;
+        say.shown = say.age = 0;
         prompt(0);
         say.waiting = 0;
         say.fast = 0;
         say.tick = 0;
         if (*say.p == TC_PAGE) { say.p++; clear_page(); }
         else { say.active = 0; read_set(say.str); }
+        return;
+    }
+    if (say.age < 0xFFFF) say.age++;
+    if (say.cut) {
+        /* Someone cuts in. Hurried or immediate text still stays long enough to be read, unless A is pressed again. */
+        if (say.cut > 1) say.cut--;
+        if (skip || (say.cut == 1 && (advance || say.age >= 2u * say.shown))) { say.active = say.cut = 0; read_set(say.str); }
         return;
     }
     if (advance) { say.fast = 1; say.pause = 0; }

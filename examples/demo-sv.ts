@@ -7,7 +7,7 @@ export const SWEDISH: Record<string, string> = {
   'It is always five past three. Take your time.': 'Klockan är alltid fem över tre. Ta den tid du behöver.',
   'Light. Far down the hall, a lock lets go.': 'Ljus. Långt bort i korridoren släpper ett lås.',
   'Mira is not in the hallway anymore.': 'Mira är inte kvar i korridoren.',
-  'Hm. Two passengers in this one.{pause 30} Then you already travelled.': 'Hm. Två resenärer på den här.{pause 30} Då har du redan åkt.',
+  'Hm. Two passengers in this one.{pause 30} Then you already trav–{cut 30}elled.': 'Hm. Två resenärer på den här.{pause 30} Då har du redan å–{cut 30}kt.',
   'Footprints. Two pairs, leading away from the stop.': 'Fotspår. Två par, som leder bort från hållplatsen.',
   'Upstairs a clock begins to strike seven.': 'En trappa upp börjar en klocka slå sju.',
   '{color accent}ENDING 2 – Five Past Seven': '{color accent}SLUT 2 – Fem över sju', 'Mind the step.': 'Se upp för trappsteget.',

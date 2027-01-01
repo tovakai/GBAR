@@ -39,6 +39,10 @@ For waves, DMA 0 writes the scroll positions of BG1–BG3 at the end of every li
 turns: one is on screen while the next is computed. The VBlank interrupt restarts the DMA, also when the game is late.
 Text (BG0) and objects are not affected, so standing characters stay straight.
 
+Torn lines of a glitch use the same table. Misplaced blocks are written over the tile map in VBlank, after the map itself;
+when a burst ends, the map is copied again. Flickering, blackouts and wrong colours are computed into the palettes, like
+colour filters, so they work during fades and flashes, which use the one brightness unit.
+
 ## Limits enforced by the compiler
 
 | What | Limit | Reason |
@@ -58,7 +62,7 @@ Text (BG0) and objects are not affected, so standing characters stay straight.
 | Save slots | 1 to 6, sharing 30 KiB | SRAM; 3 slots hold 7680 bytes each, 1 slot 15360 |
 | Persistent variables | 120 | 1 KiB per copy |
 | Weather | 48 drops; on maps one walking character and one walking sheet less | object tiles and palettes are all in use |
-| Distortion | 8 pixels with a picture, 4 on a map; shaking counts too | the tile map is 256 pixels wide, the screen 240 |
+| Distortion, sliding apart | 8 pixels with a picture, 4 on a map; shaking counts too | the tile map is 256 pixels wide, the screen 240 |
 | Cycling colours | 4 cycles of 2 to 16 colours, 96 palette entries together | time in VBlank |
 | Frame picture | 24×24 pixels, 4 colours of its own, edges 4 pixels thick | the text palette has 16 entries, shared with text |
 | Gallery pictures | 64; with twice the persistent variables at most 243 | the same 1 KiB |

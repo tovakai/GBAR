@@ -146,6 +146,8 @@ RAM and copied during VBlank. Large copies go through a queue with a byte budget
 
 ## Editor
 
+Compiling runs in a worker (`compiling.ts`, `compile.worker.ts`), which keeps scenes, maps and converted art between builds.
+
 `store.ts` holds one immutable project; `edit()` is the only way to change it and provides undo,
 autosave (changed files only) and background checking. `backend.ts` hides Tauri versus browser. The Rust
 shell only does file access confined to the opened folder and the library folder, folder dialogs, and starting mGBA. The

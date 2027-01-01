@@ -112,8 +112,9 @@ export async function loadProject(fs: ProjectFS): Promise<Project> {
 }
 
 /** Serialises to path -> text. Used for saving, backups and change detection. */
-export function serializeProject(p: Project): Map<string, string> {
-  const out = new Map<string, string>()
+/** `written` keeps the text of scenes, maps, characters and languages by object, for callers that never change one in place. */
+export function serializeProject(p: Project, written?: WeakMap<object, string>): Map<string, string> {
+  const out = new Map<string, string>(), text = (x: object) => { let t = written?.get(x); if (t === undefined) { t = stableJson(x); written?.set(x, t) } return t }
   out.set('project.json', stableJson(p.meta))
   out.set('variables.json', stableJson(p.variables))
   out.set('assets.json', stableJson(p.assets))
@@ -121,15 +122,15 @@ export function serializeProject(p: Project): Map<string, string> {
   out.set('story-graph.json', stableJson(p.graph))
   for (const d of DIRS) for (const item of p[d]) {
     if (!SAFE_ID.test(item.id)) throw new Error(`Invalid id "${item.id}"`)
-    out.set(`${d}/${item.id}.json`, stableJson(item))
+    out.set(`${d}/${item.id}.json`, text(item))
   }
   return out
 }
 
 /** Writes changed files only, then deletes files of removed items.
  *  Returns the new snapshot to pass as `previous` next time. */
-export async function saveProject(fs: ProjectFS, p: Project, previous?: Map<string, string>): Promise<Map<string, string>> {
-  const next = serializeProject(p)
+export async function saveProject(fs: ProjectFS, p: Project, previous?: Map<string, string>, written?: WeakMap<object, string>): Promise<Map<string, string>> {
+  const next = serializeProject(p, written)
   for (const [path, text] of next) if (previous?.get(path) !== text) await fs.write(path, enc.encode(text))
   if (previous) for (const path of previous.keys()) if (!next.has(path)) await fs.remove(path)
   return next

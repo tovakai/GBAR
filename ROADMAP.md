@@ -28,7 +28,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
    skipping read text, auto-advance~~ done; ~~custom fonts~~ done; ~~settings menu, gallery, frame pictures~~ done
 4. Effects: ~~colour filters, weather, transitions, palette cycling, scanline waves, text shake and corruption, with conflict checks~~ done; ~~flickering, blackout, glitches, sliding apart, interrupted dialogue~~ done
 5. Conversion: compression, palette editing, ~~layered expressions, animated tiles~~ done
-6. ~~Full budget analyser, including sprites per scanline~~ done; compile in a worker; virtual lists
+6. ~~Full budget analyser, including sprites per scanline~~ done; ~~compile in a worker; virtual lists~~ done
 
 ## 5. Refinement
 

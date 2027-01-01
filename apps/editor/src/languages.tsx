@@ -14,14 +14,14 @@ function report(r: ImportResult): string {
 
 export function LanguagesTab() {
   const face = useFace(), p = useProject(), picked = useStore((s) => s.sel.language), target = useStore((s) => s.sel.command), result = useStore((s) => s.result), input = useRef<HTMLInputElement>(null)
-  const [filter, setFilter] = useState<Filter>('all'), [query, setQuery] = useState(''), [shown, setShown] = useState(PAGE), [focus, setFocus] = useState(''), [note, setNote] = useState(''), [fresh, setFresh] = useState('')
+  const [filter, setFilter] = useState<Filter>('all'), [query, setQuery] = useState(''), [shown, setShown] = useState(PAGE), /** Texts shown before those around the one looked for. */ [earlier, setEarlier] = useState(0), [focus, setFocus] = useState(''), [note, setNote] = useState(''), [fresh, setFresh] = useState('')
   const l = p.languages.find((x) => x.id === picked) ?? p.languages[0], at = l ? p.languages.indexOf(l) : -1
   const items = useMemo(() => collectTexts(p), [p.scenes, p.maps, p.characters, p.meta.title, p.meta.saves, p.languages.length]), search = useDeferredValue(query.trim().toLowerCase())
   const done = useMemo(() => new Map(l ? items.map((i) => [i.key, translation(l, i.key, i.source)]) : []), [items, l])
   const problems = new Map((result?.diagnostics ?? []).filter((d) => d.severity === 'error' && d.at.kind === 'language' && d.at.id === l?.id && d.at.command).map((d) => [d.at.command!, d.message]))
   const count = (s: string) => [...done.values()].filter((t) => t.state === s).length, unused = l ? unusedTexts(l, items) : []
   const match = (i: TextItem) => { const t = done.get(i.key)!; return (filter === 'all' || (filter === 'problem' ? problems.has(i.key) : t.state === filter) || i.key === focus) && (!search || `${i.source}\n${t.text}\n${i.where}\n${i.who}`.toLowerCase().includes(search)) }
-  const list = l ? items.filter(match) : [], jump = target ? list.findIndex((i) => i.key === target) : -1, rows = list.slice(0, Math.max(shown, jump + 20))
+  const list = l ? items.filter(match) : [], jump = target ? list.findIndex((i) => i.key === target) : -1, first = jump >= PAGE ? Math.max(0, jump - 20 - earlier) : 0, rows = list.slice(first, first ? first + shown + earlier : Math.max(shown, jump + 20))
   const vars = new Map(p.variables.map((v, i) => [v.id, i]))
   const add = () => {
     const name = fresh.trim(); if (!name) return
@@ -51,6 +51,7 @@ export function LanguagesTab() {
         <button type="button" onClick={() => { set({ language: l.id }); play({ kind: 'start' }) }}>▶ Play in {l.name}</button>
         {unused.length > 0 && <button type="button" title="Translations of texts that were deleted" onClick={() => edit((d) => { for (const k of unused) delete d.languages[at]!.texts[k] })}>Remove {unused.length} unused</button>}
         <button type="button" onClick={() => { if (confirm(`Delete ${l.name} with ${Object.keys(l.texts).length} translations?`)) edit((d) => { d.languages.splice(at, 1) }) }}>Delete language</button></div>
+      {first > 0 && <button type="button" onClick={() => setEarlier(earlier + PAGE)}>Show earlier ({first})</button>}
       <table className="texts"><thead><tr><th>Where</th><th>{p.meta.language}</th><th>{l.name}</th></tr></thead><tbody>{rows.map((i) => {
         const t = done.get(i.key)!, bad = problems.get(i.key), pages = focus === i.key && i.kind === 'dialogue' && t.text ? layoutDialogue(t.text, (v) => vars.get(v), undefined, textArea(p.meta.ui.box, face.data.lineHeight), face).pages : null
         return <tr key={i.key} className={i.key === target ? 'sel' : ''} ref={i.key === target ? (e) => e?.scrollIntoView({ block: 'nearest' }) : undefined}>
@@ -60,7 +61,7 @@ export function LanguagesTab() {
             {t.state === 'old' && <p className="note">Was translated from: “{t.source}” <button type="button" className="link" onClick={() => write(i, t.text)}>It still fits</button></p>}
             {pages && <div className="pages">{pages.map((g, n) => <pre key={n}>{g.join('\n') || ' '}</pre>)}</div>}</td></tr>
       })}</tbody></table>
-      {list.length > rows.length && <button type="button" onClick={() => setShown(rows.length + PAGE)}>Show more ({list.length - rows.length})</button>}
+      {list.length > first + rows.length && <button type="button" onClick={() => setShown((first ? shown : rows.length) + PAGE)}>Show more ({list.length - first - rows.length})</button>}
       {!list.length && <p className="hint">{search ? 'Nothing found.' : 'Nothing here.'}</p>}
     </>}
   </main>

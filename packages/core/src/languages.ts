@@ -33,12 +33,14 @@ export function collectTexts(p: Project): TextItem[] {
 
 export type TextState = 'ok' | 'missing' | 'old'
 const group = (key: string) => (/^(title|character|settings|gallery)\//.test(key) || !key.includes('/') ? null : key.slice(0, key.lastIndexOf('/') + 1))
+/** More answers than a choice can have; those of one choice are looked up by number. */
+const OPTIONS = 64
 /** The translation of a text. Options may have been reordered, so their neighbours are searched too.
  *  `old` means the original has changed since it was translated. */
 export function translation(l: Language, key: string, source: string): { text: string; state: TextState; source: string } {
   const own = l.texts[key], g = group(key)
   if (own?.text && own.source === source) return { ...own, state: 'ok' }
-  if (g) for (const [k, t] of Object.entries(l.texts)) if (k.startsWith(g) && t.source === source && t.text) return { ...t, state: 'ok' }
+  if (g) for (let i = 0; i < OPTIONS; i++) { const t = l.texts[`${g}${i}`]; if (t?.text && t.source === source) return { ...t, state: 'ok' } }
   return own?.text ? { ...own, state: 'old' } : { text: '', state: 'missing', source }
 }
 /** Stores a translation made from `source`; an empty one removes it. */
@@ -92,7 +94,8 @@ export function importTexts(p: Project, csv: string): ImportResult {
   const known = new Set([key, from, names.indexOf('where'), names.indexOf('who'), ...targets.map((t) => t.at)])
   const r: ImportResult = { changed: 0, same: 0, unknown: [], old: 0, columns: head!.filter((h, i) => h.trim() && !known.has(i)) }
   if (!targets.length) throw new Error(`No column has the name of a translation. This project has: ${p.languages.map((l) => l.name).join(', ') || 'none yet; add a language first'}`)
-  const items = collectTexts(p), byKey = new Map(items.map((i) => [i.key, i]))
+  const items = collectTexts(p), byKey = new Map(items.map((i) => [i.key, i])), groups = new Map<string | null, TextItem[]>()
+  for (const i of items) { const g = group(i.key), l = groups.get(g); if (l) l.push(i); else groups.set(g, [i]) }
   for (const row of rows) {
     const k = (row[key] ?? '').trim(), item = byKey.get(k), source = uncell(row[from] ?? '')
     if (!item) { r.unknown.push(k || source); continue }
@@ -101,7 +104,7 @@ export function importTexts(p: Project, csv: string): ImportResult {
       const text = uncell(row[at] ?? ''); if (!text.trim()) continue
       const now = translation(l, k, item.source)
       if (now.text === text && now.source === source) { r.same++; continue }
-      translate(l, items, k, source, text); r.changed++
+      translate(l, groups.get(group(k)) ?? [], k, source, text); r.changed++
     }
   }
   return r

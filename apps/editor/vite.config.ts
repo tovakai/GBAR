@@ -51,5 +51,6 @@ export default defineConfig({
   cacheDir: join(repo, `node_modules/.vite-${port}`), optimizeDeps: { include: ['react', 'react-dom/client', 'react/jsx-dev-runtime', 'immer', '@xyflow/react', 'fast-png'] },
   root: import.meta.dirname, plugins: [react(), devBackend()], clearScreen: false,
   server: { host: '127.0.0.1', port, strictPort: true, fs: { allow: [repo] }, watch: { ignored: ['**/src-tauri/**'] } },
+  worker: { format: 'es' },
   build: { target: 'es2023', outDir: 'dist', emptyOutDir: true },
 })

@@ -1,11 +1,11 @@
 /** Music and sounds: import, settings, listening through the game's own mixer. */
 import { useEffect, useRef, useState } from 'react'
-import { Simulator, compile, convertMusic, convertSound, emptyProject, encodeWav, slug, type Asset, type MusicAsset, type Project, type SoundAsset } from '@reverie/core'
+import { Simulator, convertMusic, convertSound, emptyProject, encodeWav, slug, type Asset, type MusicAsset, type Project, type SoundAsset } from '@reverie/core'
 import { Speaker } from './audio.ts'
 import { Check, Num, Pick, Row } from './fields.tsx'
 import { SideList, makeAsset } from './panels.tsx'
 import { loadWasm } from './preview.tsx'
-import { edit, findAsset, guard, readAsset, select, setAssetFile, useProject, useStore } from './store.ts'
+import { compileOther, edit, findAsset, guard, readAsset, select, setAssetFile, useProject, useStore } from './store.ts'
 import { UsedIn } from './uses.tsx'
 
 type Audio = MusicAsset | SoundAsset
@@ -41,7 +41,7 @@ function Listen({ a }: { a: Audio }) {
     const run = async () => {
       const p = emptyProject('Listen'); p.assets = [a]
       p.scenes[0]!.commands = [a.kind === 'music' ? { id: 'a', type: 'playMusic', music: a.id, frames: 0 } : { id: 'a', type: 'playSound', sound: a.id, volume: 100, side: 'center' }, { id: 'b', type: 'repeat', mode: 'forever', commands: [{ id: 'c', type: 'wait', frames: 60 }] }]
-      const r = await compile(p, { readAsset }); if (!r.pack) throw new Error(r.diagnostics[0]?.message ?? 'cannot be played')
+      const r = await compileOther(p, { overrides: {} }); if (!r.pack) throw new Error(r.diagnostics[0]?.message ?? 'cannot be played')
       const sim = await Simulator.create(await loadWasm(), r.pack), FRAME = 1000 / 59.7275
       let last = 0, acc = 0, silent = 0
       const loop = (now: number) => {

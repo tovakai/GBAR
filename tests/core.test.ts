@@ -130,6 +130,7 @@ test('project files: load/save round trip is byte-identical and writes only chan
   const snap = await saveProject(fs, p); log.length = 0
   p.maps[0]!.collision[3]![3] = 1; p.scenes.pop()
   await saveProject(fs, p, snap)
+  const known = new WeakMap<object, string>(); assert.deepEqual(serializeProject(p, known), serializeProject(p)); assert.deepEqual(serializeProject(p, known), serializeProject(p))
   assert.equal(log.length, 2); assert.ok(log[0]!.startsWith('maps/') && log[1]!.startsWith('-scenes/'))
   await assert.rejects(nodeFS(demoDir).read('../../package.json'), /escapes/)
 })

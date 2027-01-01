@@ -31,7 +31,9 @@ export function StoryGraphView() {
     return { id: n.key, type: 'story', position: { x, y }, deletable: false, data: { n, errors: here.filter((d) => d.severity === 'error').length, warnings: here.filter((d) => d.severity === 'warning').length } }
   }), [g, auto, p.graph, result])
   const [nodes, setNodes, onNodesChange] = useNodesState<StoryNode>(wanted)
-  useEffect(() => { setNodes((old) => { const sel = new Set(old.filter((n) => n.selected).map((n) => n.id)); return wanted.map((n) => ({ ...n, selected: sel.has(n.id) })) }) }, [wanted])
+  useEffect(() => { setNodes((old) => { // a box keeps its measured size, and its place while it is being dragged
+    const had = new Map(old.map((n) => [n.id, n])); return wanted.map((n) => { const o = had.get(n.id); return o ? { ...o, ...n, selected: !!o.selected, ...(o.dragging && { position: o.position }) } : n })
+  }) }, [wanted])
   // Places that lead to each other share one arrow with two heads.
   const pairs = useMemo(() => {
     const byId = new Map(g.edges.map((e) => [`${e.from} ${e.to}`, e])), out: { id: string; there: GraphEdge; back?: GraphEdge }[] = []

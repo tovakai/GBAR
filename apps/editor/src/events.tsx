@@ -1,5 +1,6 @@
 /** Vertical event list with nested blocks, command palette and inspector. */
 import { reachableObjects } from './pieces.tsx'
+import { CHUNK, Chunk } from './chunk.tsx'
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useFace } from './art.ts'
 import { NodeView } from './nodes.tsx'
@@ -34,6 +35,9 @@ export function createCommand(def: CommandDef): Command {
 const withNewIds = (c: Command): Command => { const x = structuredClone(c); walkCommands([x], (k) => { k.id = newId() }); return x }
 
 /** `nodes` shows boxes and arrows; without it the view has a switch of its own. */
+/** Heights in the list, for the parts not drawn: a command with the gap above it, the frame of a branch, an empty one. */
+const ROW = 33.8, BLOCK = 29, EMPTY = 21
+
 export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Command[]; mutate: Mutate; empty: string; nodes?: boolean; /** Runs beside the story: offer only what can. */ beside?: boolean }) {
   const own = useStore((s) => s.eventNodes), boxes = nodes ?? own
   const selected = useStore((s) => s.sel.command), running = useStore((s) => s.running), ran = useStore((s) => s.ran), result = useStore((s) => s.result)
@@ -41,6 +45,12 @@ export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Comm
   const root = useRef<HTMLDivElement>(null), drag = useRef<string | null>(null)
   const problems = useMemo(() => new Map(result?.diagnostics.filter((d) => d.at.command).map((d) => [d.at.command!, d])), [result])
   useEffect(() => { if (!boxes) root.current?.querySelector('.cmd.running')?.scrollIntoView({ block: 'nearest' }) }, [running, boxes])
+  // Twice, because parts of a long list take their real height only when they are drawn.
+  useEffect(() => {
+    if (boxes || !selected) return
+    const show = () => root.current?.querySelector('.cmd.sel')?.scrollIntoView({ block: 'nearest' }); show()
+    const t = setTimeout(show, 60); return () => clearTimeout(t)
+  }, [selected, boxes])
   const current = selected ? locate(list, selected) : null
 
   const insertAll = (added: Command[], merge = '') => {
@@ -81,9 +91,10 @@ export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Comm
     else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { hit(); move(e.key === 'ArrowUp' ? -1 : 1) }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       hit()
-      const ids = [...root.current!.querySelectorAll<HTMLElement>('.cmd')].map((x) => x.dataset.id!), i = ids.indexOf(selected ?? '')
+      const shown = (l: Command[]): string[] => l.flatMap((c) => [c.id, ...(collapsed.has(c.id) ? [] : childLists(c).flatMap((k) => shown(k.commands)))])
+      const ids = boxes ? [...root.current!.querySelectorAll<HTMLElement>('.cmd')].map((x) => x.dataset.id!) : shown(list), i = ids.indexOf(selected ?? '')
       const id = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1)))]
-      if (id) { select({ command: id }); setSlot(null); if (!boxes) root.current!.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' }) }
+      if (id) { select({ command: id }); setSlot(null) }
     } else if (e.key === 'Enter') { hit(); document.querySelector<HTMLElement>('.inspector textarea, .inspector input, .inspector select')?.focus() }
     else if (mod && e.key === 'c' && cmd) { hit(); set({ clipboard: cmd }) }
     else if (mod && e.key === 'x' && cmd) { hit(); set({ clipboard: cmd }); removeSelected() }
@@ -117,17 +128,23 @@ export function EventEditor({ list, mutate, empty, nodes, beside }: { list: Comm
       {bad && <span className={`flag ${bad.severity}`} title={bad.message}>!</span>}
     </div>
   }
-  const render = (cmds: Command[], parent: string | null, path: (string | number)[]) => <>
-    {cmds.map((c, i) => {
-      const kids = childLists(c), closed = collapsed.has(c.id)
-      return <Fragment key={c.id}>
-        {gap({ parent, path, index: i })}
-        {row(c, kids.length > 0 && <button type="button" className="icon fold" title={closed ? 'Expand' : 'Collapse'} onClick={(e) => { e.stopPropagation(); const n = new Set(collapsed); if (closed) n.delete(c.id); else n.add(c.id); setCollapsed(n) }}>{closed ? '▸' : '▾'}</button>)}
-        {!closed && kids.map((k, n) => <div className="block" key={n}>
-          <div className="blockhead">{k.label}</div>
-          {render(k.commands, c.id, k.path)}
-        </div>)}
-      </Fragment>
+  const one = (c: Command, i: number, parent: string | null, path: (string | number)[]) => {
+    const kids = childLists(c), closed = collapsed.has(c.id)
+    return <Fragment key={c.id}>
+      {gap({ parent, path, index: i })}
+      {row(c, kids.length > 0 && <button type="button" className="icon fold" title={closed ? 'Expand' : 'Collapse'} onClick={(e) => { e.stopPropagation(); const n = new Set(collapsed); if (closed) n.delete(c.id); else n.add(c.id); setCollapsed(n) }}>{closed ? '▸' : '▾'}</button>)}
+      {!closed && kids.map((k, n) => <div className="block" key={n}>
+        <div className="blockhead">{k.label}</div>
+        {render(k.commands, c.id, k.path)}
+      </div>)}
+    </Fragment>
+  }
+  /** What a list takes up on the screen, without drawing it. */
+  const tall = (cmds: Command[]): number => cmds.reduce((h, c) => h + ROW + (collapsed.has(c.id) ? 0 : childLists(c).reduce((s, k) => s + BLOCK + (k.commands.length ? tall(k.commands) : EMPTY), 0)), 0)
+  const render = (cmds: Command[], parent: string | null, path: (string | number)[]): ReactNode => <>
+    {cmds.length <= CHUNK * 1.5 ? cmds.map((c, i) => one(c, i, parent, path)) : Array.from({ length: Math.ceil(cmds.length / CHUNK) }, (_, n) => {
+      const part = cmds.slice(n * CHUNK, (n + 1) * CHUNK), has = (id: string | null | undefined) => !!id && locate(part, id) !== null
+      return <Chunk key={n} height={tall(part)} keep={has(selected) || has(running)} busy={() => drag.current !== null}>{() => part.map((c, i) => one(c, n * CHUNK + i, parent, path))}</Chunk>
     })}
     {gap({ parent, path, index: cmds.length })}
     {!cmds.length && parent && <div className="hint" onClick={(e) => { e.stopPropagation(); setSlot({ parent, path, index: 0 }) }}>empty – click, then add a command</div>}

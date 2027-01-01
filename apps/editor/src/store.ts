@@ -1,8 +1,9 @@
 import { produce, setAutoFreeze } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { Library, copyProject, preparePiece, renameProject, starter, takePiece, type GamePiece, type Insertion, type LibraryItem, type Link, type PieceKind, type PieceSource, type StarterId, Backups, PROJECT_VERSION, bringBack, buildRom, compareProjects, compile, fileHash, rawFormat, rawView, readRaw, type Backup, type Change, loadProject, saveProject, childLists, type Asset, type Command, type CompileOptions, type CompileResult, type Diagnostic, type GameMap, type MapObject, type Location, type Project, type ProjectFS, type TestSetup } from '@reverie/core'
+import { Library, copyProject, preparePiece, renameProject, starter, takePiece, type GamePiece, type Insertion, type LibraryItem, type Link, type PieceKind, type PieceSource, type StarterId, Backups, PROJECT_VERSION, bringBack, buildRom, compareProjects, fileHash, rawFormat, rawView, readRaw, type Backup, type Change, loadProject, saveProject, childLists, type Asset, type Command, type CompileOptions, type CompileResult, type Diagnostic, type GameMap, type MapObject, type Location, type Project, type ProjectFS, type TestSetup } from '@reverie/core'
 import runtimeUrl from '@reverie/core/runtime/runtime.bin?url'
 import { backend } from './backend.ts'
+import { Compiling } from './compiling.ts'
 
 setAutoFreeze(true)
 export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'ui' | 'languages' | 'settings' | 'build'
@@ -75,7 +76,7 @@ export function redo() { const p = future.pop(); if (p) { past.push(state.projec
 
 // --- Files ------------------------------------------------------------------
 let fs: ProjectFS | null = null, snapshot: Map<string, string> | undefined, saveTimer = 0, saving: Promise<void> = Promise.resolve()
-const assetBytes = new Map<string, Uint8Array>(), cache = new Map<string, unknown>()
+const assetBytes = new Map<string, Uint8Array>(), written = new WeakMap<object, string>()
 export async function readAsset(file: string): Promise<Uint8Array> {
   let b = assetBytes.get(file)
   if (!b) assetBytes.set(file, (b = await fs!.read(file)))
@@ -84,12 +85,12 @@ export async function readAsset(file: string): Promise<Uint8Array> {
 /** After the file was changed by another program. */
 export async function reloadAsset(file: string) {
   const b = await fs!.read(file); assetBytes.set(file, b); backups?.forget(file)
-  for (const k of cache.keys()) if (k.startsWith(`${file}|`)) cache.delete(k)
+  compiler.forget(file)
   await check()
 }
 export function setAssetFile(file: string, data: Uint8Array) {
   assetBytes.set(file, data); backups?.forget(file)
-  for (const k of cache.keys()) if (k.startsWith(`${file}|`)) cache.delete(k)
+  compiler.forget(file)
   return fs!.write(file, data)
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = window.setTimeout(() => void save(), 800) }
@@ -99,7 +100,7 @@ export function save(): Promise<void> {
     const p = state.project
     if (!p || !fs) return
     set({ saveState: 'saving' })
-    try { snapshot = await saveProject(fs, p, snapshot); set({ saveState: state.project === p ? 'saved' : 'pending' }); await backupWork() }
+    try { snapshot = await saveProject(fs, p, snapshot, written); set({ saveState: state.project === p ? 'saved' : 'pending' }); await backupWork() }
     catch (e) { set({ saveState: 'failed' }); notify(`Could not save: ${(e as Error).message}`, true) }
   })
   return saving
@@ -180,8 +181,8 @@ export async function openProject(path: string, createNamed?: string, from: Orig
     set({ rescue: { path, error: (e as Error).message, backups: list } }); return
   }
   await saving.catch(() => {})
-  fs = f; backups = copies; past = []; future = []; assetBytes.clear(); cache.clear()
-  snapshot = await saveProject({ ...f, write: async () => {} }, project) // baseline without touching disk
+  fs = f; backups = copies; past = []; future = []; assetBytes.clear(); compiler.clear(); opened++
+  snapshot = await saveProject({ ...f, write: async () => {} }, project, undefined, written) // baseline without touching disk
   set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, language: '', ran: new Set(), play: null, result: null, rescue: null, canUndo: false, canRedo: false })
   // The files as they were before this session, and before a newer format is written over them.
   const upgrade = rawFormat(raw) < PROJECT_VERSION
@@ -191,16 +192,25 @@ export async function openProject(path: string, createNamed?: string, from: Orig
 export async function closeProject() { await save(); await saving; if (state.saveState !== 'failed') set({ project: null, play: null, result: null }) }
 
 // --- Building ---------------------------------------------------------------
-let compileTimer = 0, compileRun = 0
+let compileTimer = 0, checking = false, again = false, opened = 0
 function scheduleCompile() { clearTimeout(compileTimer); compileTimer = window.setTimeout(() => void check(), 350) }
 /** Writes a file into the project folder and returns its name. */
 export async function writeFile(path: string, text: string) { await fs!.write(path, new TextEncoder().encode(text)) }
-export const compileNow = (extra: Partial<CompileOptions> = {}) => compile(state.project!, { readAsset, cache, ...extra })
+type Extra = Omit<Partial<CompileOptions>, 'readAsset' | 'cache'>
+const compiler = new Compiling(readAsset)
+export const compileNow = (extra: Extra = {}) => compiler.compile(state.project!, true, extra)
+/** One at a time. What was typed meanwhile is compiled right after; the older result is shown until then. */
 async function check() {
-  const run = ++compileRun
-  if (!state.project) return // closed meanwhile
-  const result = await compileNow()
-  if (run === compileRun && state.project) set({ result })
+  if (checking) { again = true; return }
+  checking = true
+  try {
+    do {
+      again = false
+      if (!state.project) return // closed meanwhile
+      const at = opened, result = await compileNow()
+      if (at === opened && state.project) set({ result })
+    } while (again)
+  } catch (e) { notify((e as Error).message, true) } finally { checking = false }
 }
 export async function buildGame(launch: boolean) {
   set({ building: true })
@@ -218,7 +228,7 @@ export async function buildGame(launch: boolean) {
   } finally { set({ building: false }) }
 }
 /** Compiles something other than the open project, with its files and test values. */
-export const compileOther = (p: Project, extra: { sampleTitle?: boolean } = {}) => compile(p, { readAsset, cache, overrides: state.overrides, ...extra })
+export const compileOther = (p: Project, extra: Extra = {}) => compiler.compile(p, false, { overrides: state.overrides, ...extra })
 export const play = (t: Omit<PlayTarget, 'token'>) => set({ play: { ...t, token: Date.now() } })
 
 export const playSetup = (t: TestSetup) => play({ ...t.place, setup: t })

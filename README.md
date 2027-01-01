@@ -65,8 +65,12 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
 14. **Frames** of windows can come from a picture of 24×24 pixels, three by three blocks of 8. Choose *Own picture* as the
     frame in the Interface tab; *Frame template* gives you one to draw on.
 15. **Effects:** *Colour filter* tints the scenery, the characters or both; *Weather* brings rain, snow, petals or embers.
-    Both go on during dialogue until another such command ends them. *Background*, *Change map* and *Fade screen* can
-    cover the screen as pixels, a wipe, a curtain or a box.
+    *Distortion* bends the picture or map in waves or tears it. All go on during dialogue until another such command ends
+    them. *Background*, *Change map* and *Fade screen* can cover the screen as pixels, a wipe, a curtain or a box.
+    **Colour cycling** makes water, lights and fire move: under Assets, give a picture or tileset a cycle and click its
+    colours in order. In dialogue, `{shake on}` and `{garble 30}` make letters tremble or come out wrong, until
+    `{shake off}` and `{garble off}`. *Shake* moves the picture, the text or both. Combinations that the console cannot
+    show are reported.
 16. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
 17. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.

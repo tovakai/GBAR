@@ -1,12 +1,14 @@
 /** Decoded and converted images for display, cached per file content. */
 import { useEffect, useMemo, useState } from 'react'
-import { DEFAULT_THEME, convertFrame, framePicture, type Theme, BUILTIN, Face, convertFont, type FontAsset, type FontData, convertPicture, convertSheet, convertSprite, decodePng, encodePng, pixelsToRgba, toPixels, type Asset, type Rgba } from '@reverie/core'
+import { DEFAULT_THEME, convertFrame, framePicture, type Theme, BUILTIN, Face, convertFont, type FontAsset, type FontData, convertPicture, convertSheet, convertSprite, decodePng, encodePng, hex15, pixelsToRgba, toPixels, type Asset, type Rgba } from '@reverie/core'
 import { readAsset, useProject, useStore } from './store.ts'
 
+/** Colours of an image that have to stay exactly as they are. */
+export const cycleColors = (a: Asset): number[] => ((a.kind === 'picture' || a.kind === 'tileset') && a.cycles ? a.cycles.flatMap((g) => g.colors.map(hex15)) : [])
 export interface Converted { image: Rgba; info: string; palette: number[] }
 export function convertAsset(a: Asset, img: Rgba, theme: Theme = DEFAULT_THEME): Converted {
   if (a.kind === 'frame') { const f = convertFrame(img, theme); return { image: framePicture(f, theme, 12, 5), palette: f.colors, info: `${f.colors.length} of 4 own colours` } }
-  if (a.kind === 'picture') { const c = convertPicture(img, a.colors, a.dither); return { image: pixelsToRgba(c.preview, 240), palette: c.palette.slice(1), info: `${c.palette.length - 1} colours · ${c.nTiles} unique tiles · ${((c.tiles.length + 1200 + 480) / 1024).toFixed(1)} KiB` } }
+  if (a.kind === 'picture') { const c = convertPicture(img, a.colors, a.dither, cycleColors(a)); return { image: pixelsToRgba(c.preview, 240), palette: c.palette.slice(1), info: `${c.palette.length - 1} colours · ${c.nTiles} unique tiles · ${((c.tiles.length + 1200 + 480) / 1024).toFixed(1)} KiB` } }
   if (a.kind === 'sprite') { const c = convertSprite(img, a.dither); return { image: pixelsToRgba(c.preview, c.width), palette: c.palette.slice(1), info: `${c.palette.length - 1} of 15 colours · ${c.nTiles} of 192 tiles · ${c.pieces.length} hardware objects · ${(c.tiles.length / 1024).toFixed(1)} KiB` } }
   if (a.kind === 'sheet') { const c = convertSheet(img, a.frameWidth, a.frameHeight); return { image: pixelsToRgba(c.preview, img.width), palette: c.palette.slice(1), info: `${c.palette.length - 1} of 15 colours · ${c.frames} frames × ${c.directions} directions · ${(c.tiles.length / 1024).toFixed(1)} KiB` } }
   return { image: pixelsToRgba(toPixels(img, true), img.width), palette: [], info: `${Math.floor(img.width / 16) * Math.floor(img.height / 16)} blocks of 16×16 · palettes are assigned per map` }

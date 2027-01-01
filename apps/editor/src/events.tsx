@@ -164,9 +164,10 @@ function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; 
       ? f.kind !== 'commands' && <Branches key={f.key} field={f} value={(c[f.key] as any[]) ?? []} onChange={(v) => change(f.key, v)} />
       : f.kind === 'condition' || f.kind === 'expr' || f.kind === 'tile' ? <div className="stack" key={f.key}><span>{f.label}</span><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} /></div>
       : <Row key={f.key} label={f.label}><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} onNext={onNext} /></Row>)}
+    {def.hint && <p className="hint">{def.hint}</p>}
     {lay && <>
       <div className="pages" aria-label="Line breaks on screen">{lay.pages.map((pg, i) => <pre key={i}>{pg.join('\n') || ' '}</pre>)}</div>
-      <p className="hint">{lay.pages.length > 1 ? `${lay.pages.length} pages; the player presses A between them. ` : ''}Ctrl+Enter adds the next line.<br />Insert values with {'{variable_id}'}, and {'{pause 30}'}, {'{speed 4}'}, {'{color accent}'}, {'{color text}'}.</p>
+      <p className="hint">{lay.pages.length > 1 ? `${lay.pages.length} pages; the player presses A between them. ` : ''}Ctrl+Enter adds the next line.<br />Insert values with {'{variable_id}'}, and {'{pause 30}'}, {'{speed 4}'}, {'{color accent}'}, {'{color text}'}, {'{shake on}'}, {'{shake off}'}, {'{garble 30}'}, {'{garble off}'}.</p>
     </>}
   </aside>
 }

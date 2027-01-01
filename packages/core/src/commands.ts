@@ -42,6 +42,10 @@ export interface Emitter {
   expression(character: unknown, expression: unknown): number
   /** Names of all languages, the original first. */
   languages: string[]
+  /** In an event of a map, not in a scene. */
+  onMap: boolean
+  /** Some picture or tileset has cycling colours. */
+  hasCycles: boolean
   /** Of the game's font, in pixels. */
   lineHeight: number
   dialogue(line: Line, append: boolean): number
@@ -67,6 +71,8 @@ export interface Emitter {
 export interface CommandDef {
   type: string; label: string; group: 'Dialogue' | 'Scene' | 'Logic' | 'Exploration' | 'Audio' | 'Saving' | 'Comment'
   fields: Field[]
+  /** Shown below the fields. */
+  hint?: string
   /** One-line description for the event list. */
   summary(c: any): string
   compile(c: any, e: Emitter): void
@@ -88,6 +94,11 @@ function covered(e: Emitter, how: unknown, n: number, wait: number, change: () =
 /** What a filter does: grey and inverted in 16ths, and the colour everything is seen through. */
 const LOOKS: Record<string, { grey?: number; invert?: number; color?: string }> = { none: {}, colour: {}, 'black and white': { grey: 16 }, sepia: { grey: 16, color: '#ffd8a0' }, night: { color: '#5870d0' }, inverted: { invert: 16 }, silhouette: { color: '#000000' } }
 const WEATHERS = ['none', 'rain', 'snow', 'petals', 'embers'] as const, AMOUNTS: Record<string, number> = { light: 14, medium: 28, heavy: 48 }
+
+const WAVES = ['none', 'waves', 'torn'] as const, WAVE_SIZES = ['small', 'medium', 'large'] as const, SPEEDS = ['slow', 'medium', 'fast'] as const
+/** Pixels the picture or map continues beyond the edges of the screen; `room` in effects.c. */
+const ROOM = { scene: 8, map: 4 }
+const CYCLE_SPEEDS: Record<string, number> = { normal: 16, slow: 8, fast: 32, stopped: 0 }, SHAKEN = ['picture', 'text', 'everything'] as const
 
 const frames = (def: number, label = 'Duration (frames)') => f('frames', label, 'number', def, { min: 0, max: 3600 })
 const dirIndex = (d: Direction) => Math.max(0, DIRECTIONS.indexOf(d))
@@ -259,8 +270,24 @@ const DEFS: CommandDef[] = [
     compile: (c, e) => e.op('FADE', c.direction === 'in' ? 1 : 0, (c.color === 'white' ? 1 : 0) | styleOf(c.style), c.frames) },
   { type: 'flash', label: 'Flash', group: 'Scene', fields: [frames(12)], summary: (c) => `Flash (${c.frames})`, compile: (c, e) => e.op('FLASH', c.frames) },
   { type: 'shake', label: 'Shake', group: 'Scene',
-    fields: [f('strength', 'Strength (pixels)', 'number', 2, { min: 1, max: 8 }), frames(20)],
-    summary: (c) => `Shake ${c.strength}px (${c.frames})`, compile: (c, e) => e.op('SHAKE', c.strength, c.frames) },
+    fields: [f('strength', 'Strength (pixels)', 'number', 2, { min: 1, max: 8 }), f('target', 'Shakes', 'enum', 'picture', { options: SHAKEN }), frames(20)],
+    summary: (c) => `Shake ${c.target && c.target !== 'picture' ? `${c.target} ` : ''}${c.strength}px (${c.frames})`, compile: (c, e) => e.op('SHAKE', c.strength | Math.max(0, SHAKEN.indexOf(c.target)) << 4, c.frames) },
+  { type: 'waves', label: 'Distortion', group: 'Scene', hint: 'Bends the picture or map line by line, and goes on until it is set to none. Characters and text stay straight.',
+    fields: [f('kind', 'Distortion', 'enum', 'waves', { options: WAVES }), f('strength', 'Strength (pixels)', 'number', 3, { min: 1, max: 8, when: (c) => c.kind !== 'none' }),
+      f('size', 'Size of the waves', 'enum', 'medium', { options: WAVE_SIZES, when: (c) => c.kind !== 'none' }), f('speed', 'Speed', 'enum', 'medium', { options: SPEEDS, when: (c) => c.kind !== 'none' }), frames(30, 'Comes or goes over (frames)')],
+    summary: (c) => c.kind === 'none' ? `Distortion ends (${c.frames})` : `${c.kind === 'torn' ? 'Torn picture' : 'Waves'} ${c.strength}px, ${c.size}, ${c.speed} (${c.frames})`,
+    compile(c, e) {
+      const on = c.kind !== 'none'
+      if (on && e.onMap && c.strength > ROOM.map) e.warn(`On a map only ${ROOM.map} pixels are possible, because the console keeps no more of the map beside the screen. The distortion will have ${ROOM.map}`)
+      e.op('WAVE', Math.max(0, WAVES.indexOf(c.kind)), on ? c.strength : 0, Math.max(0, WAVE_SIZES.indexOf(c.size)), Math.max(0, SPEEDS.indexOf(c.speed)), c.frames)
+    } },
+  { type: 'colorCycle', label: 'Colour cycling', group: 'Scene', hint: 'Which colours move is chosen for each picture and tileset under Graphics. They move by themselves as soon as the picture or map is shown.',
+    fields: [f('speed', 'Speed', 'enum', 'stopped', { options: Object.keys(CYCLE_SPEEDS) }), f('backwards', 'Backwards', 'bool', false, { when: (c) => c.speed !== 'stopped' })],
+    summary: (c) => `Colour cycling ${c.speed}${c.backwards && c.speed !== 'stopped' ? ', backwards' : ''}`,
+    compile(c, e) {
+      if (!e.hasCycles) e.warn('No picture or tileset has cycling colours, so this does nothing. Choose the colours under Graphics')
+      e.op('CYCLE', (CYCLE_SPEEDS[c.speed] ?? 16) | (c.backwards ? 128 : 0))
+    } },
   { type: 'filter', label: 'Colour filter', group: 'Scene',
     fields: [f('look', 'Look', 'enum', 'night', { options: Object.keys(LOOKS) }), f('color', 'Seen through', 'color', '#ff8080', { when: (c) => c.look === 'colour' }),
       f('strength', 'Strength (%)', 'number', 100, { min: 0, max: 100, when: (c) => c.look !== 'none' }), f('target', 'Applies to', 'enum', 'everything', { options: ['everything', 'scenery', 'characters'] }), frames(30)],
@@ -449,6 +476,26 @@ const DEFS: CommandDef[] = [
 const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'chooseLanguage', 'settingsMenu', 'panCamera', 'followCamera'])
 function yields(cmds: unknown): boolean {
   return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
+}
+
+/** Effects that need the same part of the hardware at the same time. Only what is certain from one
+ *  list of commands is reported: anything that waits for the player ends the search. */
+export function effectClashes(list: Command[], onMap: boolean): Map<Command, string[]> {
+  const out = new Map<Command, string[]>(), say = (c: Command, m: string) => out.set(c, [...(out.get(c) ?? []), m])
+  const room = onMap ? ROOM.map : ROOM.scene
+  let flash = 0, shake = 0, strong = 0, wave = 0, dark = false
+  const both = (c: Command) => { if (wave && shake && wave + strong > room) say(c, `Waves of ${wave} and shaking of ${strong} pixels together move the picture further than the ${room} pixels the console has beside it. The waves will be cut off; use at most ${room} together, or one after the other`) }
+  for (const c of list) {
+    const covers = c.type === 'fade' ? Number(c.frames) > 0 : (c.type === 'background' || c.type === 'changeMap') && c.transition !== 'cut'
+    if (covers && flash > 0) say(c, `The flash before this still has ${flash} frames to go. The console can only change the brightness once at a time, so it is cut short. Wait ${flash} frames first`)
+    if (c.type === 'flash') { if (dark) say(c, 'The screen is faded out here, so the flash cannot be seen. Fade in first'); else flash = Number(c.frames) || 0 }
+    else if (c.type === 'shake' && c.target !== 'text') { shake = Number(c.frames) || 0; strong = Number(c.strength) || 0; both(c) }
+    else if (c.type === 'waves') { wave = c.kind === 'none' ? 0 : Math.min(room, Number(c.strength) || 0); both(c) }
+    else if (c.type === 'wait') { const n = Number(c.frames) || 0; flash = Math.max(0, flash - n); shake = Math.max(0, shake - n) }
+    else if (YIELDS.has(c.type) || childLists(c).length || c.type === 'label') { flash = shake = 0; if (c.type !== 'fade') dark = false; if (childLists(c).length || c.type === 'label' || c.type === 'callScene') wave = 0 }
+    if (c.type === 'fade') dark = c.direction === 'out'
+  }
+  return out
 }
 
 /** Not offered to authors: the compiler builds it from the project's title screen. */

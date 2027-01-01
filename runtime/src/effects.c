@@ -1,4 +1,4 @@
-/* Colour filters and weather. Both keep running while the story goes on. */
+/* Colour filters, colour cycling, waves and weather. All keep running while the story goes on. */
 #include "rv.h"
 
 /* --- Colour filters --------------------------------------------------------
@@ -69,6 +69,96 @@ static void filters_update(void) {
     if (change) apply_all();
 }
 
+/* --- Colour cycling ---------------------------------------------------------
+ * Works on `plain`, so that filters see the colours that have moved. */
+static struct { const RvCycle *c; u8 n, rate, changed, at[MAX_CYCLES]; u16 t[MAX_CYCLES]; } cyc;
+
+void video_cycles(const RvCycle *c, u32 n) {
+    cyc.c = c; cyc.n = n > MAX_CYCLES ? MAX_CYCLES : n; cyc.changed = 0;
+    for (u32 i = 0; i < MAX_CYCLES; i++) cyc.at[i] = cyc.t[i] = 0;
+}
+void video_cycle_speed(u8 rate) { cyc.rate = rate; }
+static void cycles_update(void) {
+    for (u32 i = 0; i < cyc.n; i++) {
+        const RvCycle *c = &cyc.c[i];
+        if ((cyc.t[i] += cyc.rate & 127) < c->frames * 16u) continue;
+        cyc.t[i] = 0;
+        u32 now = cyc.at[i] + (cyc.rate & 128 ? 1u : c->n_colors - 1u);
+        cyc.at[i] = now = now >= c->n_colors ? now - c->n_colors : now;
+        const u16 *colors = at(c->o_colors); const u8 *e = at(c->o_entries);
+        for (u32 k = 0; k < c->n_entries; k++) {
+            u32 from = e[k * 2 + 1] + now;
+            plain[e[k * 2]] = colors[from >= c->n_colors ? from - c->n_colors : from];
+            apply(filters[0].now, e[k * 2], 1);
+        }
+        cyc.changed = 1;
+    }
+}
+/* In VBlank. */
+void effects_cycles(void) {
+    if (!cyc.changed) return;
+    cyc.changed = 0;
+    for (u32 i = 0; i < cyc.n; i++) {
+        const u8 *e = at(cyc.c[i].o_entries);
+        for (u32 k = 0; k < cyc.c[i].n_entries; k++) PALRAM[e[k * 2]] = shown[e[k * 2]];
+    }
+}
+
+/* --- Waves ------------------------------------------------------------------
+ * Every line of the picture or map gets its own position. Objects and text stay straight. */
+static struct { u8 kind, size, speed, from, to, now; u16 t, n; u32 clock; } wave; /* strength in 1/16 pixels */
+static u32 lines[2][LINES * 3]; /* one on screen, one being drawn */
+static u8 lines_back, lines_on;
+static u32 hash(u32 v);
+
+void video_wave(u8 kind, u8 pixels, u8 size, u8 speed, u16 frames) {
+    if (kind) { wave.kind = kind; wave.size = size > 2 ? 2 : size; wave.speed = speed > 2 ? 2 : speed; }
+    wave.from = wave.now; wave.to = kind ? pixels * 16 : 0;
+    wave.t = 0; wave.n = frames;
+    if (!frames) wave.now = wave.to;
+}
+IWRAM_CODE __attribute__((noinline)) static void wave_lines(u32 *d, s32 hofs, u32 vofs, s32 amp, u32 phase, u32 step, s32 lo, s32 hi) {
+    for (u32 y = 0; y < LINES; y++, phase += step) {
+        s32 a = phase >> 8 & 127, off = a * (128 - a) * amp >> 12; /* close enough to a sine */
+        off = (off + 8) >> 4;
+        if (phase & 0x8000) off = -off;
+        if (off < lo) off = lo;
+        if (off > hi) off = hi;
+        u32 v = ((u32)(hofs + off) & 0x1FF) | vofs;
+        *d++ = v; *d++ = v; *d++ = v;
+    }
+}
+static void torn_lines(u32 *d, s32 hofs, u32 vofs, s32 amp, u32 turn, u32 height, s32 top, s32 lo, s32 hi) {
+    for (s32 y = 0, left = 0, off = 0; y < LINES; y++, left--) {
+        if (!left) {
+            u32 band = (u32)(y + top) / height, h = hash(band * 64 + turn + 1);
+            left = (s32)(height - (u32)(y + top) % height);
+            off = h & 1 ? ((s32)((h >> 8 & 0xFF) * (2u * (u32)amp + 1) >> 8) - amp) / 16 : 0;
+            if (off < lo) off = lo;
+            if (off > hi) off = hi;
+        }
+        u32 v = ((u32)(hofs + off) & 0x1FF) | vofs;
+        *d++ = v; *d++ = v; *d++ = v;
+    }
+}
+static void waves_draw(void) {
+    if (wave.t < wave.n) { wave.t++; wave.now = (u8)(wave.from + (wave.to - wave.from) * (s32)wave.t / (s32)wave.n); }
+    if (!(lines_on = wave.now != 0)) return;
+    static const u16 STEP[3] = {2731, 1365, 683}, SPEED[3] = {546, 1092, 2185}; /* 24, 48, 96 lines; 2, 1, 1/2 seconds */
+    int map = video_mode == MODE_EXPLORE;
+    s32 x = map ? cam_x : 0, y = map ? cam_y : 0, room = map ? 4 : 8, amp = wave.now;
+    if (amp > room * 16) amp = room * 16; /* beyond that the other edge would come into view */
+    u32 v = ((u32)(y - shake_y) & 0x1FF) << 16, c = ++wave.clock;
+    s32 lo = shake_x - room, hi = shake_x + room;
+    if (wave.kind == 1) wave_lines(lines[lines_back], x - shake_x, v, amp, c * SPEED[wave.speed] + (u32)y * STEP[wave.size], STEP[wave.size], lo, hi);
+    else torn_lines(lines[lines_back], x - shake_x, v, amp, c >> (3 - wave.speed), 4u << wave.size, y < 0 ? 0 : y, lo, hi);
+}
+/* In VBlank. */
+void effects_lines(void) {
+    hw_lines(lines_on ? lines[lines_back] : NULL);
+    if (lines_on) lines_back ^= 1;
+}
+
 /* --- Weather ---------------------------------------------------------------
  * Drops use the last tiles and the last palette of walking characters. The
  * compiler keeps these free in games that have weather. */
@@ -136,10 +226,12 @@ static void weather_draw(void) {
 void effects_reset(void) {
     for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < F_COUNT; i++) filters[k].now[i] = filters[k].to[i] = 0;
     filters[0].t = filters[0].n = filters[1].t = filters[1].n = 0;
+    wave.kind = wave.now = wave.to = 0; wave.t = wave.n = 0; wave.clock = 0; lines_on = 0;
+    video_cycles(NULL, 0); cyc.rate = 16;
     kind = amount = 0; all_shown = 0; plain[0] = 0;
     for (u32 i = 0; i < DROPS; i++) drop_kind[i] = 0;
 }
-void effects_draw(void) { filters_update(); weather_draw(); }
+void effects_draw(void) { filters_update(); cycles_update(); waves_draw(); weather_draw(); }
 /* Returns the bytes copied. */
 u32 effects_commit(void) {
     if (!all_shown) return 0;
@@ -155,6 +247,7 @@ void effects_save(void) {
         sv_put(p[F_GREY] | (u32)p[F_INVERT] << 5 | (u32)p[F_RED] << 10 | (u32)p[F_GREEN] << 15 | (u32)p[F_BLUE] << 20);
     }
     sv_put(kind | (u32)amount << 8);
+    sv_put(wave.kind | (u32)wave.to << 8 | (u32)wave.size << 16 | (u32)wave.speed << 20 | (u32)(cyc.rate ^ 16) << 24);
 }
 void effects_load(void) {
     for (u32 k = 0; k < 2; k++) {
@@ -164,5 +257,9 @@ void effects_load(void) {
     u32 v = sv_get();
     video_weather((u8)v, (u8)(v >> 8));
     for (u32 i = 0; i < amount; i++) drop_kind[i] = kind;
+    v = sv_get();
+    video_wave(v & 0xFF ? v & 0xFF : 0, 0, v >> 16 & 15, v >> 20 & 15, 0);
+    wave.now = wave.to = v >> 8 & 0xFF;
+    cyc.rate = (u8)(v >> 24) ^ 16;
     apply_all();
 }

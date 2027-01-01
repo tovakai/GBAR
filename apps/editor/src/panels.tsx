@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { Face, TEMPLATE, convertFont, encodePng, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, COMMANDS, type Asset, type AssetKind, type Command, type Expr, type Project, type Rgba, type Variable } from '@reverie/core'
+import { Face, TEMPLATE, convertFont, encodePng, hex15, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, COMMANDS, type Asset, type AssetKind, type Command, type Expr, type Project, type Rgba, type Variable } from '@reverie/core'
 import { convertAsset, importFile, toCanvas, useImage, type Converted, useFont } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { ScriptEditor } from './script.tsx'
@@ -57,11 +57,44 @@ export function CharactersTab() {
   </div>
 }
 
-function Pixels({ img, max = 480 }: { img: Rgba; max?: number }) {
+function Pixels({ img, max = 480, onPick }: { img: Rgba; max?: number; onPick?(x: number, y: number): void }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => { const c = ref.current!; c.width = img.width; c.height = img.height; c.getContext('2d')!.drawImage(toCanvas(img), 0, 0) }, [img])
   const z = Math.max(1, Math.floor(max / img.width)), w = img.width * z > max ? max : img.width * z
-  return <canvas ref={ref} className="pixels" style={{ width: w }} />
+  return <canvas ref={ref} className="pixels" style={{ width: w, cursor: onPick ? 'crosshair' : undefined }} onClick={onPick && ((e) => { const r = e.currentTarget.getBoundingClientRect(); onPick(Math.min(img.width - 1, Math.floor(((e.clientX - r.left) / r.width) * img.width)), Math.min(img.height - 1, Math.floor(((e.clientY - r.top) / r.height) * img.height))) })} />
+}
+/** The converted image with its colours moving, as in the game. */
+function Moving({ img, cycles }: { img: Rgba; cycles: ColorCycle[] }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current!, g = c.getContext('2d')!; c.width = img.width; c.height = img.height
+    const groups = cycles.filter((k) => k.colors.length > 1).map((k) => ({ frames: Math.max(1, k.frames), colors: k.colors.map((h) => { const v = hex15(h); return [v & 31, (v >> 5) & 31, (v >> 10) & 31].map((x) => (x << 3) | (x >> 2)) }), at: [] as [number, number][] }))
+    for (let i = 0; i < img.data.length; i += 4) for (const k of groups) { const n = k.colors.findIndex((x) => x[0] === img.data[i] && x[1] === img.data[i + 1] && x[2] === img.data[i + 2]); if (n >= 0 && img.data[i + 3]) { k.at.push([i, n]); break } }
+    const out = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), begin = performance.now(); let id = 0, last = ''
+    const draw = () => {
+      const t = (performance.now() - begin) * 0.0597275, now = groups.map((k) => Math.floor(t / k.frames) % k.colors.length)
+      if (now.join() !== last) { last = now.join(); groups.forEach((k, n) => { for (const [i, from] of k.at) out.data.set(k.colors[(from - now[n]! + k.colors.length) % k.colors.length]!, i) }); g.putImageData(out, 0, 0) }
+      id = requestAnimationFrame(draw)
+    }
+    draw(); return () => cancelAnimationFrame(id)
+  }, [img, cycles])
+  const z = Math.max(1, Math.floor(480 / img.width))
+  return <canvas ref={ref} data-testid="moving" className="pixels" style={{ width: Math.min(480, img.width * z) }} />
+}
+/** Groups of cycling colours, picked from the image. */
+function Cycles({ list, open, setOpen, change }: { list: ColorCycle[]; open: number; setOpen(i: number): void; change(fn: (l: ColorCycle[]) => void): void }) {
+  return <div className="stack"><span>Cycling colours</span>
+    {list.map((g, i) => <div className={`branch${open === i ? ' picking' : ''}`} key={i}>
+      <div className="condhead">
+        <span className="swatches big">{g.colors.map((c, k) => <button type="button" key={k} aria-label={`Remove colour ${c}`} title={`${c}: click to remove`} style={{ background: c }} onClick={() => change((l) => { l[i]!.colors.splice(k, 1) })} />)}{!g.colors.length && <span className="hint">no colours yet</span>}</span>
+        <span>every <Num aria-label={`Frames between steps of cycle ${i + 1}`} min={1} max={240} value={g.frames} onChange={(v) => change((l) => { l[i]!.frames = Math.max(1, Math.min(240, v)) })} /> frames</span>
+        <button type="button" className={open === i ? 'on' : ''} aria-pressed={open === i} disabled={g.colors.length >= 16 && open !== i} onClick={() => setOpen(open === i ? -1 : i)}>{open === i ? 'Done' : 'Pick colours'}</button>
+        <button type="button" title="The other way round" disabled={g.colors.length < 3} onClick={() => change((l) => { l[i]!.colors.reverse() })}>⇄</button>
+        <button type="button" className="icon" title="Remove this cycle" onClick={() => { setOpen(-1); change((l) => { l.splice(i, 1) }) }}>✕</button>
+      </div></div>)}
+    {list.length < 4 && <button type="button" onClick={() => { change((l) => { l.push({ colors: [], frames: 8 }) }); setOpen(list.length) }}>+ Cycle</button>}
+    <p className="hint">{open >= 0 ? 'Click the colours in the original picture, in the order in which they move.' : 'For water, lights and fire: every colour moves on to the place of the next one. Works best with clearly drawn areas of one colour each.'}</p>
+  </div>
 }
 function Thumb({ asset }: { asset?: Asset }) { const img = useImage(asset?.file); return <div className="thumb">{img ? <Pixels img={img} max={110} /> : <span className="hint">no image</span>}</div> }
 
@@ -72,7 +105,7 @@ const guess = (n: string, w: number, h: number): AssetKind => /font/i.test(n) ? 
 export function makeAsset(base: { id: string; name: string; file: string }, kind: AssetKind, w = 48): Asset {
   if (kind === 'picture') return { ...base, kind, dither: true, colors: 239 }
   if (kind === 'sprite') return { ...base, kind, dither: false }
-  if (kind === 'sheet') return { ...base, kind, frameWidth: w % 16 || w < 32 ? 8 : 16, frameHeight: 32, frameTime: 7 }
+  if (kind === 'sheet') return { ...base, kind, frameWidth: w % 16 || w < 32 ? 8 : 16, frameHeight: 32, stride: 8 }
   if (kind === 'music') return { ...base, kind, loop: true, volume: 100 }
   if (kind === 'sound') return { ...base, kind, volume: 100 }
   if (kind === 'font') return { ...base, kind, cellWidth: w % 16 ? 8 : w / 16, cellHeight: 16, characters: ASCII, proportional: true, spacing: 1, spaceWidth: 4, lineGap: 1 }
@@ -133,24 +166,33 @@ function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAss
     {!bdf && img && <figure><figcaption>{a.file}, {img.width}×{img.height}</figcaption><Pixels img={img} /></figure>}
   </main>
 }
+const NO_CYCLES: ColorCycle[] = []
 function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => void): void; replace(a: Asset): void }) {
   const img = useImage(a.file), theme = useProject().meta.theme, looks = a.kind === 'frame' ? theme : undefined
+  const cycles = (a.kind === 'picture' || a.kind === 'tileset') ? a.cycles ?? NO_CYCLES : NO_CYCLES, [open, setOpen] = useState(-1), cycling = open >= 0 && open < cycles.length
+  const setCycles = (fn: (l: ColorCycle[]) => void) => change((x) => { fn((x.cycles ??= [])); if (!x.cycles.length) delete x.cycles })
+  const pick = (x: number, y: number) => {
+    const o = (y * img!.width + x) * 4, d = img!.data, hex = `#${[0, 1, 2].map((k) => d[o + k]!.toString(16).padStart(2, '0')).join('')}`
+    if (d[o + 3]! < 128 || cycles[open]!.colors.length >= 16 || cycles.some((g) => g.colors.some((c) => hex15(c) === hex15(hex)))) return
+    setCycles((l) => { l[open]!.colors.push(hex) })
+  }
   const conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks) } catch (e) { return (e as Error).message } }, [img, a, looks])
   return <main className="form">
     <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>
     {(a.kind === 'picture' || a.kind === 'sprite') && <Row label="Dithering"><Check value={a.dither} onChange={(v) => change((x) => { x.dither = v })} /></Row>}
     {a.kind === 'picture' && <Row label="Colours (2–239)"><Num min={2} max={239} value={a.colors} onChange={(v) => change((x) => { x.colors = Math.max(2, Math.min(239, v)) })} /></Row>}
+    {(a.kind === 'picture' || a.kind === 'tileset') && img && <Cycles list={cycles} open={cycling ? open : -1} setOpen={setOpen} change={setCycles} />}
     {a.kind === 'sheet' && <>
       <Row label="Frame size"><Pick value={`${a.frameWidth}x${a.frameHeight}`} options={SHEET_SIZES} onChange={(v) => { const [w, h] = v.split('x').map(Number); change((x) => { x.frameWidth = w; x.frameHeight = h }) }} /></Row>
-      <Row label="Ticks per step"><Num min={1} max={60} value={a.frameTime} onChange={(v) => change((x) => { x.frameTime = Math.max(1, Math.min(60, v)) })} /></Row>
-      <p className="hint">Columns are frames: standing, step A, step B. Rows are directions: down, left, right, up.</p></>}
+      <Row label="Pixels per picture"><Num min={1} max={60} value={a.stride} onChange={(v) => change((x) => { x.stride = Math.max(1, Math.min(60, v)) })} /></Row>
+      <p className="hint">Columns are frames: standing, step A, step B. Rows are directions: down, left, right, up. With 8 pixels per picture there is one step for every cell, at any walking speed; fewer make quicker, shorter steps.</p></>}
     <div className="toolbar"><button type="button" title={`Reads ${a.file} again after it was changed`} onClick={guard(async () => { await reloadAsset(a.file); notify('Read again') })}>Read again</button></div>
     {a.kind === 'frame' && <p className="hint">Three by three blocks of 8×8 pixels: corners stay as drawn, edges repeat. Choose it under Interface, Frame.</p>}
     {!img && <p className="note error">The file {a.file} cannot be read.</p>}
     {typeof conv === 'string' && <p className="note error">{conv}</p>}
     <div className="compare">
-      {img && <figure><figcaption>Original, {img.width}×{img.height}</figcaption><Pixels img={img} /></figure>}
-      {conv && typeof conv !== 'string' && <figure><figcaption>On the GBA: {conv.info}</figcaption><Pixels img={conv.image} />
+      {img && <figure><figcaption>Original, {img.width}×{img.height}</figcaption><Pixels img={img} onPick={cycling ? pick : undefined} /></figure>}
+      {conv && typeof conv !== 'string' && <figure><figcaption>On the GBA: {conv.info}</figcaption>{cycles.some((g) => g.colors.length > 1) ? <Moving img={conv.image} cycles={cycles} /> : <Pixels img={conv.image} />}
         <div className="swatches">{conv.palette.map((c, i) => <i key={i} style={{ background: `rgb(${(c & 31) * 8.2} ${((c >> 5) & 31) * 8.2} ${((c >> 10) & 31) * 8.2})` }} />)}</div></figure>}
     </div>
   </main>

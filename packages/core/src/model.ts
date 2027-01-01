@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 12
+export const PROJECT_VERSION = 13
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -119,10 +119,12 @@ export interface GameMap {
 }
 
 interface AssetBase { id: string; name: string; file: string }
-export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boolean; colors: number }
+/** Colours (#rrggbb) of the image that take each other's places, in this order, a step every `frames` frames. */
+export interface ColorCycle { colors: string[]; frames: number }
+export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boolean; colors: number; cycles?: ColorCycle[] }
 export interface SpriteAsset extends AssetBase { kind: 'sprite'; dither: boolean }
-export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; frameTime: number }
-export interface TilesetAsset extends AssetBase { kind: 'tileset' }
+export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; /** Pixels walked before the next picture; 8 gives one step per cell. */ stride: number }
+export interface TilesetAsset extends AssetBase { kind: 'tileset'; cycles?: ColorCycle[] }
 /** A picture with characters in a grid, or a BDF file, which needs none of the options but lineGap. */
 export interface FontAsset extends AssetBase {
   kind: 'font'; cellWidth: number; cellHeight: number

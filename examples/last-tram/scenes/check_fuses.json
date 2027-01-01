@@ -3,7 +3,7 @@
   "name": "Fuse puzzle",
   "commands": [
     {
-      "id": "d0125",
+      "id": "d0127",
       "type": "if",
       "condition": {
         "op": "and",
@@ -26,60 +26,61 @@
       },
       "then": [
         {
-          "id": "d0115",
+          "id": "d0117",
           "type": "hideBox"
         },
         {
-          "id": "d0116",
+          "id": "d0118",
           "type": "wait",
           "frames": 20
         },
         {
-          "id": "d0117",
+          "id": "d0119",
           "type": "flash",
           "frames": 20
         },
         {
-          "id": "d0118",
+          "id": "d0120",
           "type": "playSound",
           "sound": "power",
           "volume": 100,
           "side": "center"
         },
         {
-          "id": "d0119",
+          "id": "d0121",
           "type": "shake",
           "strength": 3,
+          "target": "picture",
           "frames": 40
         },
         {
-          "id": "d0120",
+          "id": "d0122",
           "type": "setVariable",
           "variable": "power_on",
           "operation": "set",
           "value": 1
         },
         {
-          "id": "d0121",
+          "id": "d0123",
           "type": "wait",
           "frames": 50
         },
         {
-          "id": "d0122",
+          "id": "d0124",
           "type": "narration",
           "text": "Light. Far down the hall, a lock lets go.",
           "append": false,
           "noWait": false
         },
         {
-          "id": "d0124",
+          "id": "d0126",
           "type": "if",
           "condition": {
             "var": "talked_to_mira"
           },
           "then": [
             {
-              "id": "d0123",
+              "id": "d0125",
               "type": "narration",
               "text": "Mira is not in the hallway anymore.",
               "append": false,

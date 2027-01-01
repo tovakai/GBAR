@@ -62,6 +62,10 @@ u16 hw_keys(void);
 void hw_vsync(void);
 void hw_copy(void *dst, const void *src, u32 bytes);  /* multiple of 4, aligned */
 void hw_fill(void *dst, u32 value, u32 bytes);        /* multiple of 4, aligned */
+/* Scroll positions for each line of the screen: LINES times BG1, BG2 and BG3, each x | y << 16.
+ * Used again in every frame until the next call; NULL = the scroll registers count. */
+#define LINES 161 /* the console reads one more than it shows */
+void hw_lines(const u32 *table);
 u32 hw_audio_frame(void);                             /* ring frame being played, ever increasing */
 void hw_save_read(void *dst, u32 off, u32 bytes);     /* battery-backed SRAM, 32 KiB */
 void hw_save_write(u32 off, const void *src, u32 bytes);

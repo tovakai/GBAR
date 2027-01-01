@@ -13,7 +13,18 @@
     "file": "assets/tram_night.png",
     "kind": "picture",
     "dither": true,
-    "colors": 239
+    "colors": 239,
+    "cycles": [
+      {
+        "colors": [
+          "#ffd048",
+          "#c88020",
+          "#784010",
+          "#402008"
+        ],
+        "frames": 10
+      }
+    ]
   },
   {
     "id": "empty_street",
@@ -65,7 +76,7 @@
     "kind": "sheet",
     "frameWidth": 16,
     "frameHeight": 32,
-    "frameTime": 7
+    "stride": 8
   },
   {
     "id": "walk_mira",
@@ -74,7 +85,7 @@
     "kind": "sheet",
     "frameWidth": 16,
     "frameHeight": 32,
-    "frameTime": 7
+    "stride": 8
   },
   {
     "id": "walk_ake",
@@ -83,7 +94,7 @@
     "kind": "sheet",
     "frameWidth": 16,
     "frameHeight": 32,
-    "frameTime": 7
+    "stride": 8
   },
   {
     "id": "tiles",

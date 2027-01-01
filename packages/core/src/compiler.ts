@@ -1,12 +1,12 @@
 /** Project -> diagnostics, data pack, budget report and ROM image. */
-import { COMMANDS, walkCommands, type Emitter, type Line } from './commands.ts'
+import { COMMANDS, effectClashes, walkCommands, type Emitter, type Line } from './commands.ts'
 import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
-import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, type Rgba } from './image.ts'
+import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type Rgba } from './image.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
-import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type Project } from './model.ts'
+import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
 import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
@@ -40,7 +40,7 @@ export const TITLE_ID = 'title_screen'
 export const LANGUAGE_ID = 'first_language'
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
-export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, cycles: 4, cycled: 96, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
 
 class Writer {
   buf = new Uint8Array(1 << 16); len = 0
@@ -241,7 +241,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const i = useAsset('sprite', x.asset)
         return i === NONE16 ? 0 : i
       },
-      languages: names, lineHeight: row,
+      languages: names, lineHeight: row, onMap: !!currentMap, hasCycles: p.assets.some((a) => (a.kind === 'picture' || a.kind === 'tileset') && !!a.cycles?.length),
       dialogue(line, append) {
         if (!String(line.text ?? '').trim()) report('warning', 'Empty dialogue text')
         if (append && !textEnd) report('warning', 'Continued text does not directly follow other text; it may not wrap correctly')
@@ -313,6 +313,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       error: (m) => report('error', m), warn: (m) => report('warning', m),
     }
     const run = (list: Command[]) => {
+      const clashes = effectClashes(list, !!currentMap)
       for (const c of list) {
         const def = COMMANDS.get(c.type), outer = source
         at = { ...base, command: c.id }
@@ -325,6 +326,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
           }
         }
         if (bad) continue
+        clashes.get(c)?.forEach((m) => report('warning', m))
         source = c.id; nextEnd = null
         def.compile(c, e)
         at = { ...base, command: c.id }
@@ -574,6 +576,37 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     }
     catch (err) { report('error', `${a.name}: ${(err as Error).message}`, { kind: 'asset', id }); return null }
   }
+  type Cycles = { colors: number[]; frames: number }[]
+  const cyclesOf = (a: PictureAsset | TilesetAsset): Cycles => {
+    const list = a.cycles ?? []
+    if (list.length > LIMITS.cycles) throw new Error(`has ${list.length} groups of cycling colours; the limit is ${LIMITS.cycles}`)
+    return list.map((g, i) => {
+      const what = `colour cycle ${i + 1}`
+      if (g.colors.length < 2 || g.colors.length > 16) throw new Error(`${what} needs 2 to 16 colours`)
+      if (g.colors.some((c) => !/^#[0-9a-f]{6}$/i.test(c))) throw new Error(`${what} has a colour that is not written like #ff8080`)
+      if (!Number.isInteger(g.frames) || g.frames < 1 || g.frames > 240) throw new Error(`${what} must wait 1 to 240 frames between steps`)
+      return { colors: g.colors.map(hex15), frames: g.frames }
+    })
+  }
+  /** Entries of the palette that take part. Entry 0 of each bank is transparent. */
+  const putCycles = (a: PictureAsset | TilesetAsset, groups: Cycles, palette: number[]): number => {
+    if (!groups.length) return 0
+    const where: Location = { kind: 'asset', id: a.id }, bank = a.kind === 'tileset' ? 16 : 256, taken = new Set<number>()
+    const lists = groups.map((g, n) => {
+      const found = palette.flatMap((c, i) => (i % bank && g.colors.includes(c) && !taken.has(i) ? [[i, g.colors.indexOf(c)] as const] : []))
+      found.forEach(([i]) => taken.add(i))
+      const missing = a.cycles![n]!.colors.filter((_, k) => !palette.some((c, i) => i % bank && c === g.colors[k]))
+      // The blocks of one map need not show every colour; the picture as a whole does.
+      if (a.kind === 'picture' && missing.length) report('warning', `${a.name}: colour cycle ${n + 1} contains ${missing.join(', ')}, which is nowhere in the picture. That colour passes through the others, but has no place of its own`, where)
+      return found
+    })
+    const all = lists.reduce((n, l) => n + l.length, 0)
+    if (all > LIMITS.cycled) throw new Error(`the cycling colours take ${all} places in the palettes; the limit is ${LIMITS.cycled}. Use fewer colours, or draw them in fewer different tiles`)
+    const at = groups.map((g, n) => { const colors = w.align(); g.colors.forEach((c) => w.u16(c)); const entries = w.align(); lists[n]!.forEach((e) => w.bytes([...e])); return [colors, entries] as const })
+    const start = w.align()
+    groups.forEach((g, n) => { w.bytes([g.colors.length, g.frames]); w.u16(lists[n]!.length); w.u32(at[n]![0]); w.u32(at[n]![1]) })
+    return start
+  }
   await section('Pictures', async () => {
     const o: number[] = []
     for (const id of used.picture) {
@@ -581,11 +614,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       await art(id, (img, a) => {
         if (a.kind !== 'picture') return
         if (img.width < 240 || img.height < 160) report('warning', `${a.name} is ${img.width}x${img.height} and will be enlarged to 240x160`, { kind: 'asset', id })
-        const c = cached(['picture', a.colors, a.dither], () => convertPicture(img, a.colors, a.dither))
+        const groups = cyclesOf(a), keep = groups.flatMap((g) => g.colors), c = cached(['picture', a.colors, a.dither, keep], () => convertPicture(img, a.colors, a.dither, keep)), cycles = putCycles(a, groups, c.palette)
         const pal = w.colors(c.palette), tiles = w.blob(c.tiles), map = w.align()
         c.map.forEach((v) => w.u16(v))
         o.push(w.align())
-        w.u16(c.nTiles); w.u16(Math.ceil(c.palette.length / 16) * 16); w.u16(0); w.u16(0); w.u32(pal); w.u32(tiles); w.u32(map)
+        w.u16(c.nTiles); w.u16(Math.ceil(c.palette.length / 16) * 16); w.u16(groups.length); w.u16(0); w.u32(pal); w.u32(tiles); w.u32(map); w.u32(cycles)
         assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.nTiles, colors: c.palette.length - 1 })
       })
     }
@@ -615,10 +648,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       const s = w.len
       await art(id, (img, a) => {
         if (a.kind !== 'sheet') return
+        if (!Number.isInteger(a.stride) || a.stride < 1 || a.stride > 60) throw new Error('pixels per picture must be 1 to 60')
         const c = cached(['sheet', a.frameWidth, a.frameHeight], () => convertSheet(img, a.frameWidth, a.frameHeight))
         const pal = w.colors(c.palette), tiles = w.blob(c.tiles)
         so.push(w.align())
-        w.bytes([c.width, c.height, c.frames, c.directions, c.shape, c.size, c.tilesPerFrame, a.frameTime]); w.u32(pal); w.u32(tiles)
+        w.bytes([c.width, c.height, c.frames, c.directions, c.shape, c.size, c.tilesPerFrame, a.stride]); w.u32(pal); w.u32(tiles)
         assetReport.push({ id, kind: a.kind, bytes: w.len - s, tiles: c.tilesPerFrame * c.frames * c.directions, colors: c.palette.length - 1 })
       })
     }
@@ -655,9 +689,17 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       })
       const patchAt = w.align(); m.patches.forEach((q, i) => { w.u32(patches[i]!); w.u32(q.cells.length); w.u32(cellAt[i]!) })
       const idsAt = w.align(); w.u16(NONE16); blocks.forEach((b) => w.u16(b))
+      const tileset = assets.get(m.tileset) as TilesetAsset, banks = conv.palettes.flatMap((q) => [...q, ...Array(16 - q.length).fill(-1)])
+      const moving = await art(m.tileset, (img) => {
+        const groups = cyclesOf(tileset), there = groups.length ? cached(['colours'], () => new Set(toPixels(img, true))) : null
+        groups.forEach((g, n) => g.colors.forEach((c, k) => { const say = `${tileset.name}: colour cycle ${n + 1} contains ${tileset.cycles![n]!.colors[k]}, which is nowhere in the tileset`; if (!there!.has(c) && !diagnostics.some((d) => d.message === say)) report('warning', say, { kind: 'asset', id: tileset.id }) }))
+        return [groups, putCycles(tileset, groups, banks)] as const
+      })
+      if (!moving) continue
+      const [groups, cycles] = moving
       o.push(w.align())
-      w.u16(m.width); w.u16(m.height); w.u16(conv.nTiles); w.u16(conv.meta.length); w.u8(Math.max(1, conv.palettes.length)); w.u8(0); w.u16(m.objects.length); w.u16(m.patches.length); w.u16(enter)
-      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt, idsAt]) w.u32(v)
+      w.u16(m.width); w.u16(m.height); w.u16(conv.nTiles); w.u16(conv.meta.length); w.u8(Math.max(1, conv.palettes.length)); w.u8(groups.length); w.u16(m.objects.length); w.u16(m.patches.length); w.u16(enter)
+      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt, idsAt, cycles]) w.u32(v)
       mapReport.push({ map: m.id, tiles: conv.nTiles, palettes: conv.palettes.length, objects: m.objects.length, sprites: m.objects.filter((q) => q.pages.some((g) => g.sheet)).length + 1, ram: m.width * m.height * 7 })
     }
     offs.maps = table(o)
@@ -700,7 +742,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(11); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(12); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -726,7 +768,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 11) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 12) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

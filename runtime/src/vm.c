@@ -263,6 +263,8 @@ void vm_update(void) {
             break;
         }
         case OP_WEATHER: { u8 k = code[t.pc++]; video_weather(k, code[t.pc++]); break; }
+        case OP_WAVE: { u8 k = code[t.pc++], px = code[t.pc++], sz = code[t.pc++], sp = code[t.pc++]; video_wave(k, px, sz, sp, rd16(pc)); break; }
+        case OP_CYCLE: video_cycle_speed(code[t.pc++]); break;
         case OP_FLASH: video_flash(rd16(pc)); break;
         case OP_SHAKE: { u8 m = code[t.pc++]; video_shake(m, rd16(pc)); break; }
         case OP_MAP: {

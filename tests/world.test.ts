@@ -15,7 +15,7 @@ const V = ['x', 'y', 'z']
 /** One 40x30 map; `start` runs on arrival at (5, 5). An object stands at (5, 7) and a wide one at (30, 20). */
 function game(start: Command[], object: Command[] = [], scenes: Project['scenes'] = []): Project {
   const p = emptyProject('World'); p.variables = V.map((id) => ({ id, name: id, kind: 'number', initial: 0 })); p.meta.player.sheet = 'walk'
-  p.assets = [{ id: 'tiles', name: 'tiles', file: 'tiles', kind: 'tileset' }, { id: 'walk', name: 'walk', file: 'walk', kind: 'sheet', frameWidth: 16, frameHeight: 32, frameTime: 7 }, ...['a', 'b'].map((id) => ({ id, name: id, file: id, kind: 'sprite' as const, dither: false }))]
+  p.assets = [{ id: 'tiles', name: 'tiles', file: 'tiles', kind: 'tileset' }, { id: 'walk', name: 'walk', file: 'walk', kind: 'sheet', frameWidth: 16, frameHeight: 32, stride: 8 }, ...['a', 'b'].map((id) => ({ id, name: id, file: id, kind: 'sprite' as const, dither: false }))]
   p.characters = ['a', 'b'].map((id) => ({ id, name: id, displayName: id, color: '#ffffff', expressions: [{ id: 'e', name: 'e', asset: id }] }))
   const m = emptyMap('field', 'Field', 'tiles'), grid = (v: (x: number, y: number) => number) => Array.from({ length: 30 }, (_, y) => Array.from({ length: 40 }, (_, x) => v(x, y)))
   m.width = 40; m.height = 30; m.layers = { ground: grid((x, y) => (x * 7 + y * 3) % 5 ? 0 : 1), detail: grid(() => -1), foreground: grid(() => -1) }; m.collision = grid(() => 0)

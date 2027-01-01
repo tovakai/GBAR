@@ -22,7 +22,8 @@ static const RvMap *map;
 static const RvObject *objs;
 static u16 n_act;
 static u32 patch_mask;
-static u8 vram_ready, enter_pending, menu_pressed;
+static u8 vram_ready, enter_pending, menu_pressed, use_pressed;
+static s8 newest = -1; /* direction pressed last, as long as it is held */
 static s16 view_tx, view_ty;
 static u8 view_valid;
 static const RvSheet *pal_sheet[12];
@@ -32,7 +33,7 @@ static u32 n_edits;
 static struct { u8 obj; s16 x, y, x0, y0; u16 t, n; } cam;
 static s8 leave_from; /* object whose region the player is standing in, -1 none */
 
-void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = 0; leave_from = -1; n_edits = 0; cam.obj = 0; cam.n = 0; rv_debug.map = RV_NONE16; }
+void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = use_pressed = 0; newest = -1; leave_from = -1; n_edits = 0; cam.obj = 0; cam.n = 0; rv_debug.map = RV_NONE16; }
 
 static u32 cell_at(s32 x, s32 y) { return (u32)y * map->w + (u32)x; }
 static int inside(s32 x, s32 y) { return x >= 0 && y >= 0 && x < map->w && y < map->h; }
@@ -172,6 +173,7 @@ void world_show(void) {
     chars_reset();
     video_set_explore();
     video_palette(0, at(map->o_palette), map->n_palettes * 16);
+    video_cycles(at(map->o_cycles), map->n_cycles);
     video_queue(VRAM, at(map->o_tiles), map->n_tiles * 32);
     vram_ready = 1;
     view_valid = 0;
@@ -201,7 +203,8 @@ IWRAM_CODE static void draw_tiles(s32 tx, s32 ty, s32 w, s32 h) {
 }
 
 static void stream(void) {
-    s32 tx = cam_x >> 3, ty = cam_y >> 3;
+    /* 32 columns for 30 on screen: at least 4 pixels to spare on either side, for shake and waves. */
+    s32 tx = (cam_x + 4) >> 3, ty = cam_y >> 3;
     s32 dx = tx - view_tx, dy = ty - view_ty;
     if (!view_valid || dx > 1 || dx < -1 || dy > 1 || dy < -1) draw_tiles(tx - 1, ty - 1, 32, 23);
     else {
@@ -229,11 +232,16 @@ static void begin_step(Actor *a, u8 dir) {
     a->moving = 1;
 }
 
+/* Pixels a sheet walks with one picture. `anim` counts pixels, so the feet keep up at
+ * every speed: step A, stand, step B, stand. */
+static u32 stride(const Actor *a) { return a->sheet && a->sheet->stride ? a->sheet->stride : 8; }
+
 /* Returns 1 on the frame an actor arrives in its cell. */
 static int glide(Actor *a) {
-    if (!a->moving) { a->anim = 0; return 0; }
+    u32 s = stride(a);
+    if (!a->moving) { a->anim = a->anim && a->anim <= 2 * s ? 2 * s : 0; return 0; } /* next time the other foot */
     s32 tx = a->cx * 16, ty = a->cy * 16, v = a->speed ? a->speed : 1;
-    a->anim++;
+    a->anim = a->anim + v > 4 * (s32)s ? a->anim + v - 4 * (s32)s : a->anim + v;
     a->px += DX[a->walk_dir] * v; a->py += DY[a->walk_dir] * v;
     s32 left = (tx - a->px) * DX[a->walk_dir] + (ty - a->py) * DY[a->walk_dir];
     if (left > 0) return 0;
@@ -243,6 +251,7 @@ static int glide(Actor *a) {
 
 static void run_page(u32 i) {
     const RvPage *p = act[i].page;
+    use_pressed = 0;
     if (!p || p->script == RV_NONE32) return;
     if ((p->flags & PAGE_FACE_PLAYER) && act[i].sheet) world_face(i, 0xFE);
     vm_start(p->script);
@@ -276,15 +285,19 @@ static int arrived(void) {
 static void player_input(void) {
     Actor *p = &act[0];
     if (keys_new & K_START) menu_pressed = 1; /* remembered until the step ends */
+    if (keys_new & K_A) use_pressed = 1;
+    static const u16 K[4] = {K_DOWN, K_LEFT, K_RIGHT, K_UP};
+    for (int d = 0; d < 4; d++) if (keys_new & K[d]) newest = d;
+    if (newest >= 0 && !(keys & K[newest])) newest = -1;
     if (p->moving) return;
-    if (keys_new & K_A && interact()) return;
+    int use = use_pressed;
+    use_pressed = 0;
+    if (use && interact()) return;
     int menu = menu_pressed;
     menu_pressed = 0;
     if (menu && hdr->menu_script != RV_NONE16) { vm_menu(); return; }
-    static const u16 K[4] = {K_DOWN, K_LEFT, K_RIGHT, K_UP};
-    int dir = -1;
     /* Newest press wins; otherwise keep heading the same way while held. */
-    for (int d = 0; d < 4; d++) if (keys_new & K[d]) dir = d;
+    int dir = newest;
     if (dir < 0 && keys & K[p->dir]) dir = p->dir;
     for (int d = 0; dir < 0 && d < 4; d++) if (keys & K[d]) dir = d;
     if (dir < 0) return;
@@ -376,7 +389,8 @@ void world_update(void) {
         else for (u32 i = 1; i < n_act && !vm_active(); i++)
             if (act[i].page && act[i].page->trigger == TRIG_AUTO) run_page(i);
     }
-    if (!vm_active()) {
+    if (vm_active()) use_pressed = 0;
+    else {
         if (!player_arrived || !arrived()) player_input();
         for (u32 i = 1; i < n_act; i++) wander(i);
     }
@@ -389,9 +403,9 @@ static void draw_actor(Actor *a) {
     const RvSheet *s = a->sheet;
     if (!s) return;
     u32 f = 0;
-    if (a->moving && s->frames > 1) { /* stand, step A, stand, step B, ... */
-        u32 k = (a->anim / (s->frame_time ? s->frame_time : 8)) & 3;
-        f = k & 1 ? (k == 1 || s->frames < 3 ? 1 : 2) : 0;
+    if ((a->moving || a->steps) && a->anim && s->frames > 1) {
+        u32 k = (a->anim - 1u) / stride(a);
+        f = k & 1 ? 0 : k && s->frames > 2 ? 2 : 1;
     }
     if (s->dirs == 4) f += a->dir * s->frames;
     u32 tile = a->slot * 16u;

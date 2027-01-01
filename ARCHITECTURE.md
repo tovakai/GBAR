@@ -70,6 +70,13 @@ Colour filters (`effects.c`) keep the colours of the game apart from palette mem
 palettes except that of the text go through `video_palette()`. Weather computes each drop from a clock, without the random
 numbers of the game, so it never changes what happens.
 
+Cycling colours are chosen by value: conversion keeps them exact and lists the palette entries where they ended up, in any
+bank. Cycling changes the colours before the filter, so both work together. The text system remembers the letters of the
+page; lines with `{shake on}` or `{garble}` are drawn again from that list, one line a frame. `effectClashes()` finds
+commands that need the same hardware at the same time; it reports only what is certain from one list of commands.
+
+Walking pictures follow the distance, not the time, so feet and ground agree at every speed.
+
 A frame picture (`frame.ts`) becomes nine tiles in the palette entries of the interface. Its middle stands for the box
 colour. The runtime copies the tiles around each window and draws the history from the same nine.
 

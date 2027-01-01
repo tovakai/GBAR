@@ -6,6 +6,9 @@ import { nodeFS, runtimeWasm } from '../packages/core/src/node.ts'
 import { demoDir } from './harness.ts'
 
 const fs = nodeFS(demoDir), cache = new Map<string, unknown>(), demo = await loadProject(fs), wasm = await runtimeWasm(), times: number[] = []
+// The stage shows a moment, not what moves by itself: leave out waves and cycling colours.
+for (const s of demo.scenes) s.commands = s.commands.filter((c) => c.type !== 'waves')
+for (const a of demo.assets) if (a.kind === 'picture') delete a.cycles
 const draw = async (p: Project, s: Stage) => { const t = performance.now(), r = await stagePicture(wasm, await compile(stageProject(p, s), { readAsset: (f) => fs.read(f), cache })); times.push(performance.now() - t); return r }
 const same = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true }
 let n = 0

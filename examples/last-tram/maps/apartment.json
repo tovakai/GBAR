@@ -133,12 +133,13 @@
               "id": "d0005",
               "type": "shake",
               "strength": 1,
+              "target": "picture",
               "frames": 30
             },
             {
               "id": "d0006",
               "type": "narration",
-              "text": "It is ticking now.{pause 40} Backwards.",
+              "text": "It is ticking now.{pause 40} {shake on}Backwards.",
               "append": false,
               "noWait": false
             }

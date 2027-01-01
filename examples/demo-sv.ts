@@ -26,7 +26,7 @@ export const SWEDISH: Record<string, string> = {
   'The power is out in the whole building. Come find me in the hallway, okay?': 'Strömmen är borta i hela huset. Kom och möt mig i korridoren, okej?',
   'Mira moved away {color accent}four years ago{color text}.': 'Mira flyttade härifrån {color accent}för fyra år sedan{color text}.',
   'The clock stopped at five past three.\nIt has been five past three for hours.': 'Klockan stannade fem över tre.\nDen har varit fem över tre i timmar.',
-  'It is ticking now.{pause 40} Backwards.': 'Nu tickar den.{pause 40} Baklänges.',
+  'It is ticking now.{pause 40} {shake on}Backwards.': 'Nu tickar den.{pause 40} {shake on}Baklänges.',
   'A photograph of Mira and me, by the fuse box. Three switches behind us.': 'Ett foto av Mira och mig vid proppskåpet. Tre brytare bakom oss.',
   'Left one up. Middle one {color accent}down{color text}. Right one up.': 'Vänstra upp. Mittersta {color accent}ner{color text}. Högra upp.',
   'Take the photograph': 'Ta fotot', 'Leave it': 'Låt det hänga', 'I slip it into my pocket. The frame stays full, somehow.': 'Jag stoppar det i fickan. Ramen är ändå inte tom.',
@@ -37,6 +37,6 @@ export const SWEDISH: Record<string, string> = {
   'I have checked it {suitcase_looks} times. It gets lighter.': 'Jag har tittat {suitcase_looks} gånger. Den blir lättare.', 'Click. Up.': 'Klick. Upp.', 'Click. Down.': 'Klick. Ner.',
   'The switches hum. Better leave them alone.': 'Brytarna surrar. Bäst att låta dem vara.', 'The lock is electric, and the power is out.': 'Låset är elektriskt, och strömmen är borta.',
   'Left, middle, right. You always forget the middle one.': 'Vänster, mitten, höger. Du glömmer alltid den i mitten.', "Outside. The cold feels like someone else's.": 'Ute. Kylan känns som någon annans.',
-  'Line 0. Last departure 03:05.': 'Linje 0. Sista avgång 03.05.', 'Somebody has carved two names here. Snow covers one of them.': 'Någon har ristat in två namn här. Snö täcker det ena.',
+  'Line 0. Last departure {garble 40}03:05{garble off}.': 'Linje 0. Sista avgång {garble 40}03.05{garble off}.', 'Somebody has carved two names here. Snow covers one of them.': 'Någon har ristat in två namn här. Snö täcker det ena.',
   'The rails are singing. Something is close.': 'Rälsen sjunger. Något är nära.', Åke: 'Åke', Mira: 'Mira',
 }

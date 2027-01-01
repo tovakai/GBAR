@@ -27,7 +27,7 @@ compared with openmpt123. Largest differences: tremolo and looping envelopes, up
 mGBA's recorded output matches the preview (similarity above 0.97 per quarter second). Checked by program, not by ear.
 Song files (`.rvsong`, PROJECT_FORMAT.md) bring in songs that another composing tool has played already. Tested: the same
 samples and sound as from the XM they were made of, in mGBA too; cut and damaged files are errors; import in Chromium; 14
-songs exported by a real tool, some of them random data, played without late frames. Not yet heard on a console.
+songs exported by a real tool, some of them random data, played without late frames. One of them played on a console: clean, and it repeats cleanly (author's report, 2027-01-01).
 
 **Screenplay view (milestone 3).** Scenes as text and back. All demo scenes and events and 3000 random lists survive
 unchanged; typed in Chromium. Unfinished text is marked, kept while the editor is open, and not applied.
@@ -76,8 +76,19 @@ and undoes with the mouse. Boxes are arranged automatically and cannot be moved 
 
 **Effects.** Colour filters, weather, five more transitions. Checked in mGBA: every frame of each transition, all looks and
 kinds of weather, filters over later pictures and maps, text unchanged, exact colours afterwards, kept in saved games; a
-save made before this version loads. Worst case 61/68 lines, no dropped frames. The composer's stage shows neither filters
-nor weather; the preview does.
+save made before this version loads. Worst case 61/68 lines, no dropped frames.
+Distortion (waves, torn lines), colour cycling in pictures and tilesets, shaking and wrong letters, shaking of the text.
+Checked in mGBA: every wave line is only moved, by no more than asked, with filled edges; text and characters stay
+straight; colours take turns in the chosen order, also backwards, under a filter and in several palettes; plain letters
+beside moving ones stay as they are; all of it at once with weather and each transition, 61/68 lines, no dropped frames.
+Warnings for waves with shaking beyond the edge, a flash cut short by a fade or hidden by one, too strong waves on a map.
+The composer's stage shows neither filters, weather, waves nor moving colours; the preview does.
+
+**Walking.** The author found walking floaty. Cause: pictures changed by time, so one pose slid 14 pixels, and a step began
+with the standing picture. Now they follow the distance: one step per cell from its first frame, at all speeds, with
+alternating feet. A direction pressed between two cells now wins over the older one, and A is not lost there. Checked frame
+by frame in mGBA. The demo's figures got a longer stride and a shadow. The author tried the result and
+approved it, effects included (2027-01-01).
 
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
@@ -85,7 +96,7 @@ and the demo "The Last Tram" (three maps, two characters, puzzle, changing room,
 
 ## Not implemented
 
-Waves, palette cycling, text shake and corruption, parallel events, backups, templates. The editor shows no controls for these.
+Flickering, interrupted dialogue, parallel events, backups, templates. The editor shows no controls for these.
 
 Every command in the specification now exists. *Change map* without the player hides the player; the author moves
 back with a second *Change map*, since the previous place is not remembered. Parallel events are missing.
@@ -115,7 +126,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 12 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 13 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -132,4 +143,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Waves and text effects.
+1. Parallel events.

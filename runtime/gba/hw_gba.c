@@ -82,8 +82,23 @@ void hw_fill(void *dst, u32 value, u32 bytes) {
 /* Sound DMA. Starts one frame before a ring boundary, so the first VBlank rewinds. */
 static volatile u32 played = AUDIO_FRAMES - 1;
 u32 hw_audio_frame(void) { return played; }
+/* DMA 0 sets the scroll positions of the next line at the end of every line. It has to start
+ * again in each VBlank, also when the game is late, or it would read beyond the table. */
+static const u32 *volatile line_table;
+IWRAM_CODE static void lines_start(void) {
+    const u32 *t = line_table;
+    REG16(0xBA) = 0;
+    if (!t) return;
+    for (u32 b = 0; b < 3; b++) REG32(R_BGHOFS(1) + b * 4) = t[b];
+    REG32(0xB0) = (u32)(t + 3); REG32(0xB4) = 0x04000000 + R_BGHOFS(1);
+    REG16(0xB8) = 3;
+    REG16(0xBA) = 0xA660; /* on, at HBlank, words, repeat, same destination each time */
+}
+void hw_lines(const u32 *t) { line_table = t; lines_start(); }
+
 /* Called from the interrupt handler on every VBlank, also during long updates. */
 IWRAM_CODE void hw_vblank(void) {
+    if (line_table) lines_start();
     if (++played % AUDIO_FRAMES) return;
     REG16(0xC6) = 0; REG16(0xD2) = 0;
     REG32(0xBC) = (u32)audio_ring[0]; REG32(0xC0) = 0x040000A0;

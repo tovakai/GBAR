@@ -3,28 +3,28 @@
   "name": "Åke at the tram stop",
   "commands": [
     {
-      "id": "d0144",
+      "id": "d0146",
       "type": "background",
       "picture": "tram_night",
       "transition": "fade",
       "keepCharacters": false
     },
     {
-      "id": "d0145",
+      "id": "d0147",
       "type": "playSound",
       "sound": "bell",
       "volume": 100,
       "side": "center"
     },
     {
-      "id": "d0146",
+      "id": "d0148",
       "type": "narration",
       "text": "The tram is simply there, as if the street had always been drawn around it.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0147",
+      "id": "d0149",
       "type": "showCharacter",
       "character": "ake",
       "expression": "neutral",
@@ -36,7 +36,7 @@
       "frames": 24
     },
     {
-      "id": "d0148",
+      "id": "d0150",
       "type": "say",
       "speaker": "ake",
       "expression": "",
@@ -45,14 +45,14 @@
       "noWait": false
     },
     {
-      "id": "d0153",
+      "id": "d0155",
       "type": "choice",
       "options": [
         {
           "text": "Board the tram",
           "commands": [
             {
-              "id": "d0149",
+              "id": "d0151",
               "type": "gotoScene",
               "scene": "ending_tram"
             }
@@ -63,7 +63,7 @@
           "text": "Show him the photograph",
           "commands": [
             {
-              "id": "d0150",
+              "id": "d0152",
               "type": "gotoScene",
               "scene": "ending_morning"
             }
@@ -84,7 +84,7 @@
           "text": "Not yet",
           "commands": [
             {
-              "id": "d0151",
+              "id": "d0153",
               "type": "say",
               "speaker": "ake",
               "expression": "smile",
@@ -93,7 +93,7 @@
               "noWait": false
             },
             {
-              "id": "d0152",
+              "id": "d0154",
               "type": "enterExploration",
               "transition": "fade"
             }

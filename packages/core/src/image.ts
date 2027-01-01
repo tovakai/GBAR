@@ -189,11 +189,14 @@ const concat = (parts: Uint8Array[]) => {
   return o
 }
 
+/** The colours `keep` stay exactly as they are, in entries of their own, so that they can be cycled. */
 export interface ConvertedPicture { palette: number[]; tiles: Uint8Array; nTiles: number; map: number[]; preview: Pixels }
-export function convertPicture(img: Rgba, colors: number, dither: boolean): ConvertedPicture {
+export function convertPicture(img: Rgba, colors: number, dither: boolean, keep: number[] = []): ConvertedPicture {
   const px = toPixels(cover(img, 240, 160), false)
-  const pal = buildPalette(px, Math.max(2, Math.min(239, colors)))
-  const idx = mapToPalette(px, 240, pal, dither)
+  const there = new Set(px), kept = [...new Set(keep)].filter((c) => there.has(c)), other = kept.length ? px.map((c) => (kept.includes(c) ? -1 : c)) : px
+  const rest = buildPalette(other, Math.max(2, Math.min(239, colors) - kept.length)), pal = [...rest, ...kept]
+  const idx = mapToPalette(other, 240, rest, dither)
+  if (kept.length) px.forEach((c, i) => { const k = kept.indexOf(c); if (k >= 0) idx[i] = rest.length + k + 1 })
   const set = new TileSet(true), map: number[] = []
   for (let ty = 0; ty < 20; ty++) for (let tx = 0; tx < 30; tx++) {
     const { index, flip } = set.add(tileAt(idx, 240, tx, ty))

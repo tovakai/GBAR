@@ -26,7 +26,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 2. ~~Audio~~ done: MOD, XM, WAV, song files of other tools, own mixer
 3. UI designer: ~~title screen, layout of box, name and menus, frames, large text, dialogue history,
    skipping read text, auto-advance~~ done; ~~custom fonts~~ done; ~~settings menu, gallery, frame pictures~~ done
-4. Effects: ~~colour filters, weather, transitions~~ done; palette cycling, scanline waves, text shake and corruption, with conflict checks
+4. Effects: ~~colour filters, weather, transitions, palette cycling, scanline waves, text shake and corruption, with conflict checks~~ done; flickering and interrupted dialogue
 5. Conversion: compression, palette editing, layered expressions, animated tiles
 6. Full budget analyser, including sprites per scanline; compile in a worker; virtual lists
 

@@ -1,4 +1,4 @@
-# Project format, version 12
+# Project format, version 13
 
 A project is a folder of JSON, PNG, BDF, XM, MOD, WAV and song files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
@@ -26,7 +26,8 @@ build/                generated; do not commit
 - **Paths** are relative to the project folder and use `/`.
 - **Serialisation is deterministic**: two-space indent, fixed key order, numeric arrays on one line. One map
   row is one line, so painting a tile is a one-line diff. Only changed files are written, atomically.
-- **Text** is UTF-8. Inline tags: `{variable_id}`, `{pause 30}`, `{speed 4}`, `{color text|dim|accent|name}`.
+- **Text** is UTF-8. Inline tags: `{variable_id}`, `{pause 30}`, `{speed 4}`, `{color text|dim|accent|name}`,
+  and in dialogue `{shake on|off}`, `{garble 30}` (percent of wrong letters), `{garble off}`.
 
 ## Commands
 
@@ -102,6 +103,9 @@ is brought to the usual loudness. A damaged file is an error, never a shorter so
 - 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 - 11: asset kind `frame`; frame `picture` and `framePicture` in `ui`.
 - 12: commands `filter` and `weather`; `style` in `fade`; transitions `fade white`, `pixels`, `wipe`, `curtain`, `box`.
+- 13: commands `waves` and `colorCycle`; `target` in `shake`; optional `cycles` in pictures and tilesets, a list of
+  `{ "colors": ["#rrggbb", …], "frames": 8 }`. Walking sheets have `stride`, the pixels walked with one picture, instead of
+  `frameTime`.
 
 `project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
 back on the next save. Newer versions are refused. Any change to stored data needs a version step.

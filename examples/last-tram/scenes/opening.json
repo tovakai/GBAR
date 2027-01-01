@@ -115,13 +115,31 @@
     },
     {
       "id": "d0113",
+      "type": "waves",
+      "kind": "waves",
+      "strength": 3,
+      "size": "large",
+      "speed": "slow",
+      "frames": 90
+    },
+    {
+      "id": "d0114",
       "type": "narration",
       "text": "Mira moved away {color accent}four years ago{color text}.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0114",
+      "id": "d0115",
+      "type": "waves",
+      "kind": "none",
+      "strength": 3,
+      "size": "medium",
+      "speed": "medium",
+      "frames": 20
+    },
+    {
+      "id": "d0116",
       "type": "changeMap",
       "map": "apartment",
       "x": 6,

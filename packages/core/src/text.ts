@@ -1,5 +1,6 @@
 /** Inline markup, line wrapping, pagination and encoding of dialogue text.
- *  Markup: {variable_id}  {pause 30}  {speed 2}  {color accent}  {color text} */
+ *  Markup: {variable_id}  {pause 30}  {speed 2}  {color accent}  {color text}
+ *  {shake on}  {shake off}  {garble 30}  {garble off} */
 import { Face, LINE_HEIGHT, glyphBytes } from './font.ts'
 import { DEFAULT_UI, type UiLayout } from './model.ts'
 
@@ -12,6 +13,8 @@ export const menuSize = (width: number, options: number, lineHeight = LINE_HEIGH
 export const menuTiles = (b: UiLayout['box']) => 512 - 1 - Math.max(120, b.width * b.height + 26)
 export const CHOICE_TEXT_WIDTH = 192
 export const NAME_TEXT_WIDTH = 92
+/** Control byte of shaking and wrong letters, see TC_FX. */
+const FX = 7
 const COLORS: Record<string, number> = { text: 2, dim: 4, accent: 6, name: 14 }
 /** Scripts written without spaces: a line may end after any of these, except before CLOSING and after OPENING. */
 const FREE = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/, CLOSING = /[、。，．・：；！？）」』】〉》〕ー～…ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ]/, OPENING = /[（「『【〈《〔]/
@@ -39,10 +42,12 @@ function tokenize(text: string, varIndex: (id: string) => number | undefined, pr
       const n = Number(arg)
       if (cmd === 'pause' && n >= 1 && n <= 255) push(0, [3, Math.round(n)])
       else if (cmd === 'speed' && n >= 0 && n <= 60) push(0, [6, Math.round(n)])
+      else if (cmd === 'shake' && (arg === 'on' || arg === 'off')) push(0, [FX, arg === 'on' ? 129 : 128])
+      else if (cmd === 'garble' && (arg === 'off' || (n >= 1 && n <= 100))) push(0, [FX, arg === 'off' ? 0 : Math.round(n)])
       else if (cmd === 'color' && arg && arg in COLORS) push(0, [4, COLORS[arg]!])
       else {
         const v = arg === undefined ? varIndex(cmd!) : undefined
-        if (v === undefined) problems.push(`Unknown tag or variable {${tag}}`)
+        if (v === undefined) problems.push(cmd === 'shake' ? `{${tag}} must be {shake on} or {shake off}` : cmd === 'garble' ? `{${tag}} must be {garble 30}, with 1 to 100 percent, or {garble off}` : `Unknown tag or variable {${tag}}`)
         else push(face.numberWidth, [5, v & 255, v >> 8])
       }
       continue
@@ -66,7 +71,7 @@ function inspect(bytes: number[], chars: string[]): { values: number; text: stri
     const b = bytes[i]!
     if (b >= 0xf0) text += chars[208 + (b - 0xf0) * 255 + bytes[++i]! - 1]
     else if (b >= 0x20) text += chars[b - 0x20]
-    else if (b === 5) { text += '###'; values++; i += 2 } else if (b === 3 || b === 4 || b === 6) i++
+    else if (b === 5) { text += '###'; values++; i += 2 } else if (b === 3 || b === 4 || b === 6 || b === FX) i++
   }
   return { values, text }
 }
@@ -103,6 +108,7 @@ export function layoutDialogue(text: string, varIndex: (id: string) => number | 
 export function encodeLine(text: string, maxWidth: number, varIndex: (id: string) => number | undefined, face = new Face()): { bytes: number[]; width: number; problems: string[] } {
   const problems: string[] = [], bytes: number[] = []
   let width = 0
+  if (/\{\s*(shake|garble)\s/.test(text)) problems.push('Letters can only shake or change in dialogue and narration, not in names, options and large text. Remove the tag')
   for (const t of tokenize(text.replace(/\n/g, ' '), varIndex, problems, face)) { bytes.push(...t.bytes); width += t.width }
   if (width > maxWidth) problems.push(`"${text}" is ${width - maxWidth} pixels too wide`)
   bytes.push(0)

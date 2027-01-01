@@ -10,6 +10,7 @@ const cmd = (type: string, f: Record<string, unknown> = {}): Command => ({ id: `
 const base = await loadProject(nodeFS(demoDir))
 function game(commands: Command[], edit?: (p: Project) => void): Project {
   const p = structuredClone(base); p.meta.title = null; p.meta.menuScene = null; p.languages = []; p.meta.gallery = null; p.scenes[0]!.commands = [cmd('textSpeed', { speed: 0 }), ...commands]; p.meta.startScene = p.scenes[0]!.id; edit?.(p); return p }
+for (const a of base.assets) if (a.kind === 'picture') delete a.cycles // pictures are compared with each other at different times
 const build = (p: Project) => compile(p, { readAsset: (f) => nodeFS(demoDir).read(f) })
 const begin = async (p: Project, sram?: Uint8Array) => Player.start(p, await build(p), sram)
 const [pic, other] = base.assets.filter((a) => a.kind === 'picture').map((a) => a.id) as [string, string], who = base.characters[0]!

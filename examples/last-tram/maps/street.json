@@ -142,7 +142,7 @@
             {
               "id": "d0078",
               "type": "narration",
-              "text": "Line 0. Last departure 03:05.",
+              "text": "Line 0. Last departure {garble 40}03:05{garble off}.",
               "append": false,
               "noWait": false
             }

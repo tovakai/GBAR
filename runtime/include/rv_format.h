@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 11
+#define RV_FORMAT_VERSION 12
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -86,10 +86,17 @@ typedef struct {
     u32 o_frame;             /* nine 4bpp tiles in palette entries of the interface */
 } RvUi;
 
+/* Colours that take each other's places, a step every `frames` frames. Entry (i, k): palette
+ * entry i shows colour k at first. */
+#define MAX_CYCLES 4
+#define MAX_CYCLED 96 /* entries of all cycles of a picture or map together */
+typedef struct { u8 n_colors, frames; u16 n_entries; u32 o_colors, o_entries; } RvCycle; /* u16[], u8[][2] */
+
 /* Full-screen 240x160 8bpp illustration using BG palette entries 0..239. */
 typedef struct {
-    u16 n_tiles, n_colors, flags, pad;
+    u16 n_tiles, n_colors, n_cycles, pad;
     u32 o_palette, o_tiles, o_map; /* map: u16[600] */
+    u32 o_cycles;    /* RvCycle[n] */
 } RvPicture;
 
 typedef struct { s16 x, y; u16 tile; u8 shape, size; } RvPiece;
@@ -104,13 +111,13 @@ typedef struct {
 /* Overworld sheet: frames for each direction are consecutive. */
 typedef struct {
     u8 w, h, frames, dirs;
-    u8 shape, size, tiles_per_frame, frame_time;
+    u8 shape, size, tiles_per_frame, stride; /* stride: pixels walked with one frame */
     u32 o_palette, o_tiles;
 } RvSheet;
 
 typedef struct {
     u16 w, h, n_tiles, n_meta;
-    u8 n_palettes, pad; u16 n_objects;
+    u8 n_palettes, n_cycles; u16 n_objects;
     u16 n_patches, enter_script;
     u32 o_palette, o_tiles;
     u32 o_meta;      /* u16[n_meta][4]: hardware map entries */
@@ -119,6 +126,7 @@ typedef struct {
     u32 o_objects;   /* RvObject[n] */
     u32 o_patches;   /* RvPatch[n] */
     u32 o_tile_ids;  /* u16[n_meta]: number of each block in the tileset image */
+    u32 o_cycles;    /* RvCycle[n] */
 } RvMap;
 
 typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;
@@ -142,7 +150,8 @@ typedef struct { u16 layer, cell, value, pad; } RvPatchCell; /* layer 3 = collis
 enum { PREF_TEXT, PREF_MUSIC, PREF_SOUND, PREFS };
 
 /* String control codes. Bytes >= 0x20 are glyph index + 0x20. */
-enum { TC_END, TC_NEWLINE, TC_PAGE, TC_PAUSE, TC_COLOR, TC_VAR, TC_SPEED };
+enum { TC_END, TC_NEWLINE, TC_PAGE, TC_PAUSE, TC_COLOR, TC_VAR, TC_SPEED,
+       TC_FX /* u8: 0..100 percent of the letters that come out wrong, 128 stop shaking, 129 shake */ };
 
 /* Bytecode. Operand kinds are listed after each opcode. Append only. */
 enum {
@@ -206,6 +215,8 @@ enum {
     OP_BROWSE,       /* waits; pushes 0 for B or START, 1 for LEFT, 2 for RIGHT or A */
     OP_FILTER,       /* u8 1 scenery + 2 characters, u8 grey 0..16, u8 inverted 0..16, u16 colour taken away, u16 frames */
     OP_WEATHER,      /* u8 kind 0 none 1 rain 2 snow 3 petals 4 embers, u8 drops */
+    OP_WAVE,         /* u8 kind 0 none 1 waves 2 torn, u8 pixels, u8 size, u8 speed 0..2, u16 frames */
+    OP_CYCLE,        /* u8 speed of colour cycling in 1/16, 128 = backwards */
     OP_COUNT
 };
 enum { FADE_PLAIN, FADE_PIXELS, FADE_WIPE, FADE_CURTAIN, FADE_BOX };

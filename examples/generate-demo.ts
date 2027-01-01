@@ -67,7 +67,12 @@ function sheet(l: Look): Canvas {
   for (let d = 0; d < 4; d++) for (let f = 0; f < 3; f++) c.cell(f * 16, d * 32, 16, 32, () => {
     const bob = f ? 1 : 0, y = 9 + bob, side = d === 1 || d === 2
     const la = f === 1 ? -2 : 0, lb = f === 2 ? -2 : 0
-    if (side) { c.rect(6 - (f === 1 ? 1 : 0), 24, 3, 6 + la, l.legs); c.rect(8 + (f === 1 ? 1 : 0), 24, 3, 6 + lb, l.legs); c.rect(6 - (f === 1 ? 1 : 0), 30 + la, 3, 1, K); c.rect(8 + (f === 1 ? 1 : 0), 30 + lb, 3, 1, K) }
+    c.rect(side && f ? 3 : 4, 31, side && f ? 10 : 8, 1, '#181420') // on the ground, so that nobody floats
+    if (side) { // a stride: one leg ahead, one behind with the heel up, changing places
+      const ahead = d === 1 ? -1 : 1, leg = (way: number, color: string, up: number) => { for (let k = 0; k < 6 - up; k++) c.rect(7 + Math.round((way * (k + 1)) / 2), 24 + k, 3, 1, color); c.rect(7 + way * 3 + (way ? (ahead < 0 ? -1 : 0) : 0), 30 - up, way ? 4 : 3, 1, K) }
+      const far = mix(l.legs, '#000000', 0.35)
+      if (!f) { c.rect(6, 24, 3, 6, far); c.rect(8, 24, 3, 6, l.legs); c.rect(6, 30, 3, 1, K); c.rect(8, 30, 3, 1, K) } else { leg(f === 1 ? -ahead : ahead, far, f === 1 ? 1 : 0); leg(f === 1 ? ahead : -ahead, l.legs, f === 1 ? 0 : 1) }
+    }
     else { c.rect(5, 24, 3, 6 + la, l.legs); c.rect(8, 24, 3, 6 + lb, l.legs); c.rect(5, 30 + la, 3, 1, K); c.rect(8, 30 + lb, 3, 1, K) }
     c.rect(4, y + 9, 8, 8, l.top); c.rect(4, y + 15, 8, 2, l.topDark); c.rect(3, y + 10, 1, 5, l.topDark); c.rect(12, y + 10, 1, 5, l.topDark); c.px(3, y + 15, l.skin); c.px(12, y + 15, l.skin)
     c.ellipse(8, y + 4.5, 5, 5, l.hair)
@@ -115,6 +120,8 @@ const mira = { hair: '#a04030', hairDark: '#702820', skin: '#f0c8a8', top: '#386
 const ake = { hair: '#b0b0b8', hairDark: '#787884', skin: '#d8a888', top: '#304878', topDark: '#203054', legs: '#181c30', long: false, cap: '#283c68', eye: '#5888b0' }
 
 // ---------------------------------------------------------------- illustrations
+/** Lamps of the sign above the tram's windows; they move along, see its colour cycle. */
+const SIGN = ['#ffd048', '#c88020', '#784010', '#402008']
 function tramNight(empty: boolean): Canvas {
   const c = new Canvas(240, 160), r = rng(7)
   c.vgrad(0, 0, 240, 110, '#080c28', '#50486c'); c.vgrad(0, 80, 240, 40, '#40406c', '#8c6470')
@@ -130,7 +137,7 @@ function tramNight(empty: boolean): Canvas {
     c.rect(38, 56, 158, 78, '#101020'); c.vgrad(40, 58, 154, 74, '#2c6c60', '#184038'); c.rect(40, 100, 154, 5, '#d8b858'); c.rect(40, 58, 154, 4, '#48988a')
     for (let i = 0; i < 5; i++) { const x = 48 + i * 29; c.rect(x, 67, 23, 28, '#101020'); c.vgrad(x + 1, 68, 21, 26, '#fff0b0', '#e8a848'); if (i === 1) { c.ellipse(x + 11, 80, 4, 5, '#38242c'); c.rect(x + 5, 85, 13, 9, '#38242c') } }
     c.rect(168, 66, 20, 66, '#101020'); c.vgrad(169, 67, 18, 64, '#ffecb0', '#c08840'); c.rect(177, 67, 2, 64, '#101020')
-    c.rect(94, 48, 44, 9, '#101020'); for (let x = 97; x < 135; x += 4) c.rect(x, 51, 2, 3, '#f8c040')
+    c.rect(94, 48, 44, 9, '#101020'); for (let x = 97, k = 0; x < 135; x += 4, k++) c.rect(x, 51, 2, 3, SIGN[k % SIGN.length]!)
     for (const x of [66, 84, 146, 164]) { c.ellipse(x, 135, 8, 8, '#101018'); c.ellipse(x, 135, 4, 4, '#606880') }
     for (let k = 0; k < 14; k++) c.rect(168 - k * 2, 133 + k, 24 + k * 3, 1, mix('#f8e0a0', '#a8b4d8', k / 14))
   } else for (const x of [70, 86, 102, 118]) { c.ellipse(x, 142, 3, 1.5, '#7080b0'); c.ellipse(x + 7, 145, 3, 1.5, '#7080b0') }
@@ -213,7 +220,7 @@ apartment.objects = [
   obj('door', 'Door to hallway', 11, 2, [door('hallway', 2, 2, 'down')]),
   obj('clock', 'Clock', 2, 2, [
     page({ commands: [tell('The clock stopped at five past three.\nIt has been five past three for hours.')] }),
-    page({ condition: v('power_on'), commands: [c('shake', { strength: 1, frames: 30 }), tell('It is ticking now.{pause 40} Backwards.')] }),
+    page({ condition: v('power_on'), commands: [c('shake', { strength: 1, frames: 30 }), tell('It is ticking now.{pause 40} {shake on}Backwards.')] }),
   ]),
   obj('photo', 'Photograph', 4, 2, [
     page({ commands: [tell('A photograph of Mira and me, by the fuse box. Three switches behind us.'), tell('Left one up. Middle one {color accent}down{color text}. Right one up.'),
@@ -289,7 +296,7 @@ const street = map('street', 'Tram stop', [
 street.objects = [
   obj('home', 'Back inside', 4, 2, [door('hallway', 16, 2, 'down')]),
   obj('ake', 'Åke', 13, 5, [page({ sheet: 'walk_ake', solid: true, facePlayer: true, commands: [c('callScene', { scene: 'ake_talk' })] })]),
-  obj('sign', 'Tram sign', 15, 5, [page({ commands: [tell('Line 0. Last departure 03:05.')] })]),
+  obj('sign', 'Tram sign', 15, 5, [page({ commands: [tell('Line 0. Last departure {garble 40}03:05{garble off}.')] })]),
   obj('bench', 'Bench', 10, 5, [page({ commands: [tell('Somebody has carved two names here. Snow covers one of them.')] })], 2, 1),
   obj('edge', 'Edge of the platform', 0, 6, [page({ condition: not(v('saw_rails')), trigger: 'enter', commands: [set('saw_rails'), tell('The rails are singing. Something is close.')] })], 24, 1),
 ]
@@ -311,7 +318,7 @@ const scenes = [
     c('showCharacter', { character: 'mira', expression: 'neutral', position: 'right', entrance: 'from right' }),
     say('mira', 'You\'re still awake?'), say('mira', 'The power is out in the whole building. Come find me in the hallway, okay?', 'worried'),
     c('hideCharacter', { character: 'mira' }), c('flash', { frames: 16 }), c('wait', { frames: 30 }),
-    tell('Mira moved away {color accent}four years ago{color text}.'),
+    c('waves', { kind: 'waves', strength: 3, size: 'large', speed: 'slow', frames: 90 }), tell('Mira moved away {color accent}four years ago{color text}.'), c('waves', { kind: 'none', frames: 20 }),
     c('changeMap', { map: 'apartment', x: 6, y: 6, direction: 'up' }),
   ] },
   { id: 'check_fuses', name: 'Fuse puzzle', commands: [
@@ -374,9 +381,9 @@ const project: Project = {
   ],
   graph: {}, languages: [{ id: 'sv', name: 'Svenska', texts: {} }], scenes, maps: [apartment, hallway, street],
   assets: [
-    ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239 })),
+    ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239, ...(id === 'tram_night' ? { cycles: [{ colors: SIGN, frames: 10 }] } : {}) })),
     ...['mira_neutral', 'mira_worried', 'mira_smile', 'ake_neutral', 'ake_smile'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sprite' as const, dither: false })),
-    ...['walk_player', 'walk_mira', 'walk_ake'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sheet' as const, frameWidth: 16, frameHeight: 32, frameTime: 7 })),
+    ...['walk_player', 'walk_mira', 'walk_ake'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sheet' as const, frameWidth: 16, frameHeight: 32, stride: 8 })),
     { id: 'tiles', name: 'Demo tiles', file: 'assets/tiles.png', kind: 'tileset' },
     ...Object.entries(MUSIC).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.xm`, kind: 'music' as const, loop: true, volume: 80 })),
     ...Object.entries(SOUNDS).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.wav`, kind: 'sound' as const, volume: 80 })),

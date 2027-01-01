@@ -1,6 +1,6 @@
 /* Editor-side backend: plain memories plus a software renderer for exactly the
  * PPU subset the runtime programs (mode 0, text BGs, regular OBJ, brightness,
- * mosaic, window 0).
+ * mosaic, window 0, scrolling line by line).
  * This is a simulation; mGBA remains the reference and tests compare the two. */
 #include "rv.h"
 
@@ -9,6 +9,7 @@ u16 sim_pal[512], sim_io[0x200];
 static const u8 *sim_pack;
 static u16 sim_key;
 static u32 sim_audio; /* frames played */
+static const u32 *sim_lines;
 static u8 sim_sram[0x8000]; /* filled by the host before rv_boot */
 static u32 screen[240 * 160];
 
@@ -19,6 +20,7 @@ void hw_copy(void *d, const void *s, u32 n) {
     for (n >>= 2; n; n--) *a++ = *b++;
 }
 void hw_fill(void *d, u32 v, u32 n) { u32 *a = d; for (n >>= 2; n; n--) *a++ = v; }
+void hw_lines(const u32 *t) { sim_lines = t; }
 void hw_save_read(void *dst, u32 off, u32 n) { u8 *d = dst; while (n--) *d++ = sim_sram[off++]; }
 void hw_save_write(u32 off, const void *src, u32 n) { const u8 *s = src; while (n--) sim_sram[off++] = *s++; }
 #ifdef __wasm__
@@ -71,7 +73,8 @@ static void obj_line(int y) {
         for (int c = 0; c < w + mh - 1; c++) { /* the last mosaic block may reach past the right edge */
             int x = ox + c;
             if (x < 0 || x >= 240) continue;
-            int m = mh > 1 ? c - x % mh : c; if (m < 0 || m >= w) continue;
+            int m = mh > 1 ? c - x % mh : c; if (m < 0) m = 0; /* a block that begins before the object shows its first column */
+            if (m >= w) continue;
             int cc = o[1] & 0x1000 ? w - 1 - m : m;
             u8 b = OBJ_TILES[(tile + (cc >> 3)) * 32 + (row & 7) * 4 + (cc & 7) / 2];
             b = cc & 1 ? b >> 4 : b & 15;
@@ -88,6 +91,7 @@ static void render(void) {
     int evy = REG16(R_BLDY) & 31, mode = bld >> 6 & 3;
     if (evy > 16) evy = 16;
     for (int y = 0; y < 160; y++) {
+        for (int n = 1; sim_lines && n < 4; n++) { u32 v = sim_lines[y * 3 + n - 1]; REG16(R_BGHOFS(n)) = v; REG16(R_BGVOFS(n)) = v >> 16; }
         for (int n = 0; n < 4; n++) if (disp >> (8 + n) & 1) bg_line(n, y);
         if (disp >> 12 & 1) obj_line(y);
         int win = disp >> 13 & 1, wh = REG16(R_WIN0H), wv = REG16(R_WIN0V), in_y = y >= wv >> 8 && y < (wv & 255);
@@ -116,6 +120,7 @@ EXPORT void rv_boot(const u8 *p) {
     hw_fill(sim_vram, 0, sizeof sim_vram);
     for (u32 i = 0; i < 512; i++) sim_pal[i] = 0;
     for (u32 i = 0; i < 256; i++) sim_oam[i] = 0x02000200;
+    sim_lines = NULL;
     sim_audio = AUDIO_FRAMES - 1; audio_mixed = 0;
     game_init();
 }

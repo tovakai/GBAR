@@ -38,7 +38,8 @@ static void queue_flush(u32 budget) {
 /* --- Objects ------------------------------------------------------------- */
 static u16 oam[128 * 4];
 static u8 n_obj;
-static s8 shake_x, shake_y;
+s8 shake_x, shake_y;
+static s8 text_x, text_y; /* the same for the text */
 static u16 mosaic; /* object attribute while the screen turns to pixels */
 
 void video_obj(s32 x, s32 y, u16 a0, u16 a1, u16 a2) {
@@ -147,7 +148,7 @@ static void chars_draw(void) {
 /* --- Screen effects ------------------------------------------------------- */
 static struct { u16 t, n; u8 in, white, level, style; } fade;
 static struct { u16 t, n; } flash;
-static struct { u16 t; u8 mag; } shake;
+static struct { u16 t; u8 mag, both; } shake, text_shake; /* both: the text moves with the picture */
 
 void video_fade(u8 in, u8 look, u16 frames) {
     fade.in = in; fade.white = look & 1; fade.style = look >> 4; fade.t = 0; fade.n = frames;
@@ -155,7 +156,13 @@ void video_fade(u8 in, u8 look, u16 frames) {
 }
 int video_fading(void) { return fade.t < fade.n; }
 void video_flash(u16 frames) { flash.t = flash.n = frames; }
-void video_shake(u8 mag, u16 frames) { shake.mag = mag; shake.t = frames; if (!mag) shake.t = 0; }
+void video_shake(u8 how, u16 frames) {
+    u32 mag = how & 15, on = how >> 4;
+    if (on != 1) { shake.mag = mag; shake.t = mag ? frames : 0; }
+    if (on) { text_shake.mag = mag; text_shake.t = mag ? frames : 0; }
+    text_shake.both = on == 2;
+}
+static s8 tremble(u32 r, u32 mag) { return (s8)((r & 0xFF) % (2u * mag + 1)) - (s8)mag; }
 
 static void effects_update(void) {
     if (fade.t < fade.n) {
@@ -168,8 +175,13 @@ static void effects_update(void) {
     if (shake.t) {
         shake.t--;
         u32 r = rng_next();
-        shake_x = (s8)((r & 0xFF) % (2u * shake.mag + 1)) - shake.mag;
-        shake_y = (s8)((r >> 8 & 0xFF) % (2u * shake.mag + 1)) - shake.mag;
+        shake_x = tremble(r, shake.mag); shake_y = tremble(r >> 8, shake.mag);
+    }
+    text_x = text_y = 0;
+    if (text_shake.t) {
+        text_shake.t--;
+        if (text_shake.both) { text_x = shake_x; text_y = shake_y; }
+        else { u32 r = rng_next(); text_x = tremble(r, text_shake.mag); text_y = tremble(r >> 8, text_shake.mag); }
     }
 }
 
@@ -184,9 +196,10 @@ void video_picture(u16 id) {
     if (id != RV_NONE16 && id >= hdr->n_pictures) { rv_debug.error = ERR_BAD_REF; id = RV_NONE16; }
     video_mode = MODE_NARRATIVE;
     picture = rv_debug.picture = id;
-    if (id == RV_NONE16) return;
+    if (id == RV_NONE16) { video_cycles(NULL, 0); return; }
     const RvPicture *p = at(table(hdr->o_pictures, id));
     video_palette(0, at(p->o_palette), p->n_colors);
+    video_cycles(at(p->o_cycles), p->n_cycles);
     video_queue(VRAM, at(p->o_tiles), p->n_tiles * 64);
     const u16 *m = at(p->o_map);
     for (u32 y = 0; y < 20; y++)
@@ -214,7 +227,7 @@ void video_reset(void) {
     video_mode = MODE_NARRATIVE;
     picture = rv_debug.picture = RV_NONE16;
     fade.t = fade.n = 0; fade.level = 0;
-    flash.t = shake.t = 0;
+    flash.t = shake.t = text_shake.t = 0;
     cam_x = cam_y = 0;
     resume.hold = 0;
     PALRAM[0] = 0;
@@ -301,11 +314,12 @@ void video_commit(void) {
     if (video_mode == MODE_EXPLORE) disp |= 7 << 9;
     else if (picture != RV_NONE16) disp |= 1 << 10;
     s32 sx = video_mode == MODE_EXPLORE ? cam_x : 0, sy = video_mode == MODE_EXPLORE ? cam_y : 0;
-    REG16(R_BGHOFS(0)) = 0; REG16(R_BGVOFS(0)) = 0;
+    REG16(R_BGHOFS(0)) = -text_x & 0x1FF; REG16(R_BGVOFS(0)) = -text_y & 0x1FF;
     for (u32 b = 1; b < 4; b++) {
         REG16(R_BGHOFS(b)) = (sx - shake_x) & 0x1FF;
         REG16(R_BGVOFS(b)) = (sy - shake_y) & 0x1FF;
     }
+    effects_lines();
 
     /* Brightness never touches BG0, so text stays readable over a fade. */
     u32 level = fade.level, white = fade.white;
@@ -333,7 +347,8 @@ void video_commit(void) {
     REG16(R_BLDCNT) = level ? (targets | (white ? 2 : 3) << 6) : 0;
     REG16(R_BLDY) = level;
     REG16(R_DISPCNT) = disp;
-    queue_flush(budget);
+    queue_flush(budget - 4 * MAX_CYCLED * 4);
+    if (!q_count) effects_cycles(); /* otherwise an older palette may still be on its way */
 
 #ifndef RV_SIM
     u32 line = REG16(0x06); /* VCOUNT */

@@ -142,7 +142,7 @@ export function stageProject(p: Project, s: Stage): Project {
   add('textSpeed', { speed: 0 })
   if (s.caption) add('caption', { text: s.caption.text, size: s.caption.size, y: s.caption.y })
   const box = s.box.filter((c) => c.type === 'narration' || p.characters.some((x) => x.id === c.speaker))
-  box.forEach((c, i) => add(c.type, { ...c, expression: '', append: i > 0, noWait: i < box.length - 1 || !!s.choice, text: String(c.text ?? '').replace(/\{(?:pause|speed)[^}]*\}/g, '') }, i === box.length - 1 && !s.choice ? LAST : undefined))
+  box.forEach((c, i) => add(c.type, { ...c, expression: '', append: i > 0, noWait: i < box.length - 1 || !!s.choice, text: String(c.text ?? '').replace(/\{(?:pause|speed|shake|garble)\s[^}]*\}/g, '') }, i === box.length - 1 && !s.choice ? LAST : undefined))
   if (s.choice) add('choice', { options: (s.choice.options as { text: string }[]).map((o) => ({ text: o.text, condition: null, commands: [] })) }, LAST)
   add('repeat', { mode: 'forever', commands: [{ id: END, type: 'wait', frames: 3600 }] })
   q.scenes = [{ id: q.meta.startScene, name: 'Stage', commands: list }]

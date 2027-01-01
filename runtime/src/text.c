@@ -51,6 +51,14 @@ u32 text_commit(void) {
     if (hist.recolor) { for (u32 i = 0; i < H_COLORS; i++) PALRAM[PAL_BANK * 16 + C_HISTORY + i] = hist.color[i]; hist.recolor = 0; }
     return n;
 }
+
+/* What has been typed on this page. Lines with shaking or wrong letters are drawn again from
+ * this, one line a frame, without waiting for the story. */
+#define DRAWN 512
+typedef struct { u16 g; u8 x, row, color, fx; } Drawn; /* fx: percent of wrong letters, +128 shakes */
+static EWRAM_BSS Drawn drawn[DRAWN];
+static struct { u16 n, rows, todo; u8 clock, full; u32 seed; } fx;
+static s16 clip_top, clip_end = 160;
 static const RvUi *ui;
 static const RvFont *font;
 static const u8 *glyph_rows;
@@ -59,8 +67,9 @@ static struct {
     const u8 *p;
     u8 active, waiting, no_wait, color, speed, base_speed, fast, tick, num_len, num_pos;
     u16 pause, blink, str, shown;
+    u8 fx, row;
     u8 seen, held; /* read before; B must be let go first */
-    s16 x, y;
+    s16 x;
     u8 num[12];
 } say;
 
@@ -137,7 +146,7 @@ IWRAM_CODE static void glyph_part(const Win *w, s32 x, s32 y, u32 g, u32 c, u32 
     for (u32 r = 0; r < h; r++) {
         s32 yy = y + (s32)r;
         u32 bits = wide ? broad[r] >> from & 0xFF : narrow[r];
-        if (!bits || yy < 0 || yy >= maxy || x < 0 || x >= maxx) continue;
+        if (!bits || yy < clip_top || yy >= clip_end || yy >= maxy || x < 0 || x >= maxx) continue;
         u32 m = spread(bits);
         u32 *d = tile_row(w, x, yy);
         *d = (*d & ~(m << sh)) | (c & (m << sh));
@@ -159,6 +168,43 @@ static s32 put(const Win *w, s32 x, s32 y, u32 g, u32 c) {
     glyph(w, x + 1, y + 1, g, C_SHADOW);
     glyph(w, x, y, g, c);
     return g < font->count ? font->data[g] : 0;
+}
+
+/* A letter of the dialogue, with its effects. */
+static void letter(const Drawn *d) {
+    s32 x = d->x, y = ui->pad_y + d->row * font->line_height;
+    u32 g = d->g;
+    if (d->fx) {
+        u32 r = fx.seed = fx.seed * 1103515245u + 12345u;
+        r >>= 8;
+        if (g && r % 100 < (d->fx & 127u))
+            for (u32 i = 0, k = r >> 7; i < 4; i++, k = k * 5 + 7) { /* one that is about as wide */
+                u32 c = 1 + k % 94;
+                if (font->data[c] <= font->data[g] && font->data[c] + 2 > font->data[g]) { g = c; break; }
+            }
+        clip_top = y; clip_end = y + font->line_height;
+        if (d->fx & 128) { x += r >> 20 & 1; y += (s32)((r >> 21) % 3) - 1; }
+    }
+    put(&box, x, y, g, d->color);
+    clip_top = 0; clip_end = 160;
+}
+static void type(u32 g) {
+    Drawn d = {g, say.x, say.row, say.color, say.fx};
+    if (fx.n < DRAWN) drawn[fx.n++] = d; else fx.full = 1; /* nothing may vanish: leave all lines as they are */
+    if (say.fx) fx.rows |= 1u << say.row;
+    letter(&d);
+    say.x += g < font->count ? font->data[g] : 0;
+}
+static void fx_update(void) {
+    if (!box.open || !fx.rows || fx.full) return;
+    if (!(++fx.clock & 3) && !fx.todo) fx.todo = fx.rows;
+    for (u32 r = 0; r < 16; r++) {
+        if (!(fx.todo >> r & 1)) continue;
+        fx.todo &= ~(1u << r);
+        rect(&box, ui->pad_x, ui->pad_y + r * font->line_height, box.tw * 8 - 2 * ui->pad_x + 2, font->line_height, C_FILL);
+        for (u32 i = 0; i < fx.n; i++) if (drawn[i].row == r) letter(&drawn[i]);
+        return;
+    }
 }
 
 static void ring(const Win *w, s32 i, u32 c) {
@@ -246,7 +292,7 @@ static s32 line(const Win *w, s32 x, s32 y, const u8 *p, u32 c, int draw) {
                 if (draw) x += put(w, x, y, b[i] - 0x20, c); else x += font->data[b[i] - 0x20];
             }
             p += 2;
-        } else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED) p++;
+        } else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED || *p == TC_FX) p++;
     }
     return x;
 }
@@ -272,6 +318,7 @@ void text_init(void) {
     say.held = 0;
     h_total = h_low = 0;
     hist.open = 0;
+    fx.n = fx.rows = fx.todo = fx.full = fx.clock = 0; fx.seed = 1;
 }
 
 void text_speed(u8 f) { say.base_speed = f; }
@@ -283,7 +330,8 @@ void text_load(void) { say.base_speed = sv_get(); }
 static void clear_page(void) {
     if (PICTURE_FRAME) frame(&box); else rect(&box, 2, 2, box.tw * 8 - 4, box.th * 8 - 4, C_FILL);
     say.x = ui->pad_x;
-    say.y = ui->pad_y;
+    say.row = 0;
+    fx.n = fx.rows = fx.todo = fx.full = 0;
 }
 
 static void set_name(u16 speaker) {
@@ -303,7 +351,7 @@ void text_say(u16 speaker, u16 str, u8 flags) {
     int append = (flags & SAY_APPEND) && box.open;
     if (caption.open) map_win(&caption, 0);
     if (!box.open) { frame(&box); map_win(&box, 1); }
-    if (!append) { clear_page(); set_name(speaker); say.color = C_TEXT; }
+    if (!append) { clear_page(); set_name(speaker); say.color = C_TEXT; say.fx = 0; }
     say.p = string(str);
     say.active = 1;
     say.no_wait = (flags & SAY_NO_WAIT) != 0;
@@ -353,7 +401,7 @@ void text_caption(u16 str, u8 row, u8 size) {
             u8 b[12]; u8 n = 0; u32 one = 0;
             if (*q >= 0x20) { one = next_glyph(&q); q--; n = 1; b[0] = 0; }
             else if (*q == TC_VAR) { n = format_int(vars[(q[1] | q[2] << 8) & (MAX_VARS - 1)], b); q += 2; }
-            else if (*q == TC_PAUSE || *q == TC_COLOR || *q == TC_SPEED) q++;
+            else if (*q == TC_PAUSE || *q == TC_COLOR || *q == TC_SPEED || *q == TC_FX) q++;
             for (u8 i = 0; i < n; i++) {
                 u32 g = b[i] ? b[i] - 0x20u : one;
                 if (g >= font->count || x + font->data[g] * size + 2 > 240) continue;
@@ -382,16 +430,16 @@ static void prompt(int on) {
 /* Emits one visible character; returns 0 when typing must stop this frame. */
 static int step(void) {
     if (say.num_pos < say.num_len) {
-        say.x += put(&box, say.x, say.y, say.num[say.num_pos++] - 0x20, say.color);
+        type(say.num[say.num_pos++] - 0x20);
         return 1;
     }
     u8 c = *say.p;
-    if (c >= 0x20) { u32 g = next_glyph(&say.p); say.shown++; say.x += put(&box, say.x, say.y, g, say.color); return 1; }
+    if (c >= 0x20) { u32 g = next_glyph(&say.p); say.shown++; type(g); return 1; }
     switch (c) {
     case TC_END:
         if (say.no_wait) { say.active = 0; read_set(say.str); } else { say.waiting = 1; say.blink = 0; }
         return 0;
-    case TC_NEWLINE: say.p++; say.x = ui->pad_x; say.y += font->line_height; break;
+    case TC_NEWLINE: say.p++; say.x = ui->pad_x; say.row++; break;
     case TC_PAGE: say.waiting = 1; say.blink = 0; return 0;
     case TC_PAUSE: say.pause = say.p[1]; say.p += 2; return say.fast;
     case TC_COLOR: say.color = say.p[1] & 15; say.p += 2; break;
@@ -399,6 +447,7 @@ static int step(void) {
         say.num_len = format_int(vars[(say.p[1] | say.p[2] << 8) & (MAX_VARS - 1)], say.num);
         say.num_pos = 0; say.p += 3; break;
     case TC_SPEED: say.speed = say.p[1]; say.p += 2; break;
+    case TC_FX: say.fx = say.p[1] & 128 ? (say.fx & 127) | (say.p[1] & 1) << 7 : (say.fx & 128) | say.p[1]; say.p += 2; break;
     default: say.p++;
     }
     return 1;
@@ -500,7 +549,7 @@ static void history_add(u16 who, u16 str) {
         if (*p >= 0xF0) { if (p[1]) p++; }
         else if (*p == TC_NEWLINE || *p == TC_PAGE) e->lines++;
         else if (*p == TC_VAR) { if (n < H_VALUES) e->value[n++] = vars[(p[1] | p[2] << 8) & (MAX_VARS - 1)]; p += 2; }
-        else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED) p++;
+        else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED || *p == TC_FX) p++;
     }
 }
 u32 history_mark(void) { return h_total; }
@@ -544,7 +593,7 @@ static void history_line(u32 n) {
     for (const u8 *p = string(e->str); *p; p++) {
         if (*p == TC_NEWLINE || *p == TC_PAGE) { if (!n--) return; }
         else if (*p == TC_COLOR) c = *++p & 15;
-        else if (*p == TC_PAUSE || *p == TC_SPEED) p++;
+        else if (*p == TC_PAUSE || *p == TC_SPEED || *p == TC_FX) p++;
         else if (*p == TC_VAR) {
             u8 b[12]; u8 len = format_int(v < H_VALUES ? e->value[v] : 0, b);
             v++; p += 2;
@@ -633,6 +682,7 @@ static void history_update(void) {
 
 void text_update(void) {
     if (hist.open) { history_update(); return; }
+    fx_update();
     if (!(keys & K_B)) say.held = 0;
     if ((say.active || (ch.busy && !choice_locked())) && (keys_new & ui->history_keys)) {
         history_open();

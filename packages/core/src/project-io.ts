@@ -54,6 +54,16 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   // 11: frame pictures
   10(files) { const m = files.get('project.json')!; m.ui = { ...m.ui, framePicture: null } },
   // 12: colour filters, weather, more ways to cover the screen
+  // 13: waves, colour cycling, shaking text; walking pictures follow the distance instead of the time
+  12(files) {
+    const walk = (v: any): void => { if (!v || typeof v !== 'object') return; if (v.type === 'shake' && typeof v.id === 'string') v.target ??= 'picture'; Object.values(v).forEach(walk) }
+    for (const [name, v] of files) if (/^(scenes|maps)\//.test(name)) walk(v)
+    const player = files.get('project.json')?.player
+    for (const a of (files.get('assets.json') as any[] | undefined) ?? []) if (a.kind === 'sheet') {
+      // 7 was what every new sheet got; a number chosen by the author keeps its look at the speed it was chosen for.
+      a.stride = a.frameTime === 7 || !a.frameTime ? 8 : Math.max(1, Math.min(60, a.frameTime * (player?.sheet === a.id ? player.speed : 1))); delete a.frameTime
+    }
+  },
   11(files) { const walk = (v: any): void => { if (!v || typeof v !== 'object') return; if (v.type === 'fade' && typeof v.id === 'string') v.style ??= 'plain'; Object.values(v).forEach(walk) }; for (const [name, v] of files) if (/^(scenes|maps)\//.test(name)) walk(v) },
 }
 

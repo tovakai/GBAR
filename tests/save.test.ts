@@ -21,7 +21,7 @@ function game(): Project {
   const p = emptyProject('Saves')
   p.variables = V.map((id) => ({ id, name: id, kind: 'number', initial: id === 'c' ? 5 : 0, persistent: id === 'seen' }))
   p.assets = [{ id: 'pic', name: 'pic', file: 'pic', kind: 'picture', dither: false, colors: 200 }, { id: 'other', name: 'other', file: 'other', kind: 'picture', dither: false, colors: 200 },
-    { id: 'figure', name: 'figure', file: 'figure', kind: 'sprite', dither: false }, { id: 'tiles', name: 'tiles', file: 'tiles', kind: 'tileset' }, { id: 'walk', name: 'walk', file: 'walk', kind: 'sheet', frameWidth: 16, frameHeight: 32, frameTime: 7 }]
+    { id: 'figure', name: 'figure', file: 'figure', kind: 'sprite', dither: false }, { id: 'tiles', name: 'tiles', file: 'tiles', kind: 'tileset' }, { id: 'walk', name: 'walk', file: 'walk', kind: 'sheet', frameWidth: 16, frameHeight: 32, stride: 8 }]
   p.characters = [{ id: 'mira', name: 'Mira', displayName: 'Mira', color: '#ffffff', expressions: [{ id: 'e', name: 'e', asset: 'figure' }] }]
   p.meta.player.sheet = 'walk'; p.meta.menuScene = 'menu'
   const m = emptyMap('field', 'Field', 'tiles'); m.layers.ground = m.layers.ground.map((r, y) => r.map((_, x) => (x + y) & 1))

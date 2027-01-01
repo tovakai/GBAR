@@ -147,6 +147,7 @@ void vm_update(void) {
         if (pure(op, &t.pc, t.stack, &t.sp)) continue;
         if (rv_debug.error == ERR_STACK) { fail(ERR_STACK); break; }
         rv_debug.pc = start;
+        hw_trace(start, op, t.sp ? t.stack[t.sp - 1] : 0);
         u32 *pc = &t.pc;
         switch (op) {
         case OP_END: finish(); break;

@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 4
+export const PROJECT_VERSION = 5
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -68,8 +68,17 @@ export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number }
 export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | MusicAsset | SoundAsset
 export type AssetKind = Asset['kind']
 
+/** A prepared start for trying the game. Not part of the exported game. */
+export interface TestSetup {
+  id: string; name: string
+  place: { kind: 'start' } | { kind: 'scene'; id: string } | { kind: 'map'; id: string; x: number; y: number }
+  values: Record<string, number>
+  /** Start without the preview's saved games. */
+  emptySaves: boolean
+}
+
 export interface Project {
-  meta: ProjectMeta; variables: Variable[]; characters: Character[]; scenes: Scene[]; maps: GameMap[]; assets: Asset[]
+  meta: ProjectMeta; variables: Variable[]; characters: Character[]; scenes: Scene[]; maps: GameMap[]; assets: Asset[]; tests: TestSetup[]
   /** Story graph positions of boxes the author has moved, by `scene/<id>` or `map/<id>`. */
   graph: Record<string, [number, number]>
 }
@@ -107,7 +116,7 @@ export function emptyProject(name: string): Project {
       startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME },
       saves: { slots: 3 }, menuScene: null,
     },
-    variables: [], characters: [], maps: [], assets: [], graph: {},
+    variables: [], characters: [], maps: [], assets: [], tests: [], graph: {},
     scenes: [{ id: 'opening', name: 'Opening', commands: [{ id: newId(), type: 'narration', text: 'Once upon a time...' }] }],
   }
 }

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "photograph",
+    "name": "Talking to Mira with the photograph",
+    "place": {
+      "kind": "scene",
+      "id": "mira_talk"
+    },
+    "values": {
+      "kept_photo": 1
+    },
+    "emptySaves": false
+  },
+  {
+    "id": "tram_stop",
+    "name": "Tram stop, everything known",
+    "place": {
+      "kind": "scene",
+      "id": "ake_talk"
+    },
+    "values": {
+      "kept_photo": 1,
+      "mira_knows": 1
+    },
+    "emptySaves": false
+  }
+]

@@ -17,7 +17,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 3. ~~Scene composer~~ done for scenes; not over maps
 4. Node editor for logic, producing the same IR
 5. ~~Remaining commands~~ done, except parallel events
-6. Debugging: named test presets, execution history, visited branches, list of variable uses
+6. Debugging: ~~test setups, execution history, tried commands~~ done; list of variable uses is missing
 7. Localisation: string ids, CSV export and import
 
 ## 4. Production features

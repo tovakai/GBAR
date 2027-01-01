@@ -5,7 +5,7 @@ import { AudioTab } from './audio.tsx'
 import { MapsTab } from './maps.tsx'
 import { AssetsTab, BuildTab, CharactersTab, SettingsTab, StoryTab, VariablesTab } from './panels.tsx'
 import { Preview, selfTest } from './preview.tsx'
-import { buildGame, closeProject, errorsOf, get, guard, openProject, play, redo, save, set, undo, useStore, type Tab } from './store.ts'
+import { buildGame, closeProject, errorsOf, get, guard, openProject, play, playSetup, redo, save, set, undo, useStore, type Tab } from './store.ts'
 import './styles.css'
 
 const TABS: [Tab, string, () => React.JSX.Element][] = [['story', 'Story', StoryTab], ['maps', 'Maps', MapsTab], ['characters', 'Characters', CharactersTab], ['assets', 'Assets', AssetsTab], ['audio', 'Audio', AudioTab], ['variables', 'Variables', VariablesTab], ['settings', 'Project Settings', SettingsTab], ['build', 'Build and Test', BuildTab]]
@@ -29,7 +29,7 @@ function App() {
   return <>{loaded ? <Workspace /> : <Welcome />}{message && <div role="status" className={`toast${message.error ? ' error' : ''}`} onClick={() => set({ message: null })}>{message.text}</div>}</>
 }
 function Workspace() {
-  const tab = useStore((s) => s.tab), name = useStore((s) => s.project!.meta.name), saveState = useStore((s) => s.saveState), result = useStore((s) => s.result), canUndo = useStore((s) => s.canUndo), canRedo = useStore((s) => s.canRedo), building = useStore((s) => s.building)
+  const tab = useStore((s) => s.tab), name = useStore((s) => s.project!.meta.name), saveState = useStore((s) => s.saveState), result = useStore((s) => s.result), canUndo = useStore((s) => s.canUndo), canRedo = useStore((s) => s.canRedo), building = useStore((s) => s.building), tests = useStore((s) => s.project!.tests)
   const [dock, setDock] = useState(() => Number(localStorage.getItem('reverie.dock')) || 500)
   const View = TABS.find((t) => t[0] === tab)![2], errors = errorsOf(result?.diagnostics), warnings = (result?.diagnostics.length ?? 0) - errors
   return <div className="app" style={{ gridTemplateColumns: `minmax(0,1fr) 5px ${dock}px` }}>
@@ -37,7 +37,7 @@ function Workspace() {
       <div className="tabs" role="tablist">{TABS.map(([id, label]) => <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => set({ tab: id })}>{label}{id === 'build' && errors > 0 && <em className="flag error">{errors}</em>}{id === 'build' && !errors && warnings > 0 && <em className="flag warning">{warnings}</em>}</button>)}</div>
       <button type="button" disabled={!canUndo} title="Undo (Ctrl+Z)" onClick={undo}>↶</button><button type="button" disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" onClick={redo}>↷</button>
       <span className={`save ${saveState}`}>{{ saved: 'Saved', pending: 'Editing…', saving: 'Saving…', failed: 'Not saved!' }[saveState]}</span>
-      <button type="button" title="Preview (F5)" onClick={() => play({ kind: 'start' })}>▶ Play</button><button type="button" className="primary" disabled={building} title="Build and open in mGBA (F9)" onClick={guard(() => buildGame(true))}>{building ? 'Building…' : 'Run in mGBA'}</button></header>
+      <button type="button" title="Preview (F5)" onClick={() => play({ kind: 'start' })}>▶ Play</button>{tests.length > 0 && <select aria-label="Play a test setup" className="setups" title="Play a test setup" value="" onChange={(e) => { const t = tests.find((x) => x.id === e.target.value); if (t) playSetup(t) }}><option value="">Setups</option>{tests.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}<button type="button" className="primary" disabled={building} title="Build and open in mGBA (F9)" onClick={guard(() => buildGame(true))}>{building ? 'Building…' : 'Run in mGBA'}</button></header>
     <div className="work"><View /></div>
     <div className="split" onPointerDown={(e) => { const x = e.clientX, w = dock, el = e.currentTarget; el.setPointerCapture(e.pointerId); el.onpointermove = (m) => setDock(Math.max(260, Math.min(760, w + x - m.clientX))); el.onpointerup = () => { el.onpointermove = null; setDock((d) => { localStorage.setItem('reverie.dock', String(d)); return d }) } }} />
     <Preview />

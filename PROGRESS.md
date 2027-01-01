@@ -37,6 +37,10 @@ game at all 13 comparable lines of the demo and 211 lines of random scenes. Used
 follows, Change layer, Label and Jump, Change map without the player. All replayed in mGBA with identical pictures; the
 results are kept in saves. A save made with the previous version loads (tried once by hand with the demo).
 
+**Testing tools (milestone 3).** Named test setups stored with the project, *Keep as setup* while playing, a history of
+executed commands with results (value stored, option chosen, condition true or not), ✓ on commands that have run, and a
+count per scene and map. Used in Chromium by a test. The runtime on the cartridge is unchanged by it.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -56,12 +60,14 @@ back with a second *Change map*, since the previous place is not remembered. Par
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
   choice options always. The screenplay view has no stage.
+- History and ✓ marks exist only in the preview, not for games run in mGBA, and are forgotten when the project is closed.
+  History keeps the last 500 entries and shows 60. *Keep as setup* returns to the start of a scene, not to the exact line.
 - *Play scene* starts on the first map that leads to the scene, beside the object that runs it. Another place cannot be chosen.
 - *Show or hide object*, *Change tile* and camera changes last until the map is left. Use object states and map
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 4 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 5 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -78,6 +84,5 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Test presets and execution history.
-2. Test the demo, including saving and sound, on a flash cartridge.
-3. Node editor for logic; localisation; UI designer.
+1. Test the demo, including saving and sound, on a flash cartridge.
+2. UI designer; localisation; node editor for logic.

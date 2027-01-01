@@ -39,6 +39,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   2() {},
   // 4: commands for labels, map objects, tiles and the camera; `hidePlayer` on changeMap is optional
   3() {},
+  // 5: test setups
+  4(files) { files.set('tests.json', []) },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/
@@ -63,6 +65,7 @@ export async function loadProject(fs: ProjectFS): Promise<Project> {
     m(files)
   }
   if (!files.has('story-graph.json')) await load('story-graph.json')
+  if (!files.has('tests.json')) await load('tests.json')
   meta.version = PROJECT_VERSION
   const all = <T>(d: string) => [...files].filter(([p]) => p.startsWith(d + '/')).map(([p, j]) => {
     if (`${d}/${j.id}.json` !== p) throw new Error(`${p}: id "${j.id}" does not match the file name`)
@@ -71,6 +74,7 @@ export async function loadProject(fs: ProjectFS): Promise<Project> {
   return {
     meta, variables: files.get('variables.json') as unknown as Variable[], assets: files.get('assets.json') as unknown as Asset[],
     characters: all<Character>('characters'), scenes: all<Scene>('scenes'), maps: all<GameMap>('maps'),
+    tests: files.get('tests.json') as unknown as Project['tests'],
     graph: files.get('story-graph.json') as Project['graph'],
   }
 }
@@ -81,6 +85,7 @@ export function serializeProject(p: Project): Map<string, string> {
   out.set('project.json', stableJson(p.meta))
   out.set('variables.json', stableJson(p.variables))
   out.set('assets.json', stableJson(p.assets))
+  out.set('tests.json', stableJson(p.tests))
   out.set('story-graph.json', stableJson(p.graph))
   for (const d of DIRS) for (const item of p[d]) {
     if (!SAFE_ID.test(item.id)) throw new Error(`Invalid id "${item.id}"`)

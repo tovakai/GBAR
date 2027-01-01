@@ -366,6 +366,10 @@ const project: Project = {
     { id: 'mira', name: 'Mira', displayName: 'Mira', color: '#f09080', expressions: ['neutral', 'worried', 'smile'].map((e) => ({ id: e, name: e, asset: `mira_${e}` })) },
     { id: 'ake', name: 'Åke', displayName: 'Åke', color: '#80b0f0', expressions: ['neutral', 'smile'].map((e) => ({ id: e, name: e, asset: `ake_${e}` })) },
   ],
+  tests: [
+    { id: 'photograph', name: 'Talking to Mira with the photograph', place: { kind: 'scene', id: 'mira_talk' }, values: { kept_photo: 1 }, emptySaves: false },
+    { id: 'tram_stop', name: 'Tram stop, everything known', place: { kind: 'scene', id: 'ake_talk' }, values: { kept_photo: 1, mira_knows: 1 }, emptySaves: false },
+  ],
   graph: {}, scenes, maps: [apartment, hallway, street],
   assets: [
     ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239 })),

@@ -49,7 +49,9 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
 7. **Audio:** import music (MOD, XM) and recordings (WAV, and what your browser can decode). *Play music* and *Play
    sound* start them.
 8. **Graph** in the Story tab shows how scenes and maps lead to each other; drag between boxes to connect them.
-9. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+9. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
+   stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
+10. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

@@ -42,7 +42,7 @@ export function createCommand(def: CommandDef): Command {
 const withNewIds = (c: Command): Command => { const x = structuredClone(c); walkCommands([x], (k) => { k.id = newId() }); return x }
 
 export function EventEditor({ list, mutate, empty }: { list: Command[]; mutate: Mutate; empty: string }) {
-  const selected = useStore((s) => s.sel.command), running = useStore((s) => s.running), result = useStore((s) => s.result)
+  const selected = useStore((s) => s.sel.command), running = useStore((s) => s.running), ran = useStore((s) => s.ran), result = useStore((s) => s.result)
   const [slot, setSlot] = useState<Slot | null>(null), [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [drop, setDrop] = useState('')
   const root = useRef<HTMLDivElement>(null), drag = useRef<string | null>(null)
   const problems = useMemo(() => new Map(result?.diagnostics.filter((d) => d.at.command).map((d) => [d.at.command!, d])), [result])
@@ -119,6 +119,7 @@ export function EventEditor({ list, mutate, empty }: { list: Command[]; mutate: 
           onClick={(e) => { e.stopPropagation(); select({ command: c.id }); setSlot(null); root.current?.focus({ preventScroll: true }) }}>
           {kids.length > 0 && <button type="button" className="icon fold" title={closed ? 'Expand' : 'Collapse'} onClick={(e) => { e.stopPropagation(); const n = new Set(collapsed); if (closed) n.delete(c.id); else n.add(c.id); setCollapsed(n) }}>{closed ? '▸' : '▾'}</button>}
           <b>{def?.label ?? `Unknown command: ${c.type}`}</b><span className="sum">{def?.summary(c)}</span>
+          {ran.has(c.id) && <span className="ran" title="Has run in the preview">✓</span>}
           {bad && <span className={`flag ${bad.severity}`} title={bad.message}>!</span>}
         </div>
         {!closed && kids.map((k, n) => <div className="block" key={n}>

@@ -7,9 +7,12 @@ export const SRAM_BYTES = 32768
 
 interface Exports {
   memory: WebAssembly.Memory; __heap_base: WebAssembly.Global
-  rv_boot(p: number): void; rv_frame(k: number): void; rv_render(): number; rv_debug_ptr(): number; rv_vars_ptr(): number; rv_sram_ptr(): number; rv_touch_vars(): void; rv_audio_ring(): number; rv_audio_mixed(): number
+  rv_boot(p: number): void; rv_frame(k: number): void; rv_render(): number; rv_debug_ptr(): number; rv_vars_ptr(): number; rv_sram_ptr(): number; rv_touch_vars(): void; rv_audio_ring(): number; rv_audio_mixed(): number; rv_trace(): number; rv_traced(): number
 }
 export interface DebugState { frame: number; mode: 'narrative' | 'explore'; scriptActive: boolean; error: number; pc: number; map: number; picture: number; x: number; y: number; maxOps: number }
+
+/** `top` is the top of the stack before the operation: the value stored or tested. */
+export interface TraceItem { pc: number; op: number; top: number }
 
 export class Simulator {
   private x: Exports
@@ -29,6 +32,14 @@ export class Simulator {
   }
   /** A copy of the save memory. */
   sram(): Uint8Array { return new Uint8Array(this.x.memory.buffer, this.x.rv_sram_ptr(), SRAM_BYTES).slice() }
+  private read = 0
+  /** Operations executed since the last call, except arithmetic. The oldest are lost beyond 2048. */
+  trace(): TraceItem[] {
+    const SIZE = 2048, total = this.x.rv_traced(), from = Math.max(this.read, total - SIZE), d = new DataView(this.x.memory.buffer), base = this.x.rv_trace(), out: TraceItem[] = []
+    for (let i = from; i < total; i++) { const at = base + (i % SIZE) * 8, w = d.getUint32(at, true); out.push({ pc: w & 0xffffff, op: w >>> 24, top: d.getInt32(at + 4, true) }) }
+    this.read = total
+    return out
+  }
   private heard = 0
   /** Sound mixed since the last call, 304 samples per frame at 18157 Hz. */
   audio(): { left: Int8Array; right: Int8Array } {

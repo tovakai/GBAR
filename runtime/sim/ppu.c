@@ -108,6 +108,12 @@ EXPORT void rv_boot(const u8 *p) {
 }
 u32 hw_audio_frame(void) { return sim_audio; }
 EXPORT void rv_frame(u32 k) { sim_key = k; game_update(); game_commit(); sim_audio++; }
+/* Ring of executed operations: code offset with the opcode on top, then the top of the stack. */
+#define TRACE 2048
+static u32 trace[TRACE][2], traced;
+void hw_trace(u32 pc, u8 op, s32 top) { trace[traced % TRACE][0] = pc | (u32)op << 24; trace[traced++ % TRACE][1] = (u32)top; }
+EXPORT const u32 *rv_trace(void) { return trace[0]; }
+EXPORT u32 rv_traced(void) { return traced; }
 EXPORT const s8 *rv_audio_ring(void) { return audio_ring[0]; }
 EXPORT u32 rv_audio_mixed(void) { return audio_mixed; }
 EXPORT const u32 *rv_render(void) { render(); return screen; }

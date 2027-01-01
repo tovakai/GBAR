@@ -1,25 +1,29 @@
 import { produce, setAutoFreeze } from 'immer'
 import { useSyncExternalStore } from 'react'
-import { buildRom, compile, emptyProject, loadProject, saveProject, childLists, type Asset, type Command, type CompileOptions, type CompileResult, type Diagnostic, type GameMap, type Location, type Project, type ProjectFS } from '@reverie/core'
+import { buildRom, compile, emptyProject, loadProject, saveProject, childLists, type Asset, type Command, type CompileOptions, type CompileResult, type Diagnostic, type GameMap, type Location, type Project, type ProjectFS, type TestSetup } from '@reverie/core'
 import runtimeUrl from '@reverie/core/runtime/runtime.bin?url'
 import { backend } from './backend.ts'
 
 setAutoFreeze(true)
 export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'settings' | 'build'
 export interface Selection { scene?: string; map?: string; object?: string; page?: string; character?: string; asset?: string; command?: string }
-export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: number; y?: number; token: number }
+export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: number; y?: number; token: number
+  /** From a test setup; otherwise the test values of the Variables tab apply. */
+  setup?: TestSetup }
 export interface State {
   project: Project | null; path: string; tab: Tab; storyView: 'list' | 'script' | 'graph'; sel: Selection
   saveState: 'saved' | 'pending' | 'saving' | 'failed'
   result: CompileResult | null; building: boolean
   /** Variable values forced when testing and when previewing world states. */
   overrides: Record<string, number>
+  /** Commands the preview has executed since the project was opened. */
+  ran: Set<string>
   play: PlayTarget | null; running: string | undefined; message: { text: string; error: boolean } | null
   clipboard: Command | null; canUndo: boolean; canRedo: boolean
 }
 
 let state: State = {
-  project: null, path: '', tab: 'story', storyView: 'list', sel: {}, saveState: 'saved', result: null, building: false, overrides: {},
+  project: null, path: '', tab: 'story', storyView: 'list', sel: {}, saveState: 'saved', result: null, building: false, overrides: {}, ran: new Set(),
   play: null, running: undefined, message: null, clipboard: null, canUndo: false, canRedo: false,
 }
 const listeners = new Set<() => void>()
@@ -95,7 +99,7 @@ export async function openProject(path: string, createNamed?: string) {
   const project = await loadProject(f)
   fs = f; past = []; future = []; assetBytes.clear(); cache.clear()
   snapshot = await saveProject({ ...f, write: async () => {} }, project) // baseline without touching disk
-  set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, play: null, result: null, canUndo: false, canRedo: false })
+  set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, ran: new Set(), play: null, result: null, canUndo: false, canRedo: false })
   scheduleCompile()
 }
 export async function closeProject() { await save(); if (state.saveState !== 'failed') set({ project: null, play: null, result: null }) }
@@ -127,6 +131,8 @@ export async function buildGame(launch: boolean) {
 /** Compiles something other than the open project, with its files and test values. */
 export const compileOther = (p: Project) => compile(p, { readAsset, cache, overrides: state.overrides })
 export const play = (t: Omit<PlayTarget, 'token'>) => set({ play: { ...t, token: Date.now() } })
+
+export const playSetup = (t: TestSetup) => play({ ...t.place, setup: t })
 
 // --- Navigation -------------------------------------------------------------
 export function goTo(at: Location) {

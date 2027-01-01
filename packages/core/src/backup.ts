@@ -167,7 +167,7 @@ export function compareProjects(old: Project, now: Project, files: ReadonlySet<s
   }
   each('scene', old.scenes, now.scenes); each('map', old.maps, now.maps); each('character', old.characters, now.characters)
   each('asset', old.assets, now.assets, (x, y) => !equal(x, y) || files.has(y.file)); each('variable', old.variables, now.variables); each('language', old.languages, now.languages)
-  if (!equal({ ...old.meta, version: 0 }, { ...now.meta, version: 0 }) || !equal(old.tests, now.tests)) out.push({ kind: 'settings', id: '', name: 'Settings, interface and test setups', how: 'changed' })
+  if (!equal({ ...old.meta, version: 0 }, { ...now.meta, version: 0 }) || !equal(old.tests, now.tests)) out.push({ kind: 'settings', id: '', name: 'Settings, interface, palettes and test setups', how: 'changed' })
   return out
 }
 

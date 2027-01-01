@@ -84,6 +84,9 @@ complete little games with pictures to replace. To begin with nothing:
     at most three flashes a second. That is a precaution, not a medical test of your game.
     **Colours**: under Assets, click a colour in the converted picture and choose another one. The file stays as it is.
     *Make a copy* uses the same file again, for example for a second passer-by in another coat; that costs hardly any room.
+    **Shared palettes** let a whole cast or scene use the same colours: *Share them* makes one from a picture, *Add a picture*
+    lets others join, and *Find them* looks for the colours that suit all of them. Replace a colour there, and it changes in
+    every picture.
 16. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
 17. **Backups** are made by themselves, when you open a project and while you work. Project Settings lists them with what has

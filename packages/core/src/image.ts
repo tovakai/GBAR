@@ -86,6 +86,32 @@ function nearest(c: number, pal: number[]): number {
 export function buildPalette(px: Pixels, max: number): number[] {
   const hist = new Map<number, number>()
   for (const c of px) if (c >= 0) hist.set(c, (hist.get(c) ?? 0) + 1)
+  return buildFrom(hist, max)
+}
+/** One palette for several pictures. Each counts the same, however large it is. */
+export function buildShared(pictures: Pixels[], max: number): number[] {
+  const hist = new Map<number, number>()
+  for (const px of pictures) {
+    const own = new Map<number, number>(); let all = 0
+    for (const c of px) if (c >= 0) { own.set(c, (own.get(c) ?? 0) + 1); all++ }
+    for (const [c, n] of own) hist.set(c, (hist.get(c) ?? 0) + Math.ceil((n * 100000) / all))
+  }
+  return buildFrom(hist, max)
+}
+/** At most `max` of the colours `only`, those that suit `px` best. With `all`, also those that are nearest to no pixel, as
+ *  dithering can use them. */
+export function choosePalette(px: Pixels, max: number, only: number[], all = false): number[] {
+  const list = [...new Set(only)].sort((a, b) => a - b), cache = new Map<number, number>(), use = new Map<number, number>()
+  if (all && list.length <= max) return list
+  for (const c of px) if (c >= 0) { let e = cache.get(c); if (e === undefined) cache.set(c, (e = list[nearest(c, list)]!)); use.set(e, (use.get(e) ?? 0) + 1) }
+  while (use.size > max) { // the one that is missed least goes to its neighbour
+    let gone = -1, to = -1, least = Infinity
+    for (const [c, n] of use) { let d = Infinity, near = -1; for (const o of use.keys()) if (o !== c) { const v = dist(c, o); if (v < d) { d = v; near = o } } if (d * n < least) { least = d * n; gone = c; to = near } }
+    use.set(to, use.get(to)! + use.get(gone)!); use.delete(gone)
+  }
+  return [...use.keys()].sort((a, b) => a - b)
+}
+function buildFrom(hist: Map<number, number>, max: number): number[] {
   const colors = [...hist.keys()].sort((a, b) => a - b)
   if (colors.length <= max) return colors
   const boxes: number[][] = [colors]
@@ -192,10 +218,10 @@ const concat = (parts: Uint8Array[]) => {
 
 /** The colours `keep` stay exactly as they are, in entries of their own, so that they can be cycled. */
 export interface ConvertedPicture { palette: number[]; tiles: Uint8Array; nTiles: number; map: number[]; preview: Pixels }
-export function convertPicture(img: Rgba, colors: number, dither: boolean, keep: number[] = []): ConvertedPicture {
+export function convertPicture(img: Rgba, colors: number, dither: boolean, keep: number[] = [], only?: number[]): ConvertedPicture {
   const px = toPixels(cover(img, 240, 160), false)
   const there = new Set(px), kept = [...new Set(keep)].filter((c) => there.has(c)), other = kept.length ? px.map((c) => (kept.includes(c) ? -1 : c)) : px
-  const rest = buildPalette(other, Math.max(2, Math.min(239, colors) - kept.length)), pal = [...rest, ...kept]
+  const room = Math.max(2, Math.min(239, colors) - kept.length), rest = only ? choosePalette(other, room, only, dither) : buildPalette(other, room), pal = [...rest, ...kept]
   const idx = mapToPalette(other, 240, rest, dither)
   if (kept.length) px.forEach((c, i) => { const k = kept.indexOf(c); if (k >= 0) idx[i] = rest.length + k + 1 })
   const set = new TileSet(true), map: number[] = []
@@ -233,11 +259,11 @@ export function cutSprite(pictures: Uint8Array[], w: number, h: number): { piece
   }
   return { pieces, tiles }
 }
-export function convertSprite(img: Rgba, dither: boolean): ConvertedSprite {
+export function convertSprite(img: Rgba, dither: boolean, only?: number[]): ConvertedSprite {
   const w = Math.ceil(img.width / 8) * 8, h = Math.ceil(img.height / 8) * 8
   const padded = new Int32Array(w * h).fill(-1), src = toPixels(img, true)
   for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) padded[y * w + x] = src[y * img.width + x]!
-  const pal = buildPalette(padded, 15), idx = mapToPalette(padded, w, pal, dither)
+  const pal = only ? choosePalette(padded, 15, only, dither) : buildPalette(padded, 15), idx = mapToPalette(padded, w, pal, dither)
   const { pieces, tiles } = cutSprite([idx], w, h)
   return { width: w, height: h, palette: [0, ...pal], tiles: concat(tiles[0]!.map(pack4bpp)), nTiles: tiles[0]!.length, pieces, preview: Int32Array.from(idx, (i) => (i ? pal[i - 1]! : -1)) }
 }
@@ -248,13 +274,13 @@ const OBJ_SHAPES: Record<string, [number, number]> = {
 }
 export const SHEET_SIZES = Object.keys(OBJ_SHAPES)
 export interface ConvertedSheet { width: number; height: number; frames: number; directions: number; shape: number; size: number; tilesPerFrame: number; palette: number[]; tiles: Uint8Array; preview: Pixels }
-export function convertSheet(img: Rgba, fw: number, fh: number): ConvertedSheet {
+export function convertSheet(img: Rgba, fw: number, fh: number, only?: number[]): ConvertedSheet {
   const os = OBJ_SHAPES[`${fw}x${fh}`]
   if (!os) throw new Error(`Frame size ${fw}x${fh} is not a hardware object size. Use one of: ${SHEET_SIZES.join(', ')}.`)
   const frames = Math.floor(img.width / fw), rows = Math.floor(img.height / fh)
   if (!frames || !rows) throw new Error(`Image ${img.width}x${img.height} is smaller than one ${fw}x${fh} frame.`)
   const directions = rows >= 4 ? 4 : 1
-  const px = toPixels(img, true), pal = buildPalette(px, 15), idx = mapToPalette(px, img.width, pal, false)
+  const px = toPixels(img, true), pal = only ? choosePalette(px, 15, only) : buildPalette(px, 15), idx = mapToPalette(px, img.width, pal, false)
   const tiles: Uint8Array[] = []
   for (let d = 0; d < directions; d++) for (let f = 0; f < frames; f++)
     for (let y = 0; y < fh / 8; y++) for (let x = 0; x < fw / 8; x++) {

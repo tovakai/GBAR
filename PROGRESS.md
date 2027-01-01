@@ -160,6 +160,11 @@ file stays as it is. *Make a copy* uses the same file again in other colours; a 
 2 KB. A replaced colour that is no longer in the picture is reported. Tested in the editor and, for all four kinds and faces,
 against mGBA.
 
+**Shared palettes (project format 19).** A list of colours that several pictures, characters, sheets and tilesets use, made
+from one of them, found for all of them (each counting the same) or put together by hand. A colour replaced in the palette
+changes in all of them; one of them can still differ. If a character needs more than 15 colours of it, those missed least are
+left out. Pieces bring their palette along. Tested in the editor and against mGBA, also for faces.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -197,7 +202,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 18 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 19 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -232,6 +237,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Shared palettes: one list of colours for several pictures.
+1. Compare the original specification with what is there, and choose from what is missing. The roadmap is done apart from
+   what is postponed.
 
 Postponed: packaging (AUR), author guide.

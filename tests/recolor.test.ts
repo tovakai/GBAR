@@ -66,9 +66,9 @@ test('cycling colours of a picture keep their places when they are replaced', as
 })
 
 test('the editor shows the same as the game', () => {
-  const p = game([]), a = asset(p, 'bars'), img = files['assets/bars.png']!; assert.equal(recolored(a, img), img, 'untouched without changes'); a.recolor = [{ from: as(RED), to: as(GOLD) }]
-  const c = convertPicture(img, 200, false), now = recolored(a, img); for (let i = 0; i < 240 * 160; i++) assert.equal(hex15(`#${[0, 1, 2].map((k) => now.data[i * 4 + k]!.toString(16).padStart(2, '0')).join('')}`), c.preview[i] === hex15(RED) ? hex15(GOLD) : c.preview[i])
-  const man = asset(p, 'man'); man.recolor = [{ from: as(BLUE), to: as(GREY) }]; const m = recolored(man, files['assets/man.png']!); assert.deepEqual([m.width, m.height, m.data[3], [...m.data.subarray((40 * 32 + 10) * 4, (40 * 32 + 10) * 4 + 4)]], [32, 64, 0, [132, 132, 132, 255]])
+  const p = game([]), a = asset(p, 'bars'), img = files['assets/bars.png']!; assert.equal(recolored(a, img, []), img, 'untouched without changes'); a.recolor = [{ from: as(RED), to: as(GOLD) }]
+  const c = convertPicture(img, 200, false), now = recolored(a, img, []); for (let i = 0; i < 240 * 160; i++) assert.equal(hex15(`#${[0, 1, 2].map((k) => now.data[i * 4 + k]!.toString(16).padStart(2, '0')).join('')}`), c.preview[i] === hex15(RED) ? hex15(GOLD) : c.preview[i])
+  const man = asset(p, 'man'); man.recolor = [{ from: as(BLUE), to: as(GREY) }]; const m = recolored(man, files['assets/man.png']!, []); assert.deepEqual([m.width, m.height, m.data[3], [...m.data.subarray((40 * 32 + 10) * 4, (40 * 32 + 10) * 4 + 4)]], [32, 64, 0, [132, 132, 132, 255]])
 })
 
 test('what does not work is said, once and with its place', async () => {

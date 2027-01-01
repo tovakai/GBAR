@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 18
+export const PROJECT_VERSION = 19
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -37,6 +37,7 @@ export interface ProjectMeta {
   saves: { slots: number }
   /** Scene that runs when START is pressed while exploring. */
   menuScene: string | null
+  palettes: SharedPalette[]
 }
 export interface Theme { box: string; text: string; shadow: string; border: string; outline: string; accent: string; selection: string }
 export const DEFAULT_THEME: Theme = {
@@ -127,13 +128,16 @@ interface AssetBase { id: string; name: string; file: string }
 export interface ColorCycle { colors: string[]; frames: number }
 /** `from`, as the GBA shows it, becomes `to`. In tilesets `from` is a colour of the image. */
 export interface ColorChange { from: string; to: string }
-export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boolean; colors: number; cycles?: ColorCycle[]; recolor?: ColorChange[] }
-export interface SpriteAsset extends AssetBase { kind: 'sprite'; dither: boolean; recolor?: ColorChange[] }
-export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; /** Pixels walked before the next picture; 8 gives one step per cell. */ stride: number; recolor?: ColorChange[] }
+/** Colours that several pictures have in common: they can use only these. Pictures are matched with `colors`, and `recolor`
+ *  then replaces some of them, so that a new colour does not change which parts of a picture get it. */
+export interface SharedPalette { id: string; name: string; colors: string[]; recolor?: ColorChange[] }
+export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boolean; colors: number; cycles?: ColorCycle[]; recolor?: ColorChange[]; palette?: string }
+export interface SpriteAsset extends AssetBase { kind: 'sprite'; dither: boolean; recolor?: ColorChange[]; palette?: string }
+export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; /** Pixels walked before the next picture; 8 gives one step per cell. */ stride: number; recolor?: ColorChange[]; palette?: string }
 /** Blocks that run through several pictures: numbers of 16×16 blocks (the top left one if it covers more), each shown for
  *  `frames` frames. Maps are painted with the first. */
 export interface TileAnimation { blocks: number[]; frames: number; width: number; height: number }
-export interface TilesetAsset extends AssetBase { kind: 'tileset'; cycles?: ColorCycle[]; animations?: TileAnimation[]; recolor?: ColorChange[] }
+export interface TilesetAsset extends AssetBase { kind: 'tileset'; cycles?: ColorCycle[]; animations?: TileAnimation[]; recolor?: ColorChange[]; palette?: string }
 /** A picture with characters in a grid, or a BDF file, which needs none of the options but lineGap. */
 export interface FontAsset extends AssetBase {
   kind: 'font'; cellWidth: number; cellHeight: number
@@ -201,7 +205,7 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, settings: { ...DEFAULT_SETTINGS }, gallery: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, palettes: [], settings: { ...DEFAULT_SETTINGS }, gallery: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
       saves: { slots: 3 }, menuScene: null,
     },
     variables: [], characters: [], maps: [], assets: [], tests: [], languages: [], graph: {},

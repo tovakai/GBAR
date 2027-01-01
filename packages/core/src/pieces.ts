@@ -2,7 +2,7 @@
  *  so it is stored, upgraded and read like any other project. Its main scene is the first scene of the game;
  *  a map object is the only object of its only map. */
 import { COMMANDS, walkCommands } from './commands.ts'
-import { emptyMap, emptyProject, newId, slug, type Asset, type Character, type Command, type Expr, type Expression, type MapObject, type Project, type Scene } from './model.ts'
+import { emptyMap, emptyProject, newId, slug, type Asset, type Character, type Command, type Expr, type Expression, type MapObject, type Project, type Scene, type SharedPalette } from './model.ts'
 
 export const PIECE_KINDS = ['scene', 'commands', 'object'] as const
 export type PieceKind = (typeof PIECE_KINDS)[number]
@@ -76,6 +76,7 @@ export function takePiece(p: Project, from: PieceSource, name: string): GamePiec
   out.characters = structuredClone(p.characters.filter((c) => need.character.has(c.id)))
   for (const c of out.characters) for (const x of c.expressions) for (const id of artOf(x)) need.asset.add(id)
   out.assets = structuredClone(p.assets.filter((a) => need.asset.has(a.id)))
+  out.meta.palettes = structuredClone(p.meta.palettes.filter((x) => out.assets.some((a) => 'palette' in a && a.palette === x.id)))
   const ids = new Set<string>(); for (const l of listsOf({ kind: from.kind, project: out, outside: [] })) walkCommands(l, (c) => { ids.add(c.id) })
   out.meta.language = p.meta.language
   out.languages = p.languages.map((l) => ({ id: l.id, name: l.name, texts: structuredClone(Object.fromEntries(Object.entries(l.texts).filter(([k]) => ids.has(k.split('/')[0]!) || (k.startsWith('character/') && need.character.has(k.slice(10)))))) })).filter((l) => Object.keys(l.texts).length)
@@ -138,6 +139,17 @@ export async function preparePiece(piece: GamePiece, p: Project, links: Link[], 
   for (const l of lists) mapCommands(l, find)
   if (object) mapStates(object, find)
 
+  // Shared palettes: one with the same colours does for both.
+  const palettes: SharedPalette[] = [], paletteOf = new Map<string, string>(), colours = (x: SharedPalette) => JSON.stringify([x.colors, x.recolor ?? []])
+  for (const a of q.assets) {
+    if (!wanted.has(a.id) || !('palette' in a) || !a.palette) continue
+    const s = q.meta.palettes.find((x) => x.id === a.palette); if (!s) continue
+    if (!paletteOf.has(s.id)) {
+      const hit = p.meta.palettes.find((x) => colours(x) === colours(s)), id = hit?.id ?? slug(s.id, [...p.meta.palettes, ...palettes].map((x) => x.id))
+      paletteOf.set(s.id, id); if (!hit) palettes.push({ ...s, id })
+    }
+    a.palette = paletteOf.get(s.id)!
+  }
   // Pictures and sounds that are in the game already, with the same options, are not added again.
   const assets: Asset[] = [], names = new Set([...p.assets.map((a) => a.file), ...present.map((f) => `assets/${f}`)]), plain = (a: Asset) => JSON.stringify(Object.entries({ ...a, id: '', name: '', file: '' }).sort(([x], [y]) => (x < y ? -1 : 1)))
   for (const a of q.assets) {
@@ -171,6 +183,7 @@ export async function preparePiece(piece: GamePiece, p: Project, links: Link[], 
   return {
     files, commands: piece.kind === 'commands' ? main.commands : [], object, scene: piece.kind === 'scene' ? main.id : '', notes: [...new Set(notes)],
     apply(d) {
+      d.meta.palettes.push(...palettes.map((x) => ({ ...x, name: unique(d.meta.palettes, x.name) })))
       d.variables.push(...variables); d.characters.push(...characters); d.assets.push(...assets); d.scenes.push(...scenes)
       for (const [id, l] of more) d.characters.find((c) => c.id === id)?.expressions.push(...l)
       for (const l of d.languages) Object.assign(l.texts, texts.get(l.id))

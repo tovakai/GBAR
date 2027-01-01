@@ -73,7 +73,8 @@ numbers of the game, so it never changes what happens.
 Replaced colours (`recolor.ts`) belong to the project, not the file. In pictures, characters and sheets the finished palette
 is changed, so tiles stay identical and a copy of an asset shares them. Tilesets are changed before conversion, because their
 palettes are made for each map, and so are the parts of a face, which share one palette. All views of the editor use the same
-function.
+function. A shared palette has two parts: the colours that pixels are matched with, and what these turn into. A new colour
+therefore changes no tiles. An asset's own changes come before those of its palette, and cycling colours are never matched.
 
 Cycling colours are chosen by value: conversion keeps them exact and lists the palette entries where they ended up, in any
 bank. Cycling changes the colours before the filter, so both work together. The text system remembers the letters of the

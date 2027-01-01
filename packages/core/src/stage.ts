@@ -167,7 +167,7 @@ export async function stagePicture(wasm: Uint8Array, built: CompileResult): Prom
 /** A game that shows nothing but the title screen of `p`. Compile with `sampleTitle`. */
 export function titleProject(p: Project): Project {
   const q = emptyProject('Title')
-  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, font: p.meta.font, saves: p.meta.saves, title: p.meta.title && { ...p.meta.title, music: null }, settings: p.meta.settings, gallery: p.meta.gallery, language: p.meta.language, askLanguage: false }
+  q.meta = { ...q.meta, text: p.meta.text, theme: p.meta.theme, ui: p.meta.ui, font: p.meta.font, palettes: p.meta.palettes, saves: p.meta.saves, title: p.meta.title && { ...p.meta.title, music: null }, settings: p.meta.settings, gallery: p.meta.gallery, language: p.meta.language, askLanguage: false }
   q.assets = p.assets; q.variables = p.variables; q.languages = p.languages.map((l) => ({ ...l, texts: {} }))
   return q
 }

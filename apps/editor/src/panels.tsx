@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ANIMATION, blockAnimations, type BlockAnimation, type TileAnimation, Face, TEMPLATE, convertFont, encodePng, hex15, hexOf15, pixelsToRgba, recolorable, recoloring, type ColorChange, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, SCREEN, usesOf, type ScreenUse, type Asset, type AssetKind, type Project, type Rgba, type Variable } from '@reverie/core'
+import { ANIMATION, blockAnimations, type BlockAnimation, type TileAnimation, Face, TEMPLATE, convertFont, encodePng, hex15, hexOf15, pixelsToRgba, recolorable, recoloring, sharedColors, decodePng, PALETTE_COLORS, type Recolorable, type SharedPalette, type ColorChange, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, SCREEN, usesOf, type ScreenUse, type Asset, type AssetKind, type Project, type Rgba, type Variable } from '@reverie/core'
 import { convertAsset, importFile, toCanvas, useArt, useImage, type Converted, useFont } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { ScriptEditor } from './script.tsx'
@@ -9,9 +9,9 @@ import { TemplateForm } from './pieces.tsx'
 import { UsedIn, UseList, useUses } from './uses.tsx'
 import { Face as FaceView, Layers } from './faces.tsx'
 import { BackupList } from './backups.tsx'
-import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, takenNames, useProject, useStore } from './store.ts'
+import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, readAsset, reloadAsset, select, set, setAssetFile, takenNames, useProject, useStore } from './store.ts'
 
-export function SideList({ title, items, selected, onSelect, onAdd, onDelete, onRename, extra }: { title: string; items: { id: string; name: string }[]; selected?: string; onSelect(id: string): void; onAdd?(): void; onDelete(id: string): void; onRename(id: string, name: string): void; extra?: ReactNode }) {
+export function SideList({ title, items, selected, onSelect, onAdd, onDelete, onRename, extra, below }: { title: string; items: { id: string; name: string }[]; selected?: string; onSelect(id: string): void; onAdd?(): void; onDelete(id: string): void; onRename(id: string, name: string): void; extra?: ReactNode; below?: ReactNode }) {
   const [q, setQ] = useState(''), [editing, setEditing] = useState('')
   const shown = items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()) || i.id.includes(q.toLowerCase()))
   return <nav className="side">
@@ -21,6 +21,7 @@ export function SideList({ title, items, selected, onSelect, onAdd, onDelete, on
       {editing === i.id ? <input autoFocus value={i.name} onChange={(e) => onRename(i.id, e.target.value)} onBlur={() => setEditing('')} onKeyDown={(e) => e.key === 'Enter' && setEditing('')} /> : <span title={`${i.name} (id: ${i.id}). Double-click to rename.`}>{i.name || i.id}</span>}
       {i.id === selected && <button type="button" className="icon" title={`Delete ${i.name}`} onClick={(e) => { e.stopPropagation(); if (confirm(`Delete “${i.name}”? You can undo this.`)) onDelete(i.id) }}>✕</button>}
     </li>)}</ul>
+    {below}
   </nav>
 }
 
@@ -133,23 +134,46 @@ const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).
 const isAudio = (a: Asset) => a.kind === 'music' || a.kind === 'sound'
 const NO_COLORS: ColorChange[] = []
 /** The palette, where every colour can be replaced. */
-function Colors({ palette, list, picked, pick, share, limit, change }: { palette: number[]; list: ColorChange[]; picked: number; pick(c: number): void; share: number; limit: number; change(fn: (l: ColorChange[]) => void, key: string): void }) {
-  const turn = recoloring(list), [all, setAll] = useState(false), shown = all ? palette : palette.slice(0, limit), gone = list.filter((x) => !palette.includes(hex15(x.from))), now = turn(picked), there = palette.includes(picked), [typed, setTyped] = useState<string | null>(null)
+function Colors({ palette, list, under, picked, pick, share, limit, hint, children, change }: { palette: number[]; list: ColorChange[]; /** What a shared palette does already. */ under?: ColorChange[]; picked: number; pick(c: number): void; share?: number; limit: number; hint: string; children?: ReactNode; change(fn: (l: ColorChange[]) => void, key: string): void }) {
+  const turn = recoloring([...(under ?? []), ...list]), plain = recoloring(under)(picked), own = list.some((x) => hex15(x.from) === picked), [all, setAll] = useState(false), shown = all ? palette : palette.slice(0, limit), gone = list.filter((x) => !palette.includes(hex15(x.from))), now = turn(picked), there = palette.includes(picked), [typed, setTyped] = useState<string | null>(null)
   useEffect(() => setTyped(null), [picked])
-  const put = (hex: string) => { const to = hexOf15(hex15(hex)), from = hexOf15(picked); change((l) => { const i = l.findIndex((x) => hex15(x.from) === picked); if (to === from) { if (i >= 0) l.splice(i, 1) } else if (i >= 0) l[i]!.to = to; else l.push({ from, to }) }, from) }
+  const put = (hex: string) => { const to = hexOf15(hex15(hex)), from = hexOf15(picked); change((l) => { const i = l.findIndex((x) => hex15(x.from) === picked); if (to === hexOf15(plain)) { if (i >= 0) l.splice(i, 1) } else if (i >= 0) l[i]!.to = to; else l.push({ from, to }) }, from) }
   return <div className="stack" data-testid="colors">
     {there ? <div className="branch picking"><div className="condhead">
       <span className="swatches big"><i title="As in the picture" style={{ background: hexOf15(picked) }} /></span><span>→</span>
       <input type="color" aria-label="New colour" value={hexOf15(now)} onChange={(e) => { setTyped(null); put(e.target.value) }} />
-      <input type="text" className="mono" aria-label="New colour as a number" size={8} maxLength={7} spellCheck={false} value={typed ?? hexOf15(now)} onChange={(e) => { const v = e.target.value; setTyped(v); if (/^#[0-9a-f]{6}$/i.test(v)) put(v) }} onBlur={() => setTyped(null)} />
-      <button type="button" disabled={now === picked} onClick={() => { setTyped(null); put(hexOf15(picked)) }}>As before</button>
-      <span className="hint">{share < 0.001 ? 'less than 0.1' : (share * 100).toFixed(1)} % of the picture</span></div></div>
-      : <p className="hint">Choose a colour here, or click it in the converted picture, to replace it. The file stays as it is.</p>}
-    <div className="swatches pick">{shown.map((c) => { const t = turn(c), hex = hexOf15(t); return <button type="button" key={c} aria-label={`Colour ${hexOf15(c)}`} aria-pressed={c === picked} className={t !== c ? 'changed' : ''} title={t === c ? hex : `${hex}, was ${hexOf15(c)}`} style={{ background: hex }} onClick={() => pick(c === picked ? -1 : c)} /> })}</div>
+      <input type="text" className="mono" aria-label="New colour as a number" style={{ flex: 'none', width: 90 }} maxLength={7} spellCheck={false} value={typed ?? hexOf15(now)} onChange={(e) => { const v = e.target.value; setTyped(v); if (/^#[0-9a-f]{6}$/i.test(v)) put(v) }} onBlur={() => setTyped(null)} />
+      <button type="button" disabled={!own} onClick={() => { setTyped(null); put(hexOf15(plain)) }}>As before</button>
+      {children}{share !== undefined && <span className="hint">{share < 0.001 ? 'less than 0.1' : (share * 100).toFixed(1)} % of the picture</span>}</div></div>
+      : <p className="hint">{hint}</p>}
+    <div className="swatches pick">{shown.map((c) => { const t = turn(c), hex = hexOf15(t), mine = list.some((x) => hex15(x.from) === c); return <button type="button" key={c} aria-label={`Colour ${hexOf15(c)}`} aria-pressed={c === picked} className={mine ? 'changed' : ''} title={t === c ? hex : `${hex}, was ${hexOf15(c)}`} style={{ background: hex }} onClick={() => pick(c === picked ? -1 : c)} /> })}</div>
     {palette.length > limit && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${palette.length} colours`}</button>}
-    {gone.length > 0 && <p className="note warning">{gone.length === 1 ? 'A replaced colour is' : `${gone.length} replaced colours are`} no longer in the picture: {gone.map((x) => x.from).join(', ')} <button type="button" onClick={() => change((l) => { for (const x of gone) { const i = l.findIndex((y) => y.from === x.from); if (i >= 0) l.splice(i, 1) } }, '')}>Remove</button></p>}
+    {gone.length > 0 && <p className="note warning">{gone.length === 1 ? 'A replaced colour is' : `${gone.length} replaced colours are`} no longer there: {gone.map((x) => x.from).join(', ')} <button type="button" onClick={() => change((l) => { for (const x of gone) { const i = l.findIndex((y) => y.from === x.from); if (i >= 0) l.splice(i, 1) } }, '')}>Remove</button></p>}
     {list.length > 0 && <div><button type="button" onClick={() => change((l) => { l.length = 0 }, '')}>All colours as before</button></div>}
   </div>
+}
+/** Colours that several pictures have in common. */
+function PaletteView({ s }: { s: SharedPalette }) {
+  const p = useProject(), users = p.assets.filter((a): a is Recolorable => recolorable(a) && a.palette === s.id), others = p.assets.filter((a) => recolorable(a) && a.palette !== s.id), [picked, pick] = useState(-1), [more, setMore] = useState('#808080'), [count, setCount] = useState(0)
+  const palette = useMemo(() => [...new Set(s.colors.map(hex15))], [s.colors]), list = s.recolor ?? NO_COLORS, want = count || Math.max(2, s.colors.length || 64), full = palette.length >= PALETTE_COLORS
+  const change = (fn: (x: SharedPalette) => void, k = '') => edit((d) => { const x = d.meta.palettes.find((y) => y.id === s.id); if (x) fn(x) }, k && `palette.${s.id}.${k}`)
+  const setColors = (fn: (l: ColorChange[]) => void, k: string) => change((x) => { fn((x.recolor ??= [])); if (!x.recolor.length) delete x.recolor }, k)
+  const use = (id: string, on: boolean) => edit((d) => { const a = findAsset(d, id); if (a && recolorable(a)) { if (on) a.palette = s.id; else delete a.palette } })
+  const fit = guard(async () => {
+    const colors = sharedColors(await Promise.all(users.map(async (asset) => ({ asset, img: decodePng(await readAsset(asset.file)) }))), want)
+    change((x) => { x.colors = colors }); pick(-1); notify(`${colors.length} colours from ${users.length} picture${users.length === 1 ? '' : 's'}`)
+  })
+  return <main className="form" data-testid="palette">
+    <p className="hint">The pictures below use only these colours. A colour that is replaced here changes in all of them.</p>
+    <Colors palette={palette} list={list} picked={picked} pick={pick} limit={PALETTE_COLORS} hint={palette.length ? 'Choose a colour to replace or remove it.' : 'No colours yet. Add pictures below, then take the colours from them.'} change={setColors}>
+      <button type="button" title="The pictures use the nearest of the other colours instead" onClick={() => { change((x) => { x.colors = x.colors.filter((c) => hex15(c) !== picked); x.recolor = x.recolor?.filter((c) => hex15(c.from) !== picked); if (!x.recolor?.length) delete x.recolor }); pick(-1) }}>Remove</button></Colors>
+    <Row label="One more colour"><div className="condhead"><input type="color" aria-label="One more colour" value={more} onChange={(e) => setMore(e.target.value)} /><button type="button" disabled={full || palette.includes(hex15(more))} onClick={() => { change((x) => { x.colors.push(hexOf15(hex15(more))) }); pick(hex15(more)) }}>Add</button></div></Row>
+    <Row label="Take from the pictures"><div className="condhead"><Num aria-label="Number of colours" min={1} max={PALETTE_COLORS} value={want} onChange={(v) => setCount(Math.max(1, Math.min(PALETTE_COLORS, v)))} /> colours <button type="button" disabled={!users.length} title="Finds the colours that suit all pictures below best, each counting the same. Replaces the colours above" onClick={fit}>Find them</button></div></Row>
+    <h3>Pictures</h3>
+    <div className="cards">{users.map((a) => <div className="card" key={a.id}><Thumb asset={a} /><button type="button" className="link" onClick={() => select({ asset: a.id, palette: undefined })}>{a.name}</button><button type="button" aria-label={`Let ${a.name} have its own colours`} onClick={() => use(a.id, false)}>Own colours</button></div>)}</div>
+    {!users.length && <p className="hint">No picture uses this palette yet.</p>}
+    {others.length > 0 && <Row label="Add a picture"><Pick aria-label="Add a picture" none="Choose…" value="" options={others} onChange={(id) => { if (id) use(id, true) }} /></Row>}
+  </main>
 }
 const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }, { id: 'font', name: 'Font' }, { id: 'frame', name: 'Frame (24×24)' }]
 const guess = (n: string, w: number, h: number): AssetKind => /font/i.test(n) ? 'font' : w === 24 && h === 24 ? 'frame' : /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
@@ -174,22 +198,24 @@ async function importFiles(files: Iterable<File>, p: Project) {
     taken.push(id); await setAssetFile(file, png)
     edit((d) => { d.assets.push(makeAsset({ id, name, file }, guess(name, img.width, img.height), img.width)) }); last = id
   }
-  if (last) select({ asset: last })
+  if (last) select({ asset: last, palette: undefined })
 }
 
 export function AssetsTab() {
-  const p = useProject(), id = useStore((s) => s.sel.asset), i = p.assets.findIndex((a) => a.id === id && !isAudio(a)), a = p.assets[i], input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false)
+  const p = useProject(), id = useStore((s) => s.sel.asset), i = p.assets.findIndex((a) => a.id === id && !isAudio(a)), a = p.assets[i], input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), shown = useStore((s) => s.sel.palette), shared = p.meta.palettes.find((x) => x.id === shown)
   const load = guard((f: Iterable<File>) => importFiles([...f], p))
   const template = guard(async () => {
     const id = slug('font', takenNames(p)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(fontTemplate()))
-    edit((d) => { d.assets.push({ ...makeAsset({ id, name: 'My font', file }, 'font') as FontAsset, ...TEMPLATE }) }); select({ asset: id }); notify(`Wrote ${file}. Change it in a paint program, then press Read again.`)
+    edit((d) => { d.assets.push({ ...makeAsset({ id, name: 'My font', file }, 'font') as FontAsset, ...TEMPLATE }) }); select({ asset: id, palette: undefined }); notify(`Wrote ${file}. Change it in a paint program, then press Read again.`)
   })
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files) }
   return <div className={`cols${over ? ' dropping' : ''}`} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={() => setOver(false)} onDrop={drop}>
-    <SideList title="Graphics" items={p.assets.filter((a) => !isAudio(a))} selected={id} onSelect={(x) => select({ asset: x })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)}
-      extra={<><button type="button" onClick={() => input.current!.click()}>Import…</button><button type="button" title="Adds the built-in font as a picture that you can change in a paint program" onClick={template}>Font template</button></>} />
+    <SideList title="Graphics" items={p.assets.filter((a) => !isAudio(a))} selected={shared ? undefined : id} onSelect={(x) => select({ asset: x, palette: undefined })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)}
+      extra={<><button type="button" onClick={() => input.current!.click()}>Import…</button><button type="button" title="Adds the built-in font as a picture that you can change in a paint program" onClick={template}>Font template</button></>}
+      below={<SideList title="Shared palettes" items={p.meta.palettes} selected={shared?.id} onSelect={(x) => select({ palette: x })} onAdd={() => { const n = slug('Palette', p.meta.palettes.map((x) => x.id)); edit((d) => { d.meta.palettes.push({ id: n, name: `Palette ${d.meta.palettes.length + 1}`, colors: [] }) }); select({ palette: n }) }}
+        onDelete={(x) => edit((d) => { d.meta.palettes = d.meta.palettes.filter((k) => k.id !== x); for (const k of d.assets) if (recolorable(k) && k.palette === x) delete k.palette })} onRename={(x, name) => edit((d) => { d.meta.palettes.find((k) => k.id === x)!.name = name }, `palette.${x}.name`)} />} />
     <input ref={input} type="file" accept="image/*,.bdf" multiple hidden onChange={(e) => { load(e.target.files ?? []); e.target.value = '' }} />
-    {a?.kind === 'font' ? <FontView key={a.id} a={a} change={(fn, k) => edit((d) => { fn(d.assets[i] as FontAsset) }, `asset.${a.id}.${k}`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : a ? <AssetView key={a.id} a={a} change={(fn, k = 'opt') => edit((d) => { fn(d.assets[i]!) }, k && `asset.${a.id}.${k}`)} copy={() => { const id = slug(a.name, p.assets.map((x) => x.id)); edit((d) => { d.assets.splice(i + 1, 0, { ...structuredClone(a), id, name: `${a.name} (copy)` }) }); select({ asset: id }) }} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
+    {shared ? <PaletteView key={shared.id} s={shared} /> : a?.kind === 'font' ? <FontView key={a.id} a={a} change={(fn, k) => edit((d) => { fn(d.assets[i] as FontAsset) }, `asset.${a.id}.${k}`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : a ? <AssetView key={a.id} a={a} change={(fn, k = 'opt') => edit((d) => { fn(d.assets[i]!) }, k && `asset.${a.id}.${k}`)} copy={() => { const id = slug(a.name, p.assets.map((x) => x.id)); edit((d) => { d.assets.splice(i + 1, 0, { ...structuredClone(a), id, name: `${a.name} (copy)` }) }); select({ asset: id }) }} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
   </div>
 }
 function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAsset) => void, key: string): void; replace(a: Asset): void }) {
@@ -218,8 +244,13 @@ function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAss
   </main>
 }
 const NO_CYCLES: ColorCycle[] = [], NO_RUNS: TileAnimation[] = []
+/** Makes a palette from the colours of one asset, which then uses it. */
+function shareColors(a: Asset, p: Project, colors: number[]) {
+  const name = `${a.name} colours`, id = slug(name, p.meta.palettes.map((x) => x.id))
+  edit((d) => { d.meta.palettes.push({ id, name, colors: colors.slice(0, PALETTE_COLORS).map(hexOf15) }); const x = findAsset(d, a.id); if (x && recolorable(x)) x.palette = id }); select({ palette: id })
+}
 function AssetView({ a, change, replace, copy }: { a: Asset; change(fn: (a: any) => void, key?: string): void; replace(a: Asset): void; copy(): void }) {
-  const img = useImage(a.file), theme = useProject().meta.theme, looks = a.kind === 'frame' ? theme : undefined
+  const p = useProject(), img = useImage(a.file), theme = p.meta.theme, shared = recolorable(a) ? p.meta.palettes.find((x) => x.id === a.palette) : undefined, under = shared?.recolor ?? NO_COLORS, looks = a.kind === 'frame' ? theme : undefined
   const cycles = (a.kind === 'picture' || a.kind === 'tileset') ? a.cycles ?? NO_CYCLES : NO_CYCLES, [open, setOpen] = useState(-1), cycling = open >= 0 && open < cycles.length
   const setCycles = (fn: (l: ColorCycle[]) => void) => change((x) => { fn((x.cycles ??= [])); if (!x.cycles.length) delete x.cycles })
   const runs = a.kind === 'tileset' ? a.animations ?? NO_RUNS : NO_RUNS, [run, setRun] = useState(-1), running = run >= 0 && run < runs.length
@@ -233,10 +264,10 @@ function AssetView({ a, change, replace, copy }: { a: Asset; change(fn: (a: any)
     setCycles((l) => { l[open]!.colors.push(hex) })
   }
   // Replacing a colour does not convert the picture again.
-  const how = JSON.stringify({ ...a, name: '', recolor: 0 }), conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks) } catch (e) { return (e as Error).message } }, [img, how, looks])
+  const how = JSON.stringify([{ ...a, name: '', recolor: 0 }, shared?.colors]), conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks, shared?.colors.length ? shared.colors.map(hex15) : undefined) } catch (e) { return (e as Error).message } }, [img, how, looks])
   const recolor = recolorable(a) ? a.recolor ?? NO_COLORS : NO_COLORS, [color, setColor] = useState(-1), before = conv && typeof conv !== 'string' ? conv.before : null
-  const shown = useMemo(() => { if (!conv || typeof conv === 'string') return null; if (!before || !recolor.length) return conv.image; const turn = recoloring(recolor); return pixelsToRgba(before.pixels.map((c) => (c < 0 ? c : turn(c))), before.width) }, [conv, before, recolor])
-  const turned = useMemo(() => { const turn = recoloring(recolor); return recolor.length ? cycles.map((g) => ({ ...g, colors: g.colors.map((c) => hexOf15(turn(hex15(c)))) })) : cycles }, [cycles, recolor])
+  const shown = useMemo(() => { if (!conv || typeof conv === 'string') return null; if (!before || !recolor.length && !under.length) return conv.image; const turn = recoloring([...under, ...recolor]); return pixelsToRgba(before.pixels.map((c) => (c < 0 ? c : turn(c))), before.width) }, [conv, before, recolor, under])
+  const turned = useMemo(() => { const turn = recoloring([...under, ...recolor]); return recolor.length || under.length ? cycles.map((g) => ({ ...g, colors: g.colors.map((c) => hexOf15(turn(hex15(c)))) })) : cycles }, [cycles, recolor, under])
   const share = useMemo(() => { let n = 0, all = 0; if (before && color >= 0) for (const c of before.pixels) { if (c >= 0) all++; if (c === color) n++ } return n / Math.max(1, all) }, [before, color])
   const pickColor = before ? (x: number, y: number) => { const c = before.pixels[y * before.width + x]!; if (c >= 0) setColor(c) } : undefined
   return <main className="form">
@@ -244,6 +275,8 @@ function AssetView({ a, change, replace, copy }: { a: Asset; change(fn: (a: any)
     <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>
     {(a.kind === 'picture' || a.kind === 'sprite') && <Row label="Dithering"><Check value={a.dither} onChange={(v) => change((x) => { x.dither = v })} /></Row>}
     {a.kind === 'picture' && <Row label="Colours (2–239)"><Num min={2} max={239} value={a.colors} onChange={(v) => change((x) => { x.colors = Math.max(2, Math.min(239, v)) })} /></Row>}
+    {recolorable(a) && <Row label="Colours"><div className="condhead"><Pick aria-label="Shared palette" none="Its own" value={a.palette ?? ''} options={[...p.meta.palettes, ...(a.palette && !shared ? [{ id: a.palette, name: `${a.palette} (missing)` }] : [])]} onChange={(v) => change((x) => { if (v) x.palette = v; else delete x.palette }, '')} />
+      {shared ? <button type="button" onClick={() => select({ palette: shared.id })} title={`Shows ${shared.name}`}>Open palette</button> : before && <button type="button" title="Makes a palette from the colours of this picture, for others to share" onClick={() => shareColors(a, p, (conv as Converted).palette)}>Share them</button>}</div></Row>}
     {(a.kind === 'picture' || a.kind === 'tileset') && img && <Cycles list={cycles} open={cycling ? open : -1} setOpen={(i) => { setOpen(i); setRun(-1) }} change={setCycles} />}
     {a.kind === 'tileset' && img && <Animations img={img} list={runs} open={running ? run : -1} setOpen={(i) => { setRun(i); setOpen(-1) }} change={setRuns} />}
     {typeof blocks === 'string' && <p className="note error">{blocks[0]!.toUpperCase() + blocks.slice(1)}</p>}
@@ -259,7 +292,7 @@ function AssetView({ a, change, replace, copy }: { a: Asset; change(fn: (a: any)
     <div className="compare">
       {img && <figure><figcaption>Original, {img.width}×{img.height}</figcaption><Pixels img={img} onPick={cycling ? pick : running ? pickBlock : undefined} /></figure>}
       {conv && typeof conv !== 'string' && <figure><figcaption>On the GBA: {conv.info}</figcaption>{cycles.some((g) => g.colors.length > 1) || (typeof blocks !== 'string' && blocks.length) ? <Moving img={shown!} cycles={turned} blocks={typeof blocks === 'string' ? [] : blocks} onPick={pickColor} /> : <Pixels img={shown!} onPick={pickColor} />}
-        {before ? <Colors palette={conv.palette} list={recolor} picked={color} pick={setColor} share={share} limit={256} change={(fn, k) => change((x) => { fn((x.recolor ??= [])); if (!x.recolor.length) delete x.recolor }, k && `color.${k}`)} /> : <div className="swatches">{conv.palette.map((c, i) => <i key={i} style={{ background: hexOf15(c) }} />)}</div>}</figure>}
+        {before ? <Colors palette={conv.palette} list={recolor} under={under} hint="Choose a colour here, or click it in the converted picture, to replace it. The file stays as it is." picked={color} pick={setColor} share={share} limit={256} change={(fn, k) => change((x) => { fn((x.recolor ??= [])); if (!x.recolor.length) delete x.recolor }, k && `color.${k}`)} /> : <div className="swatches">{conv.palette.map((c, i) => <i key={i} style={{ background: hexOf15(c) }} />)}</div>}</figure>}
     </div>
   </main>
 }

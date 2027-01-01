@@ -7,7 +7,7 @@ import { Compiling } from './compiling.ts'
 
 setAutoFreeze(true)
 export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'ui' | 'languages' | 'settings' | 'build'
-export interface Selection { scene?: string; map?: string; object?: string; page?: string; character?: string; asset?: string; command?: string; language?: string }
+export interface Selection { scene?: string; map?: string; object?: string; page?: string; character?: string; asset?: string; /** Shown instead of the asset. */ palette?: string; command?: string; language?: string }
 export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: number; y?: number; token: number
   /** From a test setup; otherwise the test values of the Variables tab apply. */
   setup?: TestSetup }
@@ -237,12 +237,13 @@ export const playSetup = (t: TestSetup) => play({ ...t.place, setup: t })
 
 // --- Navigation -------------------------------------------------------------
 export function goTo(at: Location) {
-  const tab: Record<Location['kind'], Tab> = { project: 'settings', scene: 'story', map: 'maps', character: 'characters', asset: 'assets', variable: 'variables', ui: 'ui', language: 'languages' }
+  const tab: Record<Location['kind'], Tab> = { project: 'settings', scene: 'story', map: 'maps', character: 'characters', asset: 'assets', palette: 'assets', variable: 'variables', ui: 'ui', language: 'languages' }
   const s: Selection = { command: at.command }
   if (at.kind === 'scene') s.scene = at.id
   if (at.kind === 'map') { s.map = at.id; s.object = at.object; s.page = at.page }
   if (at.kind === 'character') s.character = at.id
-  if (at.kind === 'asset') s.asset = at.id
+  if (at.kind === 'asset') { s.asset = at.id; s.palette = undefined }
+  if (at.kind === 'palette') s.palette = at.id
   if (at.kind === 'language') s.language = at.id
   if (at.kind === 'asset' && ['music', 'sound'].includes(findAsset(state.project!, at.id)?.kind ?? '')) tab.asset = 'audio'
   set({ ...(at.kind === 'scene' ? { storyView: state.storyView === 'nodes' ? 'nodes' as const : 'list' as const } : {}), tab: tab[at.kind], sel: { ...state.sel, ...s } })

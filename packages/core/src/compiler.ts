@@ -3,7 +3,7 @@ import { COMMANDS, besideProblem, effectClashes, walkCommands, type Emitter, typ
 import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
-import { hexOf15, recolored, recoloring, type Recolorable } from './recolor.ts'
+import { PALETTE_COLORS, beforeRecolor, cycleColors, hexOf15, isRecolored, lookOf, recolored, type ColorLook, type Recolorable } from './recolor.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type ConvertedSprite, type Rgba } from './image.ts'
 import { SCREEN, screenUse, widestLine, type Program, type ScreenUse } from './screen.ts'
 import { squeeze } from './lz.ts'
@@ -15,7 +15,7 @@ import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset
 import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
-export interface Location { kind: 'project' | 'scene' | 'map' | 'character' | 'asset' | 'variable' | 'ui' | 'language'; id: string; object?: string; page?: string; command?: string }
+export interface Location { kind: 'project' | 'scene' | 'map' | 'character' | 'asset' | 'variable' | 'ui' | 'language' | 'palette'; id: string; object?: string; page?: string; command?: string }
 export interface Diagnostic { severity: 'error' | 'warning'; message: string; at: Location }
 export interface MapBudget { map: string; tiles: number; palettes: number; objects: number; sprites: number; ram: number }
 export interface Report {
@@ -640,11 +640,26 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     }
     catch (err) { report('error', `${a.name}: ${(err as Error).message}`, { kind: 'asset', id }); return null }
   }
-  const checked = new Set<string>()
+  const checked = new Set<string>(), palettes = new Map(p.meta.palettes.map((x) => [x.id, x]))
+  /** What the shared palette and the asset itself do to the colours. */
+  const lookFor = (a: Recolorable): ColorLook => {
+    const s = a.palette ? palettes.get(a.palette) : undefined
+    if (a.palette && !s) throw new Error('uses a shared palette that no longer exists. Choose another one, or let it have its own colours')
+    if (s && !checked.has(`palette ${s.id}`)) {
+      checked.add(`palette ${s.id}`)
+      const where: Location = { kind: 'palette', id: s.id }, wrong = [...s.colors, ...(s.recolor ?? []).flatMap((x) => [x.from, x.to])].find((c) => !/^#[0-9a-f]{6}$/i.test(c)), have = new Set(s.colors.map(hex15)), gone = (s.recolor ?? []).filter((x) => !have.has(hex15(x.from))).map((x) => x.from)
+      if (wrong !== undefined) report('error', `${s.name}: "${wrong}" is not a colour written like #ff8080`, where)
+      else if (have.size > PALETTE_COLORS) report('error', `${s.name} has ${have.size} colours; the limit is ${PALETTE_COLORS}`, where)
+      else if (!s.colors.length) report('warning', `${s.name} has no colours, so the pictures that share it keep their own`, where)
+      else if (gone.length) report('warning', `${s.name}: ${gone.join(', ')} should get another colour, but ${gone.length > 1 ? 'are' : 'is'} no longer in the palette`, where)
+    }
+    return lookOf(a, p.meta.palettes)
+  }
+  const lookKey = (a: Asset) => ('palette' in a || 'recolor' in a ? [(a as Recolorable).recolor, palettes.get((a as Recolorable).palette ?? '')?.colors, palettes.get((a as Recolorable).palette ?? '')?.recolor] : 0)
   /** The colours that are replaced. `there` tells what the picture has to offer. */
   const recolorOf = (a: Recolorable, there: () => Iterable<number>): ((c: number) => number) => {
     const list = a.recolor ?? []
-    if (!list.length) return (c) => c
+    if (!list.length) return lookFor(a).turn
     for (const x of list) for (const c of [x.from, x.to]) if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error(`has a replaced colour that is not written like #ff8080`)
     if (new Set(list.map((x) => hex15(x.from))).size < list.length) throw new Error('replaces the same colour twice')
     if (!checked.has(a.id)) {
@@ -652,13 +667,13 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       const have = new Set(there()), gone = list.filter((x) => !have.has(hex15(x.from))).map((x) => x.from)
       if (gone.length) report('warning', `${a.name}: ${gone.slice(0, 4).join(', ')}${gone.length > 4 ? ` and ${gone.length - 4} more` : ''} should get another colour, but ${gone.length > 1 ? 'are' : 'is'} no longer in the converted picture. Choose the new colour again, or remove the change`, { kind: 'asset', id: a.id })
     }
-    return recoloring(list)
+    return lookFor(a).turn
   }
   /** A character sprite, or a part of a face, with its own new colours. */
   const sprited = (img: Rgba, a: Asset): Rgba => {
-    if (a.kind !== 'sprite' || !a.recolor?.length) return img
-    recolorOf(a, () => cached(['sprite', a.dither], () => convertSprite(img, a.dither)).palette.slice(1))
-    return cached(['recolored', a.dither, a.recolor], () => recolored(a, img))
+    if (a.kind !== 'sprite') return img
+    const { only } = lookFor(a); recolorOf(a, () => cached(['sprite', a.dither, only], () => convertSprite(img, a.dither, only)).palette.slice(1))
+    return isRecolored(a, p.meta.palettes) ? cached(['recolored', a.dither, lookKey(a)], () => recolored(a, img, p.meta.palettes)) : img
   }
   type Cycles = { colors: number[]; frames: number }[]
   const cyclesOf = (a: PictureAsset | TilesetAsset): Cycles => {
@@ -698,8 +713,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       await art(id, (img, a) => {
         if (a.kind !== 'picture') return
         if (img.width < 240 || img.height < 160) report('warning', `${a.name} is ${img.width}x${img.height} and will be enlarged to 240x160`, { kind: 'asset', id })
-        const groups = cyclesOf(a), keep = groups.flatMap((g) => g.colors), c = cached(['picture', a.colors, a.dither, keep], () => convertPicture(img, a.colors, a.dither, keep)), turn = recolorOf(a, () => c.palette.slice(1)), cycles = putCycles(a, groups, c.palette, turn)
-        const small = cached(['small', a.colors, a.dither, keep], () => squeeze(c.tiles)), packed = small.length < c.tiles.length * 0.9
+        const groups = cyclesOf(a), keep = groups.flatMap((g) => g.colors), { only } = lookFor(a), c = cached(['picture', a.colors, a.dither, keep, only], () => convertPicture(img, a.colors, a.dither, keep, only)), turn = recolorOf(a, () => c.palette.slice(1)), cycles = putCycles(a, groups, c.palette, turn)
+        const small = cached(['small', a.colors, a.dither, keep, only], () => squeeze(c.tiles)), packed = small.length < c.tiles.length * 0.9
         const pal = w.colors(c.palette.map((v, i) => (i ? turn(v) : v))), tiles = w.blob(packed ? small : c.tiles), map = w.align()
         c.map.forEach((v) => w.u16(v))
         o.push(w.align())
@@ -726,7 +741,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
           for (const [k, a] of ids.entries()) {
             const there = assets.get(a); if (!a && !k) { pictures.push(null); continue }
             if (there?.kind !== 'sprite') { report('error', !a ? `${what} has a picture that is not chosen` : there ? `${what}: "${there.name}" is not a character sprite` : `${what}: missing character sprite "${a}"`, at); pictures.push(null); continue }
-            files.push(`${there.file} ${JSON.stringify([there.dither, there.recolor])}`); pictures.push(await art(a, sprited))
+            files.push(`${there.file} ${JSON.stringify([there.dither, lookKey(there)])}`); pictures.push(await art(a, sprited))
           }
           const body = await art(drawn.x.asset, (img) => img)
           if (body && pictures.some((q) => q && (l.x < 0 || l.y < 0 || l.x + q.width > body.width || l.y + q.height > body.height))) report('warning', `${what} reaches beyond the picture below it, and is cut off there`, at)
@@ -736,8 +751,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       }
       await art(drawn?.x.asset ?? id, (img, a) => {
         if (img.width > 240 || img.height > 160) throw new Error(`${img.width}x${img.height} is larger than the screen (240x160)`)
-        const dither = a.kind === 'sprite' && a.dither
-        const c: ConvertedSprite & Partial<ConvertedFace> = drawn ? cached(['face', dither, a.kind === 'sprite' && a.recolor, facesKey, layers.map((l) => [l.x, l.y, l.moves, l.pictures.map((q) => !!q)])], () => convertFace(sprited(img, a), layers, dither)) : cached(['sprite', dither], () => convertSprite(img, dither)), parts = c.parts ?? []
+        const dither = a.kind === 'sprite' && a.dither, only = a.kind === 'sprite' ? lookFor(a).only : undefined
+        const c: ConvertedSprite & Partial<ConvertedFace> = drawn ? cached(['face', dither, lookKey(a), facesKey, layers.map((l) => [l.x, l.y, l.moves, l.pictures.map((q) => !!q)])], () => convertFace(sprited(img, a), layers, dither, !!only)) : cached(['sprite', dither, only], () => convertSprite(img, dither, only)), parts = c.parts ?? []
         if (c.nTiles > LIMITS.spriteTiles) throw new Error(`needs ${c.nTiles} tiles of sprite memory; the limit is ${LIMITS.spriteTiles}. Make the figure smaller (for example 96x128)`)
         if (c.pieces.length > LIMITS.spritePieces) throw new Error(`needs ${c.pieces.length} hardware objects; the limit is ${LIMITS.spritePieces}. Simplify the outline`)
         if (!c.pieces.length) throw new Error('the image is completely transparent')
@@ -762,7 +777,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       await art(id, (img, a) => {
         if (a.kind !== 'sheet') return
         if (!Number.isInteger(a.stride) || a.stride < 1 || a.stride > 60) throw new Error('pixels per picture must be 1 to 60')
-        const c = cached(['sheet', a.frameWidth, a.frameHeight], () => convertSheet(img, a.frameWidth, a.frameHeight))
+        const { only } = lookFor(a), c = cached(['sheet', a.frameWidth, a.frameHeight, only], () => convertSheet(img, a.frameWidth, a.frameHeight, only))
         const turn = recolorOf(a, () => c.palette.slice(1)), pal = w.colors(c.palette.map((v, i) => (i ? turn(v) : v))), tiles = w.blob(c.tiles)
         so.push(w.align())
         w.bytes([c.width, c.height, c.frames, c.directions, c.shape, c.size, c.tilesPerFrame, a.stride]); w.u32(pal); w.u32(tiles)
@@ -778,11 +793,13 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       if (useAsset('tileset', m.tileset) === NONE16) continue
       const blocks = [...new Set([...LAYERS.flatMap((l) => m.layers[l].flat()), ...m.patches.flatMap((q) => q.cells.filter((c) => c.layer !== 'collision').map((c) => c.tile)), ...(edited.get(m.id)?.blocks ?? [])])].filter((t) => t >= 0).sort((a, b) => a - b)
       const conv = await art(m.tileset, (image, a) => {
-        const set = a as TilesetAsset, img = set.recolor?.length ? (recolorOf(set, () => cached(['colours'], () => new Set(toPixels(image, true)))), cached(['recolored', set.recolor], () => recolored(set, image))) : image
+        const set = a as TilesetAsset, palettes = p.meta.palettes, { only } = lookFor(set)
+        recolorOf(set, () => cached(['colours', only], () => new Set(beforeRecolor(set, image, only).pixels)))
+        const img = isRecolored(set, palettes) ? cached(['recolored', lookKey(set), cycleColors(set)], () => recolored(set, image, palettes)) : image
         const count = Math.floor(img.width / 16) * Math.floor(img.height / 16)
         if (blocks.some((b) => b >= count)) throw new Error(`the image has ${count} blocks but map ${m.name} uses block ${blocks.at(-1)}`)
         const runs = blockAnimations((a as TilesetAsset).animations ?? [], Math.floor(img.width / 16), count).filter((r) => blocks.includes(r.blocks[0]!))
-        return cached(['tiles', blocks, runs, set.recolor], () => convertTileset(img, blocks, runs))
+        return cached(['tiles', blocks, runs, lookKey(set), cycleColors(set)], () => convertTileset(img, blocks, runs))
       })
       if (!conv) continue
       if (conv.reducedTo) report('warning', `The tiles need more colours than the hardware has and were reduced to ${conv.reducedTo}`)
@@ -811,8 +828,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       const moving = await art(m.tileset, (img) => {
         const groups = cyclesOf(tileset), there = groups.length ? cached(['colours'], () => new Set(toPixels(img, true))) : null
         groups.forEach((g, n) => g.colors.forEach((c, k) => { const say = `${tileset.name}: colour cycle ${n + 1} contains ${tileset.cycles![n]!.colors[k]}, which is nowhere in the tileset`; if (!there!.has(c) && !diagnostics.some((d) => d.message === say)) report('warning', say, { kind: 'asset', id: tileset.id }) }))
-        const turn = recoloring(tileset.recolor), now = groups.map((g) => ({ ...g, colors: g.colors.map(turn) })), all = now.flatMap((g) => g.colors), twice = all.find((c, i) => all.indexOf(c) < i)
-        if (twice !== undefined && tileset.recolor?.length && !checked.has(`${tileset.id} cycles`)) { checked.add(`${tileset.id} cycles`); report('warning', `${tileset.name}: two cycling colours have both become ${hexOf15(twice)}, so they move as one. Give them slightly different colours`, { kind: 'asset', id: tileset.id }) }
+        const { turn } = lookOf(tileset, p.meta.palettes), now = groups.map((g) => ({ ...g, colors: g.colors.map(turn) })), all = now.flatMap((g) => g.colors), twice = all.find((c, i) => all.indexOf(c) < i)
+        if (twice !== undefined && isRecolored(tileset, p.meta.palettes) && !checked.has(`${tileset.id} cycles`)) { checked.add(`${tileset.id} cycles`); report('warning', `${tileset.name}: two cycling colours have both become ${hexOf15(twice)}, so they move as one. Give them slightly different colours`, { kind: 'asset', id: tileset.id }) }
         return [now, putCycles(tileset, now, banks)] as const
       })
       if (!moving) continue

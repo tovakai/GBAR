@@ -1,5 +1,5 @@
 /** Expressions drawn in layers: a picture with smaller ones on top, some of which blink or talk. */
-import { buildPalette, mapToPalette, pack4bpp, toPixels, cutSprite, type ConvertedSprite, type Pixels, type Rgba } from './image.ts'
+import { buildPalette, choosePalette, mapToPalette, pack4bpp, toPixels, cutSprite, type ConvertedSprite, type Pixels, type Rgba } from './image.ts'
 import type { ExpressionLayer } from './model.ts'
 
 /** Pictures a moving layer has besides its first; and how many copies a change of the eyes or the mouth takes at most;
@@ -28,7 +28,7 @@ export function drawFace(body: Rgba, layers: DrawnLayer[], eyes = 0, mouth = 0):
 export interface FacePart { by: 0 | 1 | 2; runs: [first: number, count: number][]; tiles: number; data: Uint8Array }
 export interface ConvertedFace extends ConvertedSprite { eyes: number; mouth: number; parts: FacePart[] }
 
-export function convertFace(body: Rgba, layers: DrawnLayer[], dither: boolean): ConvertedFace {
+export function convertFace(body: Rgba, layers: DrawnLayer[], dither: boolean, shared = false): ConvertedFace {
   const n = looks(layers), w = Math.ceil(body.width / 8) * 8, h = Math.ceil(body.height / 8) * 8
   const pixels = (e: number, m: number): Pixels => {
     const src = toPixels(drawFace(body, layers, e, m), true), out = new Int32Array(w * h).fill(-1)
@@ -38,7 +38,8 @@ export function convertFace(body: Rgba, layers: DrawnLayer[], dither: boolean): 
   const views = Array.from({ length: n.eyes * n.mouth }, (_, i) => pixels(Math.floor(i / n.mouth), i % n.mouth)), rest = views[0]!
   // Pixels at rest once, and those that change as often as they do.
   const seen = [...rest]; for (const v of views.slice(1)) for (let i = 0; i < v.length; i++) if (v[i] !== rest[i]) seen.push(v[i]!)
-  const pal = buildPalette(Int32Array.from(seen), 15), first = mapToPalette(rest, w, pal, dither)
+  // Colours of a shared palette are not mixed, some are left out instead.
+  const px = Int32Array.from(seen), there = shared ? [...new Set(seen)].filter((c) => c >= 0) : [], pal = shared && there.length <= 256 ? choosePalette(px, 15, there) : buildPalette(px, 15), first = mapToPalette(rest, w, pal, dither)
   // Dithering must not make the rest of the picture tremble.
   const drawn = views.map((v, k) => { if (!k) return first; const m = mapToPalette(v, w, pal, dither); return m.map((c, i) => (v[i] === rest[i] ? first[i]! : c)) })
   const { pieces, tiles } = cutSprite(drawn, w, h)

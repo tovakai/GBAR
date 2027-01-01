@@ -26,8 +26,16 @@ $(OUT)/runtime.wasm: $(SRC) sim/ppu.c $(HDR) Makefile | $(OUT)
 	clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Werror -DRV_SIM -Iinclude -ffreestanding \
 	  -fno-strict-aliasing -fvisibility=hidden -nostdlib -Wl,--no-entry -Wl,--export-dynamic \
 	  -Wl,--export=__heap_base -Wl,-z,stack-size=65536 $(SRC) sim/ppu.c -o $@
+# Variants for finding faults on real hardware: start-up colours, and slower ROM reading.
+VARIANTS := boot-test slow slowest
+boot-test: EXTRA := -DRV_BOOT_TEST
+slow: EXTRA := -DREFUSE=3
+slowest: EXTRA := -DREFUSE=7
+$(VARIANTS): | $(B)
+	$(CC) -nostdlib $(CFLAGS) $(EXTRA) -T gba/link.ld $(SRC) gba/hw_gba.c gba/crt0.s -lgcc -o $(B)/$@.elf
+	$(PREFIX)objcopy -O binary $(B)/$@.elf $(B)/$@.bin
 $(B) $(OUT):
 	mkdir -p $@
 clean:
 	rm -rf $(B)
-.PHONY: all clean
+.PHONY: all clean $(VARIANTS)

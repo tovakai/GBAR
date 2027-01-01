@@ -74,7 +74,8 @@ back with a second *Change map*, since the previous place is not remembered. Par
 
 ## Known issues
 
-- Not tested on a physical GBA, including SRAM. The "If saving failed" branch (no save memory) has no automated test.
+- On a flash cartridge the demo stopped at a white screen. Start-up was made more robust (HARDWARE.md); not confirmed yet.
+  SRAM and sound are untested on hardware. The "If saving failed" branch (no save memory) has no automated test.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional

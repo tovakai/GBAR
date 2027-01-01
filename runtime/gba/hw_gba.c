@@ -1,11 +1,52 @@
 #include "rv_hw.h"
 
+#define SLOWEST 0x0003 /* WAITCNT: ROM 4/2 as the console starts, SRAM 8 */
+#ifndef REFUSE
+#define REFUSE 0       /* tests: speeds to reject, as if the cartridge had failed */
+#endif
+
 /* Read by the compiler to find where to append the pack. See crt0.s */
 extern const u8 __pack_start[];
 const u8 *hw_pack(void) { return __pack_start; }
 
+/* Cheap cartridges cannot deliver the ROM as fast as the original ones. Reads the
+ * runtime in long bursts and in jumps at the given speed and returns a checksum. Runs
+ * from RAM, because its own code must not be read wrongly. */
+IWRAM_CODE __attribute__((noinline)) static u32 rom_sum(u32 waits) {
+    u32 size = ((u32)__pack_start - 0x08000000) & ~0xFFu, sum = 0, j = 0;
+    if (size > 0x8000) size = 0x8000;
+    REG16(0x204) = waits;
+    REG32(0xD4) = 0x08000000; REG32(0xD8) = 0x06000000; REG32(0xDC) = size >> 2 | 1u << 26 | 1u << 31;
+    for (u32 i = 0; i < 4096; i++) {
+        j = (j * 5 + 0x2BCD) & 0x7FFE;
+        if (j < size) sum = (sum << 5 | sum >> 27) ^ *(vu16 *)(0x08000000 + j);
+    }
+    REG16(0x204) = SLOWEST;
+    for (u32 i = 0; i < size; i += 4) sum = (sum << 5 | sum >> 27) ^ *(vu32 *)(0x06000000 + i);
+    return sum;
+}
+/* The fastest setting at which the cartridge answers the same as at the slowest. */
+static void rom_speed(void) {
+    static const u16 TRY[] = {0x4317, 0x4303, 0x0303}; /* 3/1 and prefetch, 4/2 and prefetch, 4/2 */
+    u32 right = rom_sum(SLOWEST);
+    for (u32 i = 0; i < 3; i++) {
+        u32 n = 0;
+        while (n < 3 && rom_sum(TRY[i]) == right) n++;
+        if (n == 3 && !(REFUSE >> i & 1)) { REG16(0x204) = TRY[i]; return; }
+    }
+}
+#ifdef RV_BOOT_TEST
+/* Diagnostic build: a colour for each step that was reached, a second each. */
+void hw_step(u32 color) {
+    PALRAM[0] = color; REG16(R_DISPCNT) = 0;
+    for (u32 f = 0; f < 60; f++) { while (REG16(6) >= 160) {} while (REG16(6) < 160) {} }
+}
+#endif
+
 void hw_init(void) {
-    REG16(0x204) = 0x4317;          /* WAITCNT: ROM 3/1, prefetch, SRAM 8 */
+    hw_step(0x7C00);                /* blue: the program runs */
+    rom_speed();
+    hw_step(REG16(0x204) == 0x4317 ? 0x03E0 : REG16(0x204) == SLOWEST ? 0x001F : 0x03FF); /* green: full speed; yellow: slower; red: slowest */
     REG16(R_DISPCNT) = 1 << 7;      /* forced blank until the first commit */
     hw_fill(VRAM, 0, 0x18000);
     hw_fill(OAMRAM, 0x02000200, 0x400);
@@ -29,6 +70,7 @@ static void dma3(vu32 *dst, const void *src, u32 words, u32 ctrl) {
     REG32(0xD4) = (u32)src;
     REG32(0xD8) = (u32)dst;
     REG32(0xDC) = words | ctrl | 1u << 26 | 1u << 31;
+    (void)REG32(0xDC); /* it starts two cycles later */
 }
 void hw_copy(void *dst, const void *src, u32 bytes) { dma3(dst, src, bytes >> 2, 0); }
 void hw_fill(void *dst, u32 value, u32 bytes) {
@@ -53,8 +95,8 @@ IWRAM_CODE void hw_vblank(void) {
  * which kind of save memory the game expects. */
 #define SRAM ((volatile u8 *)0x0E000000)
 __attribute__((section(".savetype"), aligned(4), used)) static const char save_type[12] = "SRAM_V113";
-void hw_save_read(void *dst, u32 off, u32 n) { u8 *d = dst; for (u32 i = 0; i < n; i++) d[i] = SRAM[off + i]; }
-void hw_save_write(u32 off, const void *src, u32 n) { const u8 *s = src; for (u32 i = 0; i < n; i++) SRAM[off + i] = s[i]; }
+IWRAM_CODE void hw_save_read(void *dst, u32 off, u32 n) { u8 *d = dst; for (u32 i = 0; i < n; i++) d[i] = SRAM[off + i]; }
+IWRAM_CODE void hw_save_write(u32 off, const void *src, u32 n) { const u8 *s = src; for (u32 i = 0; i < n; i++) SRAM[off + i] = s[i]; }
 
 /* GCC may emit calls to these; the runtime links without a C library. */
 void *memcpy(void *d, const void *s, size_t n) {

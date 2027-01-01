@@ -13,11 +13,35 @@ rv_marker:                  @ 0xD0: describes this runtime to the compiler
     .word __pack_start - 0x08000000
     .word rv_debug
 
+@ A flash cartridge's menu may leave interrupts, DMA, timers and sound running, and
+@ its interrupt handler is gone by now: silence everything before anything else.
 reset:
-    mov r0, #0x12           @ IRQ mode stack
+    mov r0, #0xD3           @ interrupts off in the processor too
+    msr cpsr_c, r0
+    mov r0, #0x04000000
+    mov r1, #0
+    str r1, [r0, #0x208]    @ IME
+    str r1, [r0, #0xB8]     @ DMA 0 to 3
+    str r1, [r0, #0xC4]
+    str r1, [r0, #0xD0]
+    str r1, [r0, #0xDC]
+    add r2, r0, #0x100
+    str r1, [r2], #4        @ timers
+    str r1, [r2], #4
+    str r1, [r2], #4
+    str r1, [r2]
+    str r1, [r0, #0x84]     @ sound
+    mov r1, #0x80
+    strh r1, [r0]           @ screen off (white)
+    mov r1, #0
+    strh r1, [r0, #4]
+    ldr r1, =0xFFFF0000     @ no interrupt enabled, none pending
+    str r1, [r0, #0x200]
+
+    mov r0, #0xD2           @ IRQ mode stack
     msr cpsr_c, r0
     ldr sp, =0x03007FA0
-    mov r0, #0x1F           @ system mode stack
+    mov r0, #0xDF           @ system mode stack
     msr cpsr_c, r0
     ldr sp, =0x03007F00
 
@@ -43,6 +67,10 @@ reset:
     ldr r0, =irq
     ldr r1, =0x03007FFC
     str r0, [r1]
+    mov r0, #0
+    strh r0, [r1, #-4]      @ interrupt flags of the BIOS
+    mov r0, #0x1F           @ interrupts are possible once hw_init wants them
+    msr cpsr_c, r0
     ldr r0, =main
     mov lr, pc
     bx  r0

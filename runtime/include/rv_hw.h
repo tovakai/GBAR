@@ -61,6 +61,12 @@ void hw_fill(void *dst, u32 value, u32 bytes);        /* multiple of 4, aligned 
 u32 hw_audio_frame(void);                             /* ring frame being played, ever increasing */
 void hw_save_read(void *dst, u32 off, u32 bytes);     /* battery-backed SRAM, 32 KiB */
 void hw_save_write(u32 off, const void *src, u32 bytes);
+/* Start-up colours, only in the diagnostic build (make boot-test). */
+#ifdef RV_BOOT_TEST
+void hw_step(u32 color);
+#else
+#define hw_step(color) ((void)0)
+#endif
 /* Execution history for the preview; costs nothing on the console. */
 #ifdef RV_SIM
 void hw_trace(u32 pc, u8 op, s32 top);

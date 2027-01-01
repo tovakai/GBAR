@@ -77,6 +77,17 @@ The preview draws with `runtime/sim/ppu.c`, which covers only what the runtime u
 dropped frames never appear there. During fades mGBA's brightness rounding differs from the formula in
 GBATEK, which the simulator follows, by one step in 31; tests allow exactly that.
 
-No test has been run on a physical console yet. Things to look at first: header and boot, wait-state
-setting 0x4317 (3/1 cycles, used by most commercial games), VBlank headroom, and saving. The ROM contains
-`SRAM_V113` so that emulators and flash cartridges select 32 KiB SRAM; some cartridges need this set by hand.
+## Starting on a real console
+
+A first attempt with a flash cartridge (format 8, 2027-01-01) ended in a white screen after the logo. Two causes were
+addressed; whether they were the reason is not confirmed yet:
+
+- The menu of a cartridge can leave interrupts, DMA, timers and sound running. The runtime now silences all of them
+  first. Tests repeat such a start in mGBA (`REVERIE_DIRTY=1`), where the old runtime crashed.
+- Some cartridges cannot deliver the ROM at 3/1 cycles. At start the runtime compares checksums of itself read at
+  several speeds, and takes the fastest that gives the same as the slowest (`rom_speed` in `hw_gba.c`).
+
+`make -C runtime boot-test` builds a runtime that shows each step for a second: blue, program runs; green, full ROM
+speed (yellow slower, red slowest); magenta, hardware set up; cyan, game and save memory read; orange, first picture ready.
+
+The ROM contains `SRAM_V113` so that emulators and flash cartridges select 32 KiB SRAM; some need this set by hand.

@@ -81,7 +81,7 @@ export class Player {
 }
 
 export interface Capture { frame: number; lag: number; vblank: number; mode: number; error: number; map: number; x: number; y: number; vars: number[]; rgb: Uint8Array }
-export async function replay(p: Player, save?: string): Promise<Capture[]> {
+export async function replay(p: Player, save?: string, dirty = false): Promise<Capture[]> {
   const dir = await mkdtemp(join(tmpdir(), 'reverie-'))
   try {
     const rom = buildRom(await runtimeBin(), p.result.pack!, p.project.meta.romTitle, p.project.meta.gameCode)
@@ -92,7 +92,7 @@ export async function replay(p: Player, save?: string): Promise<Capture[]> {
     lines.push([p.keys.length + 1, `E ${p.keys.length + 1}`])
     await writeFile(join(dir, 's.txt'), lines.sort((a, b) => a[0] - b[0]).map((l) => l[1]).join('\n') + '\n')
     await mkdir(join(dir, 'o')); await writeFile(join(dir, 'g.sav'), p.cartridge)
-    const { stdout } = await promisify(execFile)(RUNNER, [join(dir, 'g.gba'), join(dir, 's.txt'), join(dir, 'o'), join(dir, 'g.sav'), join(dir, 'g.pcm')], { maxBuffer: 1 << 26 })
+    const { stdout } = await promisify(execFile)(RUNNER, [join(dir, 'g.gba'), join(dir, 's.txt'), join(dir, 'o'), join(dir, 'g.sav'), join(dir, 'g.pcm')], { maxBuffer: 1 << 26, env: { ...process.env, ...(dirty ? { REVERIE_DIRTY: '1' } : {}) } })
     p.emulated = new Uint8Array(await readFile(join(dir, 'g.sav')))
     const pcm = new Uint8Array(await readFile(join(dir, 'g.pcm'))); p.heard = new Int16Array(pcm.buffer, 0, pcm.length >> 1)
     const out: Capture[] = []

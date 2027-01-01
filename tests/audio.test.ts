@@ -37,7 +37,7 @@ function same(out: Stereo, heard: Int16Array) {
     const match = (from: number, d: number, N = 2000) => { let c = 0, a = 0, b = 0, mx = 0, my = 0; for (let i = 0; i < N; i++) { mx += own[from + i]!; my += rom[Math.round((from + i) * K) + d]! } mx /= N; my /= N; for (let i = 0; i < N; i++) { const x = own[from + i]! - mx, y = rom[Math.round((from + i) * K) + d]! - my; c += x * y; a += x * x; b += y * y } return c / Math.sqrt(a * b || 1) }
     // A long stretch first: a steady tone alone would fit at every period.
     let delay = 0, top = 0
-    for (let d = 0; d <= 3500; d++) { const c = match(4000, d, 9000); if (c > top) { top = c; delay = d } }
+    for (let d = 0; d <= 6000; d++) { const c = match(4000, d, 9000); if (c > top) { top = c; delay = d } }
     for (let from = 4000; from + 9000 < own.length; from += 4500) {
       if (level(own, from, from + 2000) < 2) continue
       let best = 0, where = 0, closest = 0 // `where` prefers the common delay unless another fits clearly better

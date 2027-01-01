@@ -9,6 +9,8 @@
  *   S <frame>             save the picture after <frame> commits as <frame>.rgb
  *   E <frame>             stop
  * With a fifth argument, all sound is written there as 16-bit stereo at 32768 Hz.
+ * REVERIE_DIRTY=1 starts as after the menu of a flash cartridge: memory full of
+ * rubbish, screen, sound, DMA, timers and interrupts running.
  * stdout: one JSON object of runtime state per captured frame.  */
 #include <mgba/flags.h>
 #include <mgba/core/core.h>
@@ -34,6 +36,20 @@ static void snapshot(struct mCore* c, State* s) {
     s->vb = c->busRead32(c, 0x03000020);
     unsigned v = c->busRead32(c, 0x03000018);
     for (int i = 0; i < 64; i++) s->vars[i] = (int)c->busRead32(c, v + i * 4);
+}
+
+static void dirty(struct mCore* c) {
+    unsigned r = 0x1234567;
+    static const unsigned area[][2] = {{0x02000000, 0x40000}, {0x03000000, 0x7E00}, {0x05000000, 0x400}, {0x06000000, 0x18000}, {0x07000000, 0x400}};
+    for (int a = 0; a < 5; a++) for (unsigned i = 0; i < area[a][1]; i += 4) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; c->busWrite32(c, area[a][0] + i, r); }
+    for (unsigned i = 0x10; i < 0x56; i += 2) c->busWrite16(c, 0x04000000 + i, 0x1F1F);
+    c->busWrite16(c, 0x04000000, 0x7F40);
+    c->busWrite16(c, 0x04000084, 0x80); c->busWrite16(c, 0x04000082, 0xFB0E);
+    for (unsigned d = 0xBC; d <= 0xC8; d += 12) { c->busWrite32(c, 0x04000000 + d, 0x02000000); c->busWrite32(c, 0x04000004 + d, d == 0xBC ? 0x040000A0 : 0x040000A4); c->busWrite32(c, 0x04000008 + d, 0xB6400004); }
+    for (unsigned t = 0x100; t < 0x110; t += 4) c->busWrite32(c, 0x04000000 + t, 0x00C0F000);
+    c->busWrite16(c, 0x04000004, 0x5038);      /* all screen interrupts */
+    c->busWrite32(c, 0x03007FFC, 0x02001000);  /* the menu's handler, overwritten since */
+    c->busWrite16(c, 0x04000200, 0x00FF); c->busWrite16(c, 0x04000208, 1);
 }
 
 typedef struct { char op; unsigned frame, arg; } Cmd;
@@ -65,6 +81,7 @@ int main(int argc, char** argv) {
     for (int c = 0; c < 2; c++) blip_set_rates(core->getAudioChannel(core, c), core->frequency(core), 32768);
     FILE* pcm = argc == 6 ? fopen(argv[5], "wb") : NULL;
     core->reset(core);
+    if (getenv("REVERIE_DIRTY")) dirty(core);
 
     static State cur, prev;
     size_t ki = 0, si = 0; unsigned keys = 0, lag = 0, last = 0, stuck = 0;
@@ -79,7 +96,7 @@ int main(int argc, char** argv) {
         }
         /* At VBlank start `count` commits are visible; the next update is #count+1. */
         unsigned magic = core->busRead32(core, 0x03000000), count = core->busRead32(core, 0x03000004);
-        if (magic != 0x42445652) { if (++stuck > 120) { fprintf(stderr, "runtime did not start\n"); return 1; } continue; }
+        if (magic != 0x42445652) { if (++stuck > 600) { fprintf(stderr, "runtime did not start\n"); return 1; } continue; }
         if (count != last) prev = cur;
         snapshot(core, &cur);
         if (count == last && count) { lag++; if (++stuck > 600) { fprintf(stderr, "runtime hung at frame %u\n", count); return 1; } continue; }

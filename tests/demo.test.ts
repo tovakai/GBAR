@@ -98,3 +98,9 @@ test('demo: saving on the street, power off, continuing to an ending', async () 
   q.until(() => q.waitKind() === 'choice' && q.get('power_on') === 0); assert.equal(q.get('been_here'), 1, 'kept after the restart')
   await verify(q, join(repo, 'build/shots'))
 })
+
+test('the ROM starts after the menu of a flash cartridge, which leaves interrupts, DMA and sound running', async () => {
+  const { project, result } = await compileDir(demoDir), p = await Player.start(project, result)
+  p.toChoice(); p.frame(0, 4); p.shot('title'); const [clean, dirty] = [(await replay(p))[0]!, (await replay(p, undefined, true))[0]!]
+  assert.equal(dirty.error, 0); assert.equal(pixelDiff(p.shots[0]!, dirty, 1), 0); assert.deepEqual(dirty.rgb, clean.rgb); assert.deepEqual(dirty.vars, clean.vars)
+})

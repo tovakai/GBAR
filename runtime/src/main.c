@@ -78,11 +78,15 @@ void game_commit(void) {
 #ifndef RV_SIM
 int main(void) {
     hw_init();
+    hw_step(0x7C1F); /* magenta: screen, sound and interrupts are set up */
     game_init();
+    hw_step(0x7FE0); /* cyan: the game is loaded and save memory was read */
+    game_update();
+    hw_step(0x01FF); /* orange: the first picture is ready; only the interrupt is missing */
     for (;;) {
-        game_update();
         hw_vsync();
         game_commit();
+        game_update();
     }
 }
 #endif

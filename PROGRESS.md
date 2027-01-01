@@ -125,6 +125,10 @@ simulator never showed more than was worked out; overfull lines look the same in
 half a second here, but with that many branches the analysis gives up early and says so.
 Variables, characters, pictures and audio list every place where they are used, with a way there.
 
+**Continued text.** *Continue previous text* stays inside the box after other commands, choices, branches and the START
+menu; before, it could run over the edge after any command in between. Tested: fixed cases, also in mGBA; 1,000 random
+scenes in the simulator without a letter on the frame.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -165,8 +169,8 @@ back with a second *Change map*, since the previous place is not remembered.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
   undone stay in `assets/`. Deleting from the library leaves an empty folder.
 - The desktop window has not been checked by eye, only by the smoke test.
-- *Narration* or *Say* that continues the last text, but follows a choice or a jump, can run over the edge of the box in the
-  game and leave traces on the frame. The compiler warns; the composer's stage shows it wrapped.
+- Where ways with texts of different length meet, continued text may break its lines a little early, and the composer's stage
+  can show it differently. After a label, a called scene or the start of a loop it starts on a new page (with a warning).
 - The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
   fifth character can go unreported; the preview then shows the runtime error. The limit for one line has been compared
   with mGBA, not with a console.
@@ -184,5 +188,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Packaging (AUR) and an author guide.
+1. Animated tiles and layered expressions.
 2. Compile in a worker, virtual lists.
+
+Postponed: packaging (AUR), author guide.

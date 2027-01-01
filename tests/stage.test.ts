@@ -17,7 +17,7 @@ const cmd = (type: string, f: object = {}): Command => ({ id: `t${n++}`, type, .
 /** Plays a scene with the first option everywhere; compares at every text and choice. */
 async function play(p: Project, scene: string, skipUnsure: boolean): Promise<number> {
   const r = await compile(p, { readAsset: (f) => fs.read(f), cache, startScene: scene }); assert.ok(r.pack, r.diagnostics.map((d) => d.message).join())
-  const loose = new Set(r.diagnostics.filter((d) => d.message.startsWith('Continued text does not directly follow')).map((d) => d.at.command)) // the game wraps these wrongly, and the compiler says so
+  const loose = new Set(r.diagnostics.filter((d) => d.message.startsWith('Continued text starts on a new page')).map((d) => d.at.command)) // the game starts a new page there, and the compiler says so
   const own = new Map<string, Command>(); walkCommands(p.scenes.find((s) => s.id === scene)!.commands, (c) => { own.set(c.id, c) })
   const sim = await Simulator.create(wasm, r.pack), seen = new Set<string>(); let compared = 0
   for (let steps = 0, quiet = 0; steps < 6000; steps++) {
@@ -28,7 +28,8 @@ async function play(p: Project, scene: string, skipUnsure: boolean): Promise<num
     if (seen.has(id!)) { quiet++; continue }
     seen.add(id!); quiet = 0
     const stage = stageAt(p, scene, id)
-    if (loose.has(id!)) break // and traces of them stay on the frame
+    // Where ways meet, the game leaves room for the longer text; the stage shows one of them.
+    const box = stage.box; if (box.some((x) => loose.has(x.id)) || (box.some((x) => x.append) && stage.unsure.length)) continue
     if ((skipUnsure && stage.unsure.length) || stage.dark || (c.options as { condition: unknown }[] | undefined)?.some((o) => o.condition) || stage.map || !stage.known) continue
     const want = await draw(p, stage); let hit = false
     for (let k = 0; k < 260 && !hit; k++) { hit = same(sim.render(), want); if (!hit) sim.step() } // typing, moving, the blinking arrow

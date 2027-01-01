@@ -32,4 +32,4 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 
 ## 5. Refinement
 
-Real hardware testing, templates (done), packaging (AUR), backups (done), author guide.
+Real hardware testing, templates (done), backups (done). Postponed: packaging (AUR), author guide.

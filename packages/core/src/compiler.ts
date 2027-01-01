@@ -206,8 +206,13 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   /** `beside` names the event beside the story these commands belong to. */
   function lower(commands: Command[], tail: 'END' | 'RET', beside?: { key: string; name: string }): IrItem[] {
     const ir: IrItem[] = [], breaks: Label[] = [], marks = new Map<string, { label: Label; at: number }>(), jumps: { name: string; label: Label; at: Location }[] = []
-    let source: string | undefined, textEnd: { x: number; line: number }[] | null = null
-    let nextEnd = null as { x: number; line: number }[] | null
+    let source: string | undefined
+    // Where the text in the box ends, in each language. null: not known. undefined: nothing gets here. Where several ways
+    // meet, the fullest line and the longest row are assumed, which is safe for all of them: lines only break earlier.
+    type End = { x: number; line: number }[] | null | undefined
+    let textEnd = null as End, entry = null as End, blocks: End[] = [], unknown = false
+    const empty = () => all.map(() => ({ x: 0, line: 0 })), broken: End[][] = []
+    const meet = (l: End[]): End => l.reduce((a, b) => (a === undefined ? b : b === undefined ? a : a && b ? a.map((v, n) => ({ x: Math.max(v.x, b[n]!.x), line: Math.max(v.line, b[n]!.line) })) : null), undefined)
     const base = at
     let repeats = false // the next block is the body of a loop
     const ownVar = (name: string) => hiddenVar(beside ? `${beside.key} ${name}` : name)
@@ -225,6 +230,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         e.op('CALL', copies.get(k) ?? i)
       },
       op(op, ...args) {
+        if (op === 'CALL' || op === 'INTERACT') unknown = true
         if (beside) { ir.push({ op, args, source }); return } // saves never resume here
         if (op === 'SAVE') saves = true
         // A save can resume behind calls and saves, and at text interrupted by the START
@@ -241,8 +247,12 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       label: () => ({ offset: -1 }),
       place(l) { ir.push({ label: l }) },
       expr: (x) => expr(x, e),
-      block(list) { const again = repeats; repeats = false; textEnd = null; run((list as Command[]) ?? [], again); textEnd = null },
-      loop(l, body) { breaks.push(l); repeats = true; body(); breaks.pop() },
+      block(list) {
+        const again = repeats, outer = { entry, blocks, unknown }; repeats = false
+        textEnd = again ? null : entry; run((list as Command[]) ?? [], again)
+        ;({ entry, blocks, unknown } = outer); blocks.push(textEnd)
+      },
+      loop(l, body) { breaks.push(l); broken.push([]); repeats = true; body(); breaks.pop(); blocks.push(...broken.pop()!) },
       breakTarget: () => breaks.at(-1),
       // Named after the command, so that a saved game finds its loop counters again.
       hiddenVar: ownVar, counter: () => { let n = 0; const name = `loop ${[base.kind, base.id, base.object, base.page, source].join('/')}`; while (hidden.has(`${beside ? `${beside.key} ` : ''}${name}#${n}`)) n++; return ownVar(`${name}#${n}`) },
@@ -269,15 +279,17 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       languages: names, lineHeight: row, onMap: !!currentMap, hasCycles: p.assets.some((a) => (a.kind === 'picture' || a.kind === 'tileset') && !!a.cycles?.length),
       dialogue(line, append) {
         if (!String(line.text ?? '').trim()) report('warning', 'Empty dialogue text')
-        if (append && !textEnd) report('warning', 'Continued text does not directly follow other text; it may not wrap correctly')
+        // Without knowing what is there, go on with a new page; the runtime leaves out the break if the box is empty.
+        const from = !append || textEnd === undefined ? empty() : textEnd ?? all.map(() => ({ x: area.width, line: area.lines - 1 }))
+        if (append && textEnd === null) report('warning', 'Continued text starts on a new page here, because the text before it is not always the same: it follows a label, a called scene, or the start of a loop, scene or event')
         const laid = all.map((n) => {
-          const r = layoutDialogue(textOf(n, line), varIndex, append && textEnd ? textEnd[n] : undefined, area, face)
+          const r = layoutDialogue(textOf(n, line), varIndex, from[n], area, face)
           r.problems.forEach((m) => problem(n, line.key, m))
           if (n && r.cuts !== layoutDialogue(textOf(0, line), varIndex, undefined, area, face).cuts) report('warning', `${names[n]}: ${r.cuts ? 'this text breaks off with {cut}, but the original does not' : 'the original breaks off with {cut}, but this text waits for a key'}`, { kind: 'language', id: p.languages[n - 1]!.id, command: line.key })
           if (!n && reading.history !== 'none' && r.values > LIMITS.historyValues) report('warning', `This text inserts ${r.values} numbers; the dialogue history shows 0 for those after the first ${LIMITS.historyValues}. Divide the text`)
           return r
         })
-        nextEnd = laid.map((r) => ({ x: r.endX, line: r.endLine }))
+        textEnd = laid.map((r) => ({ x: r.endX, line: r.endLine }))
         return addString(laid.map((r) => r.bytes))
       },
       line(line) {
@@ -314,7 +326,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const n = String(name ?? '').trim()
         if (!n) { report('error', 'The label has no name'); return }
         if (marks.has(n)) { report('error', `There are two labels called "${n}" here`); return }
-        const label = { offset: -1 }; ir.push({ label }); marks.set(n, { label, at: ir.length })
+        unknown = true; const label = { offset: -1 }; ir.push({ label }); marks.set(n, { label, at: ir.length })
       },
       jump(name) {
         const n = String(name ?? '').trim(), back = marks.get(n), label = { offset: -1 }
@@ -356,10 +368,14 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         }
         if (bad) continue
         clashes.get(c)?.forEach((m) => report('warning', m))
-        source = c.id; nextEnd = null
+        source = c.id; entry = textEnd; blocks = []; unknown = false
         def.compile(c, e)
         at = { ...base, command: c.id }
-        if (c.type !== 'comment') textEnd = nextEnd
+        if (blocks.length) textEnd = meet(c.type === 'if' && (c.else as Command[] | undefined)?.length ? blocks : [entry, ...blocks])
+        if (unknown) textEnd = null
+        if (c.type === 'hideBox' || c.type === 'caption') textEnd = empty()
+        if (c.type === 'break') broken.at(-1)?.push(textEnd)
+        if (['break', 'jump', 'return', 'gotoScene', 'endGame'].includes(c.type)) textEnd = undefined
         source = outer
       }
     }

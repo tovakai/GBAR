@@ -215,7 +215,7 @@ static u32 run(u32 most) {
         }
         case OP_RET:
             if (t->depth) t->pc = t->calls[--t->depth]; else finish();
-            if (t->depth + 1 < t->menu) t->menu = 0;
+            if (t->depth + 1 < t->menu) { t->menu = 0; text_hide(); } /* the menu's own text is not to be continued */
             break;
         case OP_GOTO: t->depth = t->sp = t->menu = 0; t->pc = script(rd16(pc)); break;
         case OP_SAY: {

@@ -355,6 +355,8 @@ void text_say(u16 speaker, u16 str, u8 flags) {
     if (!box.open) { frame(&box); map_win(&box, 1); }
     if (!append) { clear_page(); set_name(speaker); say.color = C_TEXT; say.fx = 0; }
     say.p = string(str);
+    /* A leading page break waits for a key, unless there is nothing to read or it has been read. */
+    if (*say.p == TC_PAGE && !(append && say.no_wait)) { say.p++; clear_page(); }
     say.active = 1;
     say.no_wait = (flags & SAY_NO_WAIT) != 0;
     say.waiting = say.fast = say.tick = say.num_len = say.num_pos = 0;

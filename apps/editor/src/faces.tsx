@@ -6,13 +6,13 @@ import { Check, Num, Pick } from './fields.tsx'
 import { edit, findAsset, useProject } from './store.ts'
 
 const MOVES: { id: ExpressionLayer['moves']; name: string }[] = [{ id: 'no', name: 'Always there' }, { id: 'blinks', name: 'Blinks' }, { id: 'talks', name: 'Talks' }]
-const fileOf = (p: Project, id: string) => findAsset(p, id)?.file ?? '', idsOf = (x: Expression) => [x.asset, ...(x.layers ?? []).flatMap((l) => [l.asset, ...l.others])]
-const canvasesOf = (p: Project, x: Expression) => [...new Set(idsOf(x).map((id) => fileOf(p, id)).filter(Boolean))]
+const idsOf = (x: Expression) => [x.asset, ...(x.layers ?? []).flatMap((l) => [l.asset, ...l.others])]
+const assetsOf = (p: Project, x: Expression) => [...new Set(idsOf(x))].map((id) => findAsset(p, id))
 
 /** The expression as the game shows it. `moving` lets it blink, and talk if `talking`. */
 export function Face({ x, max, moving, talking, picked, onPick, onMove }: { x: Expression; max: number; moving?: boolean; talking?: boolean; picked?: number; onPick?(i: number): void; onMove?(i: number, x: number, y: number): void }) {
-  const p = useProject(), art = useCanvases(canvasesOf(p, x)), ref = useRef<HTMLCanvasElement>(null), drag = useRef<{ i: number; dx: number; dy: number } | null>(null)
-  const body = art.get(fileOf(p, x.asset)), of = (id: string) => (id ? art.get(fileOf(p, id)) : undefined), layers = x.layers ?? []
+  const p = useProject(), art = useCanvases(assetsOf(p, x)), ref = useRef<HTMLCanvasElement>(null), drag = useRef<{ i: number; dx: number; dy: number } | null>(null)
+  const body = art.get(x.asset), of = (id: string) => (id ? art.get(id) : undefined), layers = x.layers ?? []
   useEffect(() => {
     const c = ref.current; if (!c || !body) return
     c.width = body.width; c.height = body.height; const g = c.getContext('2d')!, begin = performance.now(); let id = 0, last = ''

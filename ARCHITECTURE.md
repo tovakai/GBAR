@@ -70,6 +70,11 @@ Colour filters (`effects.c`) keep the colours of the game apart from palette mem
 palettes except that of the text go through `video_palette()`. Weather computes each drop from a clock, without the random
 numbers of the game, so it never changes what happens.
 
+Replaced colours (`recolor.ts`) belong to the project, not the file. In pictures, characters and sheets the finished palette
+is changed, so tiles stay identical and a copy of an asset shares them. Tilesets are changed before conversion, because their
+palettes are made for each map, and so are the parts of a face, which share one palette. All views of the editor use the same
+function.
+
 Cycling colours are chosen by value: conversion keeps them exact and lists the palette entries where they ended up, in any
 bank. Cycling changes the colours before the filter, so both work together. The text system remembers the letters of the
 page; lines with `{shake on}` or `{garble}` are drawn again from that list, one line a frame. `effectClashes()` finds

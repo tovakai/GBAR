@@ -6,7 +6,7 @@ import { useFace, useImage } from './art.ts'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { loadWasm } from './preview.tsx'
 import { useDrawing } from './stage.tsx'
-import { compileOther, edit, endMerge, guard, notify, play, setAssetFile, useProject, useStore } from './store.ts'
+import { compileOther, edit, endMerge, guard, notify, play, setAssetFile, takenNames, useProject, useStore } from './store.ts'
 
 type View = 'dialogue' | 'menu' | 'title'
 interface Part { id: string; x: number; y: number; w: number; h: number; sizable?: boolean; label: string }
@@ -44,7 +44,7 @@ export function InterfaceTab() {
   const frames = p.assets.filter((a) => a.kind === 'frame'), frameImage = useImage(ui.frame === 'picture' ? frames.find((a) => a.id === ui.framePicture)?.file : undefined)
   const art = useMemo(() => { try { return frameImage && convertFrame(frameImage, m.theme) } catch { return null } }, [frameImage, m.theme])
   const template = guard(async () => {
-    const id = slug('frame', p.assets.map((a) => a.id)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(frameTemplate(m.theme)))
+    const id = slug('frame', takenNames(p)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(frameTemplate(m.theme)))
     edit((d) => { d.assets.push({ id, name: 'My frame', file, kind: 'frame' }); d.meta.ui.framePicture = id }); notify(`Wrote ${file}. Change it in a paint program, then press Read again under Assets.`)
   })
   const word = (k: Exclude<keyof SettingsMenu, 'title'>, label: string) => <Row key={k} label={label}><Text aria-label={`Settings: ${label}`} value={m.settings[k]} onChange={(v) => change((x) => { x.settings[k] = v }, `settings.${k}`)} /></Row>

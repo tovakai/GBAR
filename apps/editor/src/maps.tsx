@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { DIRECTIONS, LAYERS, TRIGGERS, emptyMap, emptyPage, evalExpr, exprText, slug, type GameMap, type LayerName, type MapObject, type Project } from '@reverie/core'
-import { toCanvas, useCanvases, useImage } from './art.ts'
+import { toCanvas, useArt, useCanvases } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { Check, ConditionEditor, Num, Pick, Row, Text } from './fields.tsx'
 import { SideList } from './panels.tsx'
@@ -34,9 +34,9 @@ function MapEditor({ m }: { m: GameMap }) {
   const [tool, setTool] = useState<Tool>(sel.object ? 'object' : 'paint' /* arriving from the list of problems */), [layer, setLayer] = useState<LayerName>('ground'), [tile, setTile] = useState(0), [zoom, setZoom] = useState(2)
   const [patch, setPatch] = useState<string | undefined>(), [hover, setHover] = useState<Cell | null>(null), [grid, setGrid] = useState(true)
   const canvas = useRef<HTMLCanvasElement>(null), stroke = useRef<{ key: string; start: Cell; last: Cell; value: number; obj?: Cell } | null>(null), [box, setBox] = useState<[Cell, Cell] | null>(null)
-  const img = useImage(findAsset(p, m.tileset)?.file), sheet = useMemo(() => (img ? toCanvas(img) : null), [img])
+  const img = useArt(findAsset(p, m.tileset)), sheet = useMemo(() => (img ? toCanvas(img) : null), [img])
   const get = (v: string) => overrides[v] ?? p.variables.find((x) => x.id === v)?.initial ?? 0
-  const sheets = p.assets.filter((a) => a.kind === 'sheet'), sprites = useCanvases(sheets.map((a) => a.file))
+  const sheets = p.assets.filter((a) => a.kind === 'sheet'), sprites = useCanvases(sheets)
   const set0 = findAsset(p, m.tileset), moving = useMemo(() => (set0?.kind === 'tileset' ? (set0.animations ?? []).flatMap((a) => a.blocks.slice(0, 1).flatMap((b) => Array.from({ length: a.width * a.height }, (_, i) => b + (i % a.width) + Math.floor(i / a.width) * (img ? Math.floor(img.width / 16) : 1)))) : []), [set0, img])
   const view = resolve(m, get, patch), cols = img ? Math.floor(img.width / 16) : 1
   const change = (fn: (m: GameMap, p: Project) => void, merge = '') => edit((d) => { const x = findMap(d, m.id); if (x) fn(x, d) }, merge)
@@ -67,7 +67,7 @@ function MapEditor({ m }: { m: GameMap }) {
       const on = o.id === sel.object, page = activePage(o, get)
       g.fillStyle = on ? 'rgba(120,200,255,.4)' : page ? 'rgba(120,200,255,.16)' : 'rgba(150,150,150,.12)'; g.strokeStyle = on ? '#fff' : page ? '#78c8ff' : '#777'
       g.fillRect(o.x * 16, o.y * 16, o.width * 16, o.height * 16); g.strokeRect(o.x * 16 + 0.5, o.y * 16 + 0.5, o.width * 16 - 1, o.height * 16 - 1)
-      const look = sheets.find((a) => a.id === page?.sheet), art = look && sprites.get(look.file)
+      const look = sheets.find((a) => a.id === page?.sheet), art = look && sprites.get(look.id)
       if (page && look && art) { // same anchoring as the runtime: feet on the cell
         const row = art.height >= look.frameHeight * 4 ? DIRECTIONS.indexOf(page.direction) : 0
         g.drawImage(art, 0, row * look.frameHeight, look.frameWidth, look.frameHeight, o.x * 16 + 8 - look.frameWidth / 2, o.y * 16 + 16 - look.frameHeight, look.frameWidth, look.frameHeight)

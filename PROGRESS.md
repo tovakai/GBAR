@@ -154,6 +154,12 @@ come back exactly; in mGBA each picture appears once and complete, characters le
 and saved games work. In the hardest test (a new picture about every ten frames with music, rain, waves, a filter and typing)
 two frames are dropped, as many as before.
 
+**Replacing colours (project format 18).** Under Assets, every colour of a converted picture, character, walking sheet or
+tileset can be replaced: click it in the picture or the palette. All views show the new colours, cycles follow along, and the
+file stays as it is. *Make a copy* uses the same file again in other colours; a second copy of a demo picture took less than
+2 KB. A replaced colour that is no longer in the picture is reported. Tested in the editor and, for all four kinds and faces,
+against mGBA.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -191,7 +197,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 17 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 18 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -204,6 +210,8 @@ back with a second *Change map*, since the previous place is not remembered.
 - A cut to another picture shows it 3 to 13 frames later than before compression, twice that with
   weather, waves or a changing filter. Maps, characters and sounds are not
   compressed: maps are small, and the others are needed at once.
+- Replaced colours belong to one conversion: another number of colours can make some of them disappear, which is reported. In
+  a tileset a colour changes in all blocks and maps; a copy of the tileset avoids that.
 - Blinking and talking have fixed timing. Faces hold still in the composer's stage. A game saved while an expression had no
   layers comes back without that character once it has some, until it is shown again.
 - The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
@@ -224,6 +232,6 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Palette editing.
+1. Shared palettes: one list of colours for several pictures.
 
 Postponed: packaging (AUR), author guide.

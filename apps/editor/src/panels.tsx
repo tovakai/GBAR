@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { ANIMATION, blockAnimations, type BlockAnimation, type TileAnimation, Face, TEMPLATE, convertFont, encodePng, hex15, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, SCREEN, usesOf, type ScreenUse, type Asset, type AssetKind, type Project, type Rgba, type Variable } from '@reverie/core'
-import { convertAsset, importFile, toCanvas, useImage, type Converted, useFont } from './art.ts'
+import { ANIMATION, blockAnimations, type BlockAnimation, type TileAnimation, Face, TEMPLATE, convertFont, encodePng, hex15, hexOf15, pixelsToRgba, recolorable, recoloring, type ColorChange, type ColorCycle, fontTemplate, layoutDialogue, type FontAsset, SHEET_SIZES, slug, walkCommands, SCREEN, usesOf, type ScreenUse, type Asset, type AssetKind, type Project, type Rgba, type Variable } from '@reverie/core'
+import { convertAsset, importFile, toCanvas, useArt, useImage, type Converted, useFont } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { ScriptEditor } from './script.tsx'
 import { GraphTools, StoryGraphView } from './graph.tsx'
@@ -9,7 +9,7 @@ import { TemplateForm } from './pieces.tsx'
 import { UsedIn, UseList, useUses } from './uses.tsx'
 import { Face as FaceView, Layers } from './faces.tsx'
 import { BackupList } from './backups.tsx'
-import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, useProject, useStore } from './store.ts'
+import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, reloadAsset, select, set, setAssetFile, takenNames, useProject, useStore } from './store.ts'
 
 export function SideList({ title, items, selected, onSelect, onAdd, onDelete, onRename, extra }: { title: string; items: { id: string; name: string }[]; selected?: string; onSelect(id: string): void; onAdd?(): void; onDelete(id: string): void; onRename(id: string, name: string): void; extra?: ReactNode }) {
   const [q, setQ] = useState(''), [editing, setEditing] = useState('')
@@ -68,10 +68,11 @@ function Pixels({ img, max = 480, onPick }: { img: Rgba; max?: number; onPick?(x
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => { const c = ref.current!; c.width = img.width; c.height = img.height; c.getContext('2d')!.drawImage(toCanvas(img), 0, 0) }, [img])
   const z = Math.max(1, Math.floor(max / img.width)), w = img.width * z > max ? max : img.width * z
-  return <canvas ref={ref} className="pixels" style={{ width: w, cursor: onPick ? 'crosshair' : undefined }} onClick={onPick && ((e) => { const r = e.currentTarget.getBoundingClientRect(); onPick(Math.min(img.width - 1, Math.floor(((e.clientX - r.left) / r.width) * img.width)), Math.min(img.height - 1, Math.floor(((e.clientY - r.top) / r.height) * img.height))) })} />
+  return <canvas ref={ref} className="pixels" style={{ width: w, cursor: onPick ? 'crosshair' : undefined }} onClick={onPick && ((e) => onPick(...pixelAt(e, img)))} />
 }
+const pixelAt = (e: { currentTarget: HTMLCanvasElement; clientX: number; clientY: number }, img: Rgba): [number, number] => { const r = e.currentTarget.getBoundingClientRect(); return [Math.min(img.width - 1, Math.floor(((e.clientX - r.left) / r.width) * img.width)), Math.min(img.height - 1, Math.floor(((e.clientY - r.top) / r.height) * img.height))] }
 /** The converted image with its colours and blocks moving, as in the game. */
-function Moving({ img, cycles, blocks }: { img: Rgba; cycles: ColorCycle[]; blocks: BlockAnimation[] }) {
+function Moving({ img, cycles, blocks, onPick }: { img: Rgba; cycles: ColorCycle[]; blocks: BlockAnimation[]; onPick?(x: number, y: number): void }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!, g = c.getContext('2d')!; c.width = img.width; c.height = img.height
@@ -87,7 +88,7 @@ function Moving({ img, cycles, blocks }: { img: Rgba; cycles: ColorCycle[]; bloc
     draw(); return () => cancelAnimationFrame(id)
   }, [img, cycles, blocks])
   const z = Math.max(1, Math.floor(480 / img.width))
-  return <canvas ref={ref} data-testid="moving" className="pixels" style={{ width: Math.min(480, img.width * z) }} />
+  return <canvas ref={ref} data-testid="moving" className="pixels" style={{ width: Math.min(480, img.width * z), cursor: onPick ? 'crosshair' : undefined }} onClick={onPick && ((e) => onPick(...pixelAt(e, img)))} />
 }
 /** Groups of cycling colours, picked from the image. */
 function Cycles({ list, open, setOpen, change }: { list: ColorCycle[]; open: number; setOpen(i: number): void; change(fn: (l: ColorCycle[]) => void): void }) {
@@ -126,10 +127,30 @@ function BlockPicture({ sheet, x, y, w, h }: { sheet: HTMLCanvasElement; x: numb
   useEffect(() => { const c = ref.current!; c.width = w * 16; c.height = h * 16; c.getContext('2d')!.drawImage(sheet, -x * 16, -y * 16) }, [sheet, x, y, w, h])
   return <canvas ref={ref} className="pixels" style={{ width: w * 32 }} />
 }
-function Thumb({ asset }: { asset?: Asset }) { const img = useImage(asset?.file); return <div className="thumb">{img ? <Pixels img={img} max={110} /> : <span className="hint">no image</span>}</div> }
+function Thumb({ asset }: { asset?: Asset }) { const img = useArt(asset); return <div className="thumb">{img ? <Pixels img={img} max={110} /> : <span className="hint">no image</span>}</div> }
 
 const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('').replace(/(.{16})/g, '$1\n')
 const isAudio = (a: Asset) => a.kind === 'music' || a.kind === 'sound'
+const NO_COLORS: ColorChange[] = []
+/** The palette, where every colour can be replaced. */
+function Colors({ palette, list, picked, pick, share, limit, change }: { palette: number[]; list: ColorChange[]; picked: number; pick(c: number): void; share: number; limit: number; change(fn: (l: ColorChange[]) => void, key: string): void }) {
+  const turn = recoloring(list), [all, setAll] = useState(false), shown = all ? palette : palette.slice(0, limit), gone = list.filter((x) => !palette.includes(hex15(x.from))), now = turn(picked), there = palette.includes(picked), [typed, setTyped] = useState<string | null>(null)
+  useEffect(() => setTyped(null), [picked])
+  const put = (hex: string) => { const to = hexOf15(hex15(hex)), from = hexOf15(picked); change((l) => { const i = l.findIndex((x) => hex15(x.from) === picked); if (to === from) { if (i >= 0) l.splice(i, 1) } else if (i >= 0) l[i]!.to = to; else l.push({ from, to }) }, from) }
+  return <div className="stack" data-testid="colors">
+    {there ? <div className="branch picking"><div className="condhead">
+      <span className="swatches big"><i title="As in the picture" style={{ background: hexOf15(picked) }} /></span><span>→</span>
+      <input type="color" aria-label="New colour" value={hexOf15(now)} onChange={(e) => { setTyped(null); put(e.target.value) }} />
+      <input type="text" className="mono" aria-label="New colour as a number" size={8} maxLength={7} spellCheck={false} value={typed ?? hexOf15(now)} onChange={(e) => { const v = e.target.value; setTyped(v); if (/^#[0-9a-f]{6}$/i.test(v)) put(v) }} onBlur={() => setTyped(null)} />
+      <button type="button" disabled={now === picked} onClick={() => { setTyped(null); put(hexOf15(picked)) }}>As before</button>
+      <span className="hint">{share < 0.001 ? 'less than 0.1' : (share * 100).toFixed(1)} % of the picture</span></div></div>
+      : <p className="hint">Choose a colour here, or click it in the converted picture, to replace it. The file stays as it is.</p>}
+    <div className="swatches pick">{shown.map((c) => { const t = turn(c), hex = hexOf15(t); return <button type="button" key={c} aria-label={`Colour ${hexOf15(c)}`} aria-pressed={c === picked} className={t !== c ? 'changed' : ''} title={t === c ? hex : `${hex}, was ${hexOf15(c)}`} style={{ background: hex }} onClick={() => pick(c === picked ? -1 : c)} /> })}</div>
+    {palette.length > limit && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${palette.length} colours`}</button>}
+    {gone.length > 0 && <p className="note warning">{gone.length === 1 ? 'A replaced colour is' : `${gone.length} replaced colours are`} no longer in the picture: {gone.map((x) => x.from).join(', ')} <button type="button" onClick={() => change((l) => { for (const x of gone) { const i = l.findIndex((y) => y.from === x.from); if (i >= 0) l.splice(i, 1) } }, '')}>Remove</button></p>}
+    {list.length > 0 && <div><button type="button" onClick={() => change((l) => { l.length = 0 }, '')}>All colours as before</button></div>}
+  </div>
+}
 const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }, { id: 'font', name: 'Font' }, { id: 'frame', name: 'Frame (24×24)' }]
 const guess = (n: string, w: number, h: number): AssetKind => /font/i.test(n) ? 'font' : w === 24 && h === 24 ? 'frame' : /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
 export function makeAsset(base: { id: string; name: string; file: string }, kind: AssetKind, w = 48): Asset {
@@ -142,7 +163,7 @@ export function makeAsset(base: { id: string; name: string; file: string }, kind
   return { ...base, kind }
 }
 async function importFiles(files: Iterable<File>, p: Project) {
-  const taken = p.assets.map((a) => a.id); let last = ''
+  const taken = takenNames(p); let last = ''
   for (const f of files) {
     if (/\.bdf$/i.test(f.name)) {
       const name = f.name.replace(/\.[^.]+$/, ''), id = slug(name, taken), file = `assets/${id}.bdf`, a = makeAsset({ id, name, file }, 'font') as FontAsset, data = new Uint8Array(await f.arrayBuffer())
@@ -160,7 +181,7 @@ export function AssetsTab() {
   const p = useProject(), id = useStore((s) => s.sel.asset), i = p.assets.findIndex((a) => a.id === id && !isAudio(a)), a = p.assets[i], input = useRef<HTMLInputElement>(null), [over, setOver] = useState(false)
   const load = guard((f: Iterable<File>) => importFiles([...f], p))
   const template = guard(async () => {
-    const id = slug('font', p.assets.map((a) => a.id)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(fontTemplate()))
+    const id = slug('font', takenNames(p)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(fontTemplate()))
     edit((d) => { d.assets.push({ ...makeAsset({ id, name: 'My font', file }, 'font') as FontAsset, ...TEMPLATE }) }); select({ asset: id }); notify(`Wrote ${file}. Change it in a paint program, then press Read again.`)
   })
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files) }
@@ -168,7 +189,7 @@ export function AssetsTab() {
     <SideList title="Graphics" items={p.assets.filter((a) => !isAudio(a))} selected={id} onSelect={(x) => select({ asset: x })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)}
       extra={<><button type="button" onClick={() => input.current!.click()}>Import…</button><button type="button" title="Adds the built-in font as a picture that you can change in a paint program" onClick={template}>Font template</button></>} />
     <input ref={input} type="file" accept="image/*,.bdf" multiple hidden onChange={(e) => { load(e.target.files ?? []); e.target.value = '' }} />
-    {a?.kind === 'font' ? <FontView key={a.id} a={a} change={(fn, k) => edit((d) => { fn(d.assets[i] as FontAsset) }, `asset.${a.id}.${k}`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : a ? <AssetView key={a.id} a={a} change={(fn) => edit((d) => { fn(d.assets[i]!) }, `asset.${a.id}.opt`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
+    {a?.kind === 'font' ? <FontView key={a.id} a={a} change={(fn, k) => edit((d) => { fn(d.assets[i] as FontAsset) }, `asset.${a.id}.${k}`)} replace={(x) => edit((d) => { d.assets[i] = x })} /> : a ? <AssetView key={a.id} a={a} change={(fn, k = 'opt') => edit((d) => { fn(d.assets[i]!) }, k && `asset.${a.id}.${k}`)} copy={() => { const id = slug(a.name, p.assets.map((x) => x.id)); edit((d) => { d.assets.splice(i + 1, 0, { ...structuredClone(a), id, name: `${a.name} (copy)` }) }); select({ asset: id }) }} replace={(x) => edit((d) => { d.assets[i] = x })} /> : <main className="blank"><p>Drop images here, or press Import. They are converted for the GBA automatically; your originals stay untouched.</p></main>}
   </div>
 }
 function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAsset) => void, key: string): void; replace(a: Asset): void }) {
@@ -197,7 +218,7 @@ function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAss
   </main>
 }
 const NO_CYCLES: ColorCycle[] = [], NO_RUNS: TileAnimation[] = []
-function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => void): void; replace(a: Asset): void }) {
+function AssetView({ a, change, replace, copy }: { a: Asset; change(fn: (a: any) => void, key?: string): void; replace(a: Asset): void; copy(): void }) {
   const img = useImage(a.file), theme = useProject().meta.theme, looks = a.kind === 'frame' ? theme : undefined
   const cycles = (a.kind === 'picture' || a.kind === 'tileset') ? a.cycles ?? NO_CYCLES : NO_CYCLES, [open, setOpen] = useState(-1), cycling = open >= 0 && open < cycles.length
   const setCycles = (fn: (l: ColorCycle[]) => void) => change((x) => { fn((x.cycles ??= [])); if (!x.cycles.length) delete x.cycles })
@@ -211,7 +232,13 @@ function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => vo
     if (d[o + 3]! < 128 || cycles[open]!.colors.length >= 16 || cycles.some((g) => g.colors.some((c) => hex15(c) === hex15(hex)))) return
     setCycles((l) => { l[open]!.colors.push(hex) })
   }
-  const conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks) } catch (e) { return (e as Error).message } }, [img, a, looks])
+  // Replacing a colour does not convert the picture again.
+  const how = JSON.stringify({ ...a, name: '', recolor: 0 }), conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks) } catch (e) { return (e as Error).message } }, [img, how, looks])
+  const recolor = recolorable(a) ? a.recolor ?? NO_COLORS : NO_COLORS, [color, setColor] = useState(-1), before = conv && typeof conv !== 'string' ? conv.before : null
+  const shown = useMemo(() => { if (!conv || typeof conv === 'string') return null; if (!before || !recolor.length) return conv.image; const turn = recoloring(recolor); return pixelsToRgba(before.pixels.map((c) => (c < 0 ? c : turn(c))), before.width) }, [conv, before, recolor])
+  const turned = useMemo(() => { const turn = recoloring(recolor); return recolor.length ? cycles.map((g) => ({ ...g, colors: g.colors.map((c) => hexOf15(turn(hex15(c)))) })) : cycles }, [cycles, recolor])
+  const share = useMemo(() => { let n = 0, all = 0; if (before && color >= 0) for (const c of before.pixels) { if (c >= 0) all++; if (c === color) n++ } return n / Math.max(1, all) }, [before, color])
+  const pickColor = before ? (x: number, y: number) => { const c = before.pixels[y * before.width + x]!; if (c >= 0) setColor(c) } : undefined
   return <main className="form">
     <UsedIn kind="asset" id={a.id} none="Not used in the game, so it takes no space on the cartridge." />
     <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>
@@ -224,14 +251,15 @@ function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => vo
       <Row label="Frame size"><Pick value={`${a.frameWidth}x${a.frameHeight}`} options={SHEET_SIZES} onChange={(v) => { const [w, h] = v.split('x').map(Number); change((x) => { x.frameWidth = w; x.frameHeight = h }) }} /></Row>
       <Row label="Pixels per picture"><Num min={1} max={60} value={a.stride} onChange={(v) => change((x) => { x.stride = Math.max(1, Math.min(60, v)) })} /></Row>
       <p className="hint">Columns are frames: standing, step A, step B. Rows are directions: down, left, right, up. With 8 pixels per picture there is one step for every cell, at any walking speed; fewer make quicker, shorter steps.</p></>}
-    <div className="toolbar"><button type="button" title={`Reads ${a.file} again after it was changed`} onClick={guard(async () => { await reloadAsset(a.file); notify('Read again') })}>Read again</button></div>
+    <div className="toolbar"><button type="button" title={`Reads ${a.file} again after it was changed`} onClick={guard(async () => { await reloadAsset(a.file); notify('Read again') })}>Read again</button>
+      {recolorable(a) && <button type="button" title="Uses the same file once more, for example with other colours. The same picture takes its place on the cartridge only once" onClick={copy}>Make a copy</button>}</div>
     {a.kind === 'frame' && <p className="hint">Three by three blocks of 8×8 pixels: corners stay as drawn, edges repeat. Choose it under Interface, Frame.</p>}
     {!img && <p className="note error">The file {a.file} cannot be read.</p>}
     {typeof conv === 'string' && <p className="note error">{conv}</p>}
     <div className="compare">
       {img && <figure><figcaption>Original, {img.width}×{img.height}</figcaption><Pixels img={img} onPick={cycling ? pick : running ? pickBlock : undefined} /></figure>}
-      {conv && typeof conv !== 'string' && <figure><figcaption>On the GBA: {conv.info}</figcaption>{cycles.some((g) => g.colors.length > 1) || (typeof blocks !== 'string' && blocks.length) ? <Moving img={conv.image} cycles={cycles} blocks={typeof blocks === 'string' ? [] : blocks} /> : <Pixels img={conv.image} />}
-        <div className="swatches">{conv.palette.map((c, i) => <i key={i} style={{ background: `rgb(${(c & 31) * 8.2} ${((c >> 5) & 31) * 8.2} ${((c >> 10) & 31) * 8.2})` }} />)}</div></figure>}
+      {conv && typeof conv !== 'string' && <figure><figcaption>On the GBA: {conv.info}</figcaption>{cycles.some((g) => g.colors.length > 1) || (typeof blocks !== 'string' && blocks.length) ? <Moving img={shown!} cycles={turned} blocks={typeof blocks === 'string' ? [] : blocks} onPick={pickColor} /> : <Pixels img={shown!} onPick={pickColor} />}
+        {before ? <Colors palette={conv.palette} list={recolor} picked={color} pick={setColor} share={share} limit={256} change={(fn, k) => change((x) => { fn((x.recolor ??= [])); if (!x.recolor.length) delete x.recolor }, k && `color.${k}`)} /> : <div className="swatches">{conv.palette.map((c, i) => <i key={i} style={{ background: hexOf15(c) }} />)}</div>}</figure>}
     </div>
   </main>
 }

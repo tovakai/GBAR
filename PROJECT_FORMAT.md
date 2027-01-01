@@ -119,6 +119,8 @@ The desktop editor keeps them in `~/.local/share/org.reverie.engine/library`, th
 - 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 - 11: asset kind `frame`; frame `picture` and `framePicture` in `ui`.
 - 12: commands `filter` and `weather`; `style` in `fade`; transitions `fade white`, `pixels`, `wipe`, `curtain`, `box`.
+- 18: optional `recolor` in pictures, sprites, sheets and tilesets, a list of `{ "from": "#f8d8b0", "to": "#b0d8f8" }`. `from` is
+  a colour of the converted picture, in tilesets a colour of the image, both as the GBA shows them (5 bits for each part).
 - 17: optional `layers` in expressions, a list of `{ "asset": "eyes", "x": 20, "y": 40, "moves": "blinks", "others": ["eyes_closed"] }`.
   `moves` is `no`, `blinks` or `talks`; `asset` may be empty.
 - 16: optional `animations` in tilesets, a list of `{ "blocks": [4, 5, 6], "frames": 8, "width": 1, "height": 1 }`.

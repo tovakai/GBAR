@@ -88,6 +88,8 @@ export async function reloadAsset(file: string) {
   compiler.forget(file)
   await check()
 }
+/** Ids and file names: a copy may outlive the asset its file is named after. */
+export const takenNames = (p: Project) => p.assets.flatMap((a) => [a.id, a.file.replace(/^assets\/|\.[^.]+$/g, '')])
 export function setAssetFile(file: string, data: Uint8Array) {
   assetBytes.set(file, data); backups?.forget(file)
   compiler.forget(file)

@@ -1,17 +1,23 @@
 /** Decoded and converted images for display, cached per file content. */
 import { useEffect, useMemo, useState } from 'react'
-import { DEFAULT_THEME, convertFrame, framePicture, type Theme, BUILTIN, Face, convertFont, type FontAsset, type FontData, convertPicture, convertSheet, convertSprite, decodePng, encodePng, hex15, pixelsToRgba, toPixels, type Asset, type Rgba } from '@reverie/core'
+import { DEFAULT_THEME, convertFrame, framePicture, type Theme, BUILTIN, Face, convertFont, type FontAsset, type FontData, convertPicture, convertSheet, convertSprite, cycleColors, decodePng, encodePng, pixelsToRgba, recolored, squeeze, toPixels, type Asset, type Pixels, type Rgba } from '@reverie/core'
 import { readAsset, useProject, useStore } from './store.ts'
 
-/** Colours of an image that have to stay exactly as they are. */
-export const cycleColors = (a: Asset): number[] => ((a.kind === 'picture' || a.kind === 'tileset') && a.cycles ? a.cycles.flatMap((g) => g.colors.map(hex15)) : [])
-export interface Converted { image: Rgba; info: string; palette: number[] }
+/** What an image becomes. `before` has the colours from before any are replaced, and `palette` lists them. */
+export interface Converted { before: { pixels: Pixels; width: number } | null; image: Rgba; info: string; palette: number[] }
 export function convertAsset(a: Asset, img: Rgba, theme: Theme = DEFAULT_THEME): Converted {
-  if (a.kind === 'frame') { const f = convertFrame(img, theme); return { image: framePicture(f, theme, 12, 5), palette: f.colors, info: `${f.colors.length} of 4 own colours` } }
-  if (a.kind === 'picture') { const c = convertPicture(img, a.colors, a.dither, cycleColors(a)); return { image: pixelsToRgba(c.preview, 240), palette: c.palette.slice(1), info: `${c.palette.length - 1} colours · ${c.nTiles} unique tiles · ${((c.tiles.length + 1200 + 480) / 1024).toFixed(1)} KiB` } }
-  if (a.kind === 'sprite') { const c = convertSprite(img, a.dither); return { image: pixelsToRgba(c.preview, c.width), palette: c.palette.slice(1), info: `${c.palette.length - 1} of 15 colours · ${c.nTiles} of 192 tiles · ${c.pieces.length} hardware objects · ${(c.tiles.length / 1024).toFixed(1)} KiB` } }
-  if (a.kind === 'sheet') { const c = convertSheet(img, a.frameWidth, a.frameHeight); return { image: pixelsToRgba(c.preview, img.width), palette: c.palette.slice(1), info: `${c.palette.length - 1} of 15 colours · ${c.frames} frames × ${c.directions} directions · ${(c.tiles.length / 1024).toFixed(1)} KiB` } }
-  return { image: pixelsToRgba(toPixels(img, true), img.width), palette: [], info: `${Math.floor(img.width / 16) * Math.floor(img.height / 16)} blocks of 16×16 · palettes are assigned per map` }
+  const made = (pixels: Pixels, width: number, palette: number[], info: string): Converted => ({ before: { pixels, width }, image: pixelsToRgba(pixels, width), palette, info })
+  if (a.kind === 'frame') { const f = convertFrame(img, theme); return { before: null, image: framePicture(f, theme, 12, 5), palette: f.colors, info: `${f.colors.length} of 4 own colours` } }
+  if (a.kind === 'picture') { const c = convertPicture(img, a.colors, a.dither, cycleColors(a)); return made(c.preview, 240, c.palette.slice(1), `${c.palette.length - 1} colours · ${c.nTiles} unique tiles · ${((Math.min(c.tiles.length, squeeze(c.tiles).length) + 1200 + 480) / 1024).toFixed(1)} KiB`) }
+  if (a.kind === 'sprite') { const c = convertSprite(img, a.dither); return made(c.preview, c.width, c.palette.slice(1), `${c.palette.length - 1} of 15 colours · ${c.nTiles} of 192 tiles · ${c.pieces.length} hardware objects · ${(c.tiles.length / 1024).toFixed(1)} KiB`) }
+  if (a.kind === 'sheet') { const c = convertSheet(img, a.frameWidth, a.frameHeight); return made(c.preview, img.width, c.palette.slice(1), `${c.palette.length - 1} of 15 colours · ${c.frames} frames × ${c.directions} directions · ${(c.tiles.length / 1024).toFixed(1)} KiB`) }
+  const pixels = toPixels(img, true), count = new Map<number, number>(); for (const c of pixels) if (c >= 0) count.set(c, (count.get(c) ?? 0) + 1)
+  return made(pixels, img.width, [...count].sort((x, y) => y[1] - x[1] || x[0] - y[0]).map((x) => x[0]), `${Math.floor(img.width / 16) * Math.floor(img.height / 16)} blocks of 16×16 · palettes are assigned per map`)
+}
+/** The image of an asset with the colours it has in the game. */
+export function useArt(a: Asset | undefined): Rgba | null {
+  const img = useImage(a?.file)
+  return useMemo(() => { if (!a || !img) return null; try { return recolored(a, img) } catch { return img } }, [a, img])
 }
 export function useImage(file: string | undefined): Rgba | null {
   const [img, setImg] = useState<Rgba | null>(null), result = useStore((s) => s.result)
@@ -34,12 +40,12 @@ export function useFace(): Face {
   const p = useProject(), a = p.assets.find((x) => x.id === p.meta.font), f = useFont(a?.kind === 'font' ? a : undefined)
   return useMemo(() => new Face(f && typeof f !== 'string' ? f : BUILTIN), [f])
 }
-/** Canvases for several files at once, keyed by file; fills in as they load. */
-export function useCanvases(files: string[]): Map<string, HTMLCanvasElement> {
-  const [map, setMap] = useState(new Map<string, HTMLCanvasElement>()), key = files.join('|')
+/** Canvases for several assets at once, keyed by id, with the colours they have in the game; fills in as they load. */
+export function useCanvases(assets: (Asset | undefined)[]): Map<string, HTMLCanvasElement> {
+  const list = assets.filter((a) => a !== undefined), [map, setMap] = useState(new Map<string, HTMLCanvasElement>()), key = JSON.stringify(list.map((a) => ({ ...a, name: '' })))
   useEffect(() => {
     let live = true
-    void Promise.all(key.split('|').filter(Boolean).map(async (f) => { try { return [f, toCanvas(decodePng(await readAsset(f)))] as const } catch { return null } }))
+    void Promise.all(list.map(async (a) => { try { const img = decodePng(await readAsset(a.file)); let now = img; try { now = recolored(a, img) } catch { /* the compiler says why */ } return [a.id, toCanvas(now)] as const } catch { return null } }))
       .then((l) => { if (live) setMap(new Map(l.filter((x) => x !== null))) })
     return () => { live = false }
   }, [key])

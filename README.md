@@ -52,9 +52,11 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
 9. **Interface** sets the place, size, frame and colours of the dialogue box, where names and menus go, and the title
    screen with *New game* and *Continue*. Drag the parts in the picture. It also decides what holding B skips and which
    buttons open the dialogue history and switch auto-advance.
-10. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
+10. **Languages** holds translations. Write them there, or export a spreadsheet (`texts.csv`), fill it in and import it.
+    The player chooses at the first start, on the title screen, or through the command *Choose language*.
+11. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
-11. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+12. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

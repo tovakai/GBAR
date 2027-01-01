@@ -113,6 +113,10 @@ u16 key_find(u32 kind, u32 key) {
 /* Shared by all slots and kept when the game restarts. Stored when they change. */
 static EWRAM_BSS s32 kept[MAX_PERSIST];
 u8 persist_dirty;
+/* The chosen language is stored with them, as a pair of this key and its own. */
+#define KEY_LANGUAGE 0x474E414Cu
+u8 language, language_known;
+static u8 language_dirty;
 
 static const u16 *persist_list(void) { return at(hdr->o_persist); }
 static int is_persistent(u32 v) {
@@ -123,19 +127,34 @@ static int is_persistent(u32 v) {
 void persist_boot(void) {
     const u16 *l = persist_list();
     for (u32 i = 0; i < hdr->n_persist; i++) kept[i] = table(hdr->o_vars, l[i]);
-    if (!hdr->n_persist || find(SLOT_PERSIST, NULL, NULL) < 0) return;
+    language = language_known = language_dirty = 0;
+    if (hdr->language < hdr->n_languages) { language = hdr->language; language_known = 1; }
+    if ((!hdr->n_persist && hdr->n_languages < 2) || find(SLOT_PERSIST, NULL, NULL) < 0) return;
     while (pos < end) {
-        u16 v = key_find(KEY_VAR, sv_get()); s32 x = sv_get();
+        u32 k = sv_get(); s32 x = sv_get();
+        if (k == KEY_LANGUAGE) {
+            for (u32 i = 0; i < hdr->n_languages && hdr->language == 0xFF; i++)
+                if (table(hdr->o_languages, i) == (u32)x) { language = i; language_known = 1; }
+            continue;
+        }
+        u16 v = key_find(KEY_VAR, k);
         for (u32 i = 0; i < hdr->n_persist; i++) if (l[i] == v) kept[i] = x;
     }
 }
 void persist_apply(void) {
     for (u32 i = 0; i < hdr->n_persist; i++) vars[persist_list()[i]] = kept[i];
 }
+void language_set(u32 n) {
+    if (n >= hdr->n_languages) return;
+    if (n != language) history_clear();
+    language = n; language_known = 1;
+    language_dirty = persist_dirty = 1;
+}
 void persist_update(void) {
     if (!persist_dirty) return;
     persist_dirty = 0;
-    int changed = 0;
+    int changed = language_dirty;
+    language_dirty = 0;
     for (u32 i = 0; i < hdr->n_persist; i++) {
         s32 v = vars[persist_list()[i]];
         if (v != kept[i]) { kept[i] = v; changed = 1; }
@@ -145,6 +164,7 @@ void persist_update(void) {
     find(SLOT_PERSIST, &spare, &seq);
     begin(SLOT_PERSIST);
     for (u32 i = 0; i < hdr->n_persist; i++) { sv_put(key_of(KEY_VAR, persist_list()[i])); sv_put(kept[i]); }
+    if (language_known) { sv_put(KEY_LANGUAGE); sv_put(table(hdr->o_languages, language)); }
     commit(SLOT_PERSIST, spare, seq);
 }
 

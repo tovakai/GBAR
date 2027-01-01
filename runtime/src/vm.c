@@ -200,6 +200,14 @@ void vm_update(void) {
             text_caption(s, row, size);
             break;
         }
+        case OP_LANGUAGE:
+            if (!t.sp) { fail(ERR_STACK); break; }
+            language_set(t.stack[--t.sp]);
+            break;
+        case OP_HAS_LANGUAGE:
+            if (t.sp >= STACK) { fail(ERR_STACK); break; }
+            t.stack[t.sp++] = language_known;
+            break;
         case OP_HIDE_BOX: text_hide(); break;
         case OP_TEXT_SPEED: text_speed(code[t.pc++]); break;
         case OP_PICTURE: video_picture(rd16(pc)); break;

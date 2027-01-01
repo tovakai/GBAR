@@ -58,6 +58,10 @@ borrows the whole text canvas, which is copied back on closing. Each visible lin
 changes the tile map and draws one line. Read marks are one bit per string, in two alternating 1 KiB blocks of SRAM
 that exist only in games with `skip: read`; they belong to one exact set of strings, identified by `text_key`.
 
+Every string has one encoded form per language, wrapped and checked separately; the pack holds one offset table per
+language and the code is the same for all. The chosen language is stored with the persistent variables. Translations
+(`languages.ts`) remember the original they were made from, so changes of the original are noticed.
+
 Execution history comes from `hw_trace()` in the VM: a ring of executed operations in the simulator, nothing at all on
 the console. `history.ts` turns it into commands with their results.
 

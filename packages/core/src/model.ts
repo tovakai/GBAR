@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 7
+export const PROJECT_VERSION = 8
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -24,6 +24,10 @@ export interface ProjectMeta {
   /** Shown when the game starts and after it ends. Null: the first scene starts at once. */
   title: TitleScreen | null
   reading: Reading
+  /** Name of the language the project is written in. */
+  language: string
+  /** With several languages: ask when the game is started for the first time. */
+  askLanguage: boolean
   /** Number of save slots. Fewer slots leave more room in each. */
   saves: { slots: number }
   /** Scene that runs when START is pressed while exploring. */
@@ -64,8 +68,10 @@ export interface TitleScreen {
   newGame: string; continueGame: string
   /** With several save slots: the word before each number, and the way back. */
   slot: string; back: string
+  /** Shown when the game has several languages. */
+  language: string
 }
-export const newTitle = (heading: string): TitleScreen => ({ picture: null, music: null, heading, headingSize: 2, headingY: 3, menuY: 13, newGame: 'New game', continueGame: 'Continue', slot: 'Save', back: 'Back' })
+export const newTitle = (heading: string): TitleScreen => ({ picture: null, music: null, heading, headingSize: 2, headingY: 3, menuY: 13, newGame: 'New game', continueGame: 'Continue', slot: 'Save', back: 'Back', language: 'Language' })
 
 export interface Variable { id: string; name: string; kind: 'flag' | 'number' | 'enum'; initial: number; values?: string[]; note?: string
   /** Shared by all save slots and kept when the game restarts. */
@@ -114,8 +120,11 @@ export interface TestSetup {
   emptySaves: boolean
 }
 
+/** A translation. Keys: see collectTexts(). `source` is the text it was made from. */
+export interface Language { id: string; name: string; texts: Record<string, { source: string; text: string }> }
+
 export interface Project {
-  meta: ProjectMeta; variables: Variable[]; characters: Character[]; scenes: Scene[]; maps: GameMap[]; assets: Asset[]; tests: TestSetup[]
+  meta: ProjectMeta; variables: Variable[]; characters: Character[]; scenes: Scene[]; maps: GameMap[]; assets: Asset[]; tests: TestSetup[]; languages: Language[]
   /** Story graph positions of boxes the author has moved, by `scene/<id>` or `map/<id>`. */
   graph: Record<string, [number, number]>
 }
@@ -150,10 +159,10 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), title: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' },
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), title: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
       saves: { slots: 3 }, menuScene: null,
     },
-    variables: [], characters: [], maps: [], assets: [], tests: [], graph: {},
+    variables: [], characters: [], maps: [], assets: [], tests: [], languages: [], graph: {},
     scenes: [{ id: 'opening', name: 'Opening', commands: [{ id: newId(), type: 'narration', text: 'Once upon a time...' }] }],
   }
 }

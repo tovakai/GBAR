@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { buildRom, compile } from './compiler.ts'
+import { exportTexts, importTexts } from './languages.ts'
 import { emptyProject } from './model.ts'
 import { nodeFS, runtimeBin } from './node.ts'
 import { loadProject, saveProject } from './project-io.ts'
@@ -13,7 +14,9 @@ const usage = `Usage:
   reverie new <folder> [--name "My Game"]
   reverie check <folder>
   reverie build <folder> [-o game.gba]
-  reverie run <folder>             build, then open in mGBA`
+  reverie run <folder>             build, then open in mGBA
+  reverie texts <folder> [-o texts.csv]     all texts and translations as a spreadsheet
+  reverie translate <folder> <texts.csv>    read translations back`
 
 async function build(root: string, out: string | null): Promise<string | null> {
   const fs = nodeFS(root), project = await loadProject(fs)
@@ -43,4 +46,12 @@ else if (cmd === 'build' && dir) await build(dir, resolve(flag('-o') ?? `${dir}/
 else if (cmd === 'run' && dir) {
   const rom = await build(dir, resolve(`${dir}/build/game.gba`))
   if (rom) spawn(process.env.MGBA ?? 'mgba-qt', [rom], { stdio: 'ignore', detached: true }).unref()
+} else if (cmd === 'texts' && dir) {
+  const out = resolve(flag('-o') ?? `${dir}/texts.csv`); await writeFile(out, exportTexts(await loadProject(nodeFS(dir)))); console.log(`Wrote ${out}`)
+} else if (cmd === 'translate' && dir && rest[0]) {
+  const fs = nodeFS(dir), p = await loadProject(fs), r = importTexts(p, await readFile(rest[0], 'utf8')); await saveProject(fs, p)
+  console.log(`${r.changed} changed, ${r.same} unchanged`)
+  if (r.old) console.log(`${r.old} rows were made from an earlier version of the text`)
+  if (r.unknown.length) console.log(`${r.unknown.length} rows belong to no text in the game: ${r.unknown.slice(0, 10).join(', ')}`)
+  if (r.columns.length) console.log(`Ignored columns: ${r.columns.join(', ')}`)
 } else { console.log(usage); process.exitCode = 1 }

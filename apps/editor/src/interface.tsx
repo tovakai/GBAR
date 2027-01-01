@@ -74,6 +74,7 @@ export function InterfaceTab() {
         <Row label="Continue"><Text aria-label="Continue" value={title.continueGame} onChange={(v) => change((x) => { x.title!.continueGame = v }, 'continue')} /></Row>
         {m.saves.slots > 1 && <><Row label="Name of a save, before its number"><Text aria-label="Name of a save" value={title.slot} onChange={(v) => change((x) => { x.title!.slot = v }, 'slot')} /></Row>
           <Row label="Back"><Text aria-label="Back" value={title.back} onChange={(v) => change((x) => { x.title!.back = v }, 'back')} /></Row></>}
+        {p.languages.length > 0 && <Row label="Language"><Text aria-label="Language entry" value={title.language} onChange={(v) => change((x) => { x.title!.language = v }, 'language')} /></Row>}
         <p className="hint">Leave the name empty if the picture already shows it. “{title.continueGame}” appears only when there is a saved game, so the game needs a Save game command somewhere.</p>
       </div>}
     </div>

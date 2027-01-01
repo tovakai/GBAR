@@ -15,9 +15,14 @@ export interface Field {
   writes?: boolean
   /** Names a map or scene without leading there. */
   passive?: boolean
+  /** Text the player sees, so it can be translated. */
+  shown?: boolean
   /** Hide the field unless this returns true. */
   when?: (c: Command) => boolean
 }
+
+/** Text with the key of its translations (languages.ts); without one it is the same in every language. */
+export interface Line { text: unknown; key?: string; suffix?: string }
 
 /** What `compile` may use. Implemented by the compiler. */
 export interface Emitter {
@@ -34,12 +39,14 @@ export interface Emitter {
   counter(): number
   ref(kind: 'character' | 'scene' | 'map' | 'variable' | 'picture' | 'music' | 'sound', id: unknown): number
   expression(character: unknown, expression: unknown): number
-  dialogue(text: unknown, append: boolean): number
-  line(text: unknown): number
+  /** Names of all languages, the original first. */
+  languages: string[]
+  dialogue(line: Line, append: boolean): number
+  line(line: Line): number
   /** Large centred text. */
-  caption(text: unknown, y: number, size: number): void
+  caption(line: Line, y: number, size: number): void
   /** Checks that a menu fits, by default next to the dialogue box. */
-  menu(options: string[], y?: number): void
+  menu(options: Line[], y?: number): void
   object(id: unknown): number
   /** Declares or jumps to a named place in the same script. */
   mark(name: unknown): void
@@ -86,7 +93,7 @@ export function exprText(e: Expr | null | undefined): string {
 const quote = (t: string) => `“${(t ?? '').replace(/\n/g, ' ↵ ')}”`
 
 function say(c: any, e: Emitter, speaker: number) {
-  e.op('SAY', speaker, e.dialogue(c.text, !!c.append), (c.append ? 1 : 0) | (c.noWait ? 2 : 0))
+  e.op('SAY', speaker, e.dialogue({ text: c.text, key: c.id }, !!c.append), (c.append ? 1 : 0) | (c.noWait ? 2 : 0))
 }
 const sayFlags = [
   f('append', 'Continue previous text', 'bool', false),
@@ -95,9 +102,16 @@ const sayFlags = [
 
 const slot = f('slot', 'Slot', 'number', 1, { min: 1, max: 6 })
 
+function languageMenu(e: Emitter, y?: number) {
+  const names = e.languages.map((text) => ({ text }))
+  e.menu(names, y); e.op('CHOICE_BEGIN'); if (y !== undefined) e.op('MENU_AT', y, 1)
+  names.forEach((n, i) => e.op('CHOICE_ADD', e.line(n), i))
+  e.op('CHOICE_SHOW', 0, 0); e.op('LANGUAGE')
+}
+
 const DEFS: CommandDef[] = [
   { type: 'say', label: 'Dialogue', group: 'Dialogue',
-    fields: [f('speaker', 'Speaker', 'character', ''), f('expression', 'Expression', 'expression', '', { optional: true }), f('text', 'Text', 'longtext', ''), ...sayFlags],
+    fields: [f('speaker', 'Speaker', 'character', ''), f('expression', 'Expression', 'expression', '', { optional: true }), f('text', 'Text', 'longtext', '', { shown: true }), ...sayFlags],
     summary: (c) => `${c.speaker || '?'}${c.expression ? ` (${c.expression})` : ''}: ${quote(c.text)}`,
     compile(c, e) {
       const who = e.ref('character', c.speaker)
@@ -105,7 +119,7 @@ const DEFS: CommandDef[] = [
       say(c, e, who)
     } },
   { type: 'narration', label: 'Narration', group: 'Dialogue',
-    fields: [f('text', 'Text', 'longtext', ''), ...sayFlags],
+    fields: [f('text', 'Text', 'longtext', '', { shown: true }), ...sayFlags],
     summary: (c) => quote(c.text), compile: (c, e) => say(c, e, NONE) },
   { type: 'choice', label: 'Choice', group: 'Dialogue',
     fields: [
@@ -119,12 +133,12 @@ const DEFS: CommandDef[] = [
       if (!opts.length) { e.error('Choice has no options'); return }
       if (opts.length > 6) e.error('A choice can show at most 6 options')
       if (opts.every((o) => o.condition)) e.warn('Every option is conditional; if none applies the choice is skipped')
-      e.menu(opts.map((o) => String(o.text ?? '')))
+      e.menu(opts.map((o, i) => ({ text: o.text, key: `${c.id}/${i}` })))
       e.op('CHOICE_BEGIN')
       opts.forEach((o, i) => {
         const skip = e.label()
         if (o.condition !== null && o.condition !== undefined) { e.expr(o.condition); e.op('JZ', skip) }
-        e.op('CHOICE_ADD', e.line(o.text), i)
+        e.op('CHOICE_ADD', e.line({ text: o.text, key: `${c.id}/${i}` }), i)
         e.place(skip)
       })
       const fallback = c.timeout ? Math.min(Number(c.fallback) || 1, opts.length) - 1 : 255
@@ -154,8 +168,8 @@ const DEFS: CommandDef[] = [
       if (c.transition === 'fade') { e.op('WAIT', 2); e.op('FADE', 1, 0, 16) }
     } },
   { type: 'caption', label: 'Large text', group: 'Scene',
-    fields: [f('text', 'Text', 'text', ''), f('size', 'Size', 'enum', 'large', { options: ['normal', 'large'] }), f('y', 'Height (0 = top, 8 pixels each)', 'number', 8, { min: 0, max: 18 })],
-    summary: (c) => quote(c.text), compile: (c, e) => e.caption(c.text, c.y, c.size === 'normal' ? 1 : 2) },
+    fields: [f('text', 'Text', 'text', '', { shown: true }), f('size', 'Size', 'enum', 'large', { options: ['normal', 'large'] }), f('y', 'Height (0 = top, 8 pixels each)', 'number', 8, { min: 0, max: 18 })],
+    summary: (c) => quote(c.text), compile: (c, e) => e.caption({ text: c.text, key: c.id }, c.y, c.size === 'normal' ? 1 : 2) },
   { type: 'showCharacter', label: 'Show character', group: 'Scene',
     fields: [f('character', 'Character', 'character', ''), f('expression', 'Expression', 'expression', ''), ...position,
       f('layer', 'Layer (0 = front)', 'number', 1, { min: 0, max: 3 }),
@@ -353,10 +367,12 @@ const DEFS: CommandDef[] = [
     fields: [slot, f('variable', 'Store 1 if a save exists, else 0, in', 'variable', '', { writes: true })],
     summary: (c) => `${c.variable || '?'} = slot ${c.slot} has a save`,
     compile(c, e) { e.op('HAS_SAVE', e.saveSlot(c.slot)); e.op('STORE', e.ref('variable', c.variable)) } },
+  { type: 'chooseLanguage', label: 'Choose language', group: 'Saving', fields: [], summary: () => 'Let the player choose the language',
+    compile(_, e) { if (e.languages.length < 2) e.warn('The game has only one language, so there is nothing to choose'); else languageMenu(e) } },
   { type: 'comment', label: 'Comment', group: 'Comment', fields: [f('text', 'Text', 'longtext', '')], summary: (c) => `// ${c.text}`, compile() {} },
 ]
 
-const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'panCamera', 'followCamera'])
+const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'chooseLanguage', 'panCamera', 'followCamera'])
 function yields(cmds: unknown): boolean {
   return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
 }
@@ -364,40 +380,49 @@ function yields(cmds: unknown): boolean {
 /** Not offered to authors: the compiler builds it from the project's title screen. */
 const TITLE: CommandDef = { type: 'titleScreen', label: 'Title screen', group: 'Scene', fields: [], summary: () => 'Title screen',
   compile(c, e) {
-    const t = c.title as TitleScreen, slots = c.slots as number, top = e.label(), menu = e.label(), load = e.label(), v = e.hiddenVar('title')
+    const t = c.title as TitleScreen, slots = c.slots as number, text = (k: keyof TitleScreen, suffix?: string): Line => ({ text: t[k], key: `title/${k}`, suffix }), top = e.label(), again = e.label(), fresh = e.label(), menu = e.label(), load = e.label(), v = e.hiddenVar('title')
     const begin = (y: number) => { e.op('CHOICE_BEGIN'); e.op('MENU_AT', y, 1) }
     const restore = (s: number) => { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 16); e.op('RESTORE', s); e.op('POP'); e.op('JMP', top) }
     e.place(top)
     e.op('HIDE_BOX'); e.op('FADE', 0, 0, 0); e.op('HIDE', NONE); e.op('PICTURE', t.picture ? e.ref('picture', t.picture) : NONE)
     if (t.music) e.op('MUSIC', e.ref('music', t.music), 0)
     e.op('WAIT', 2); e.op('FADE', 1, 0, 24)
-    if (t.heading.trim()) e.caption(t.heading, t.headingY, t.headingSize)
+    e.place(again)
+    if (t.heading.trim()) e.caption(text('heading'), t.headingY, t.headingSize)
     e.place(menu)
-    e.menu(slots ? [t.continueGame, t.newGame] : [t.newGame], t.menuY)
+    const more = e.languages.length > 1
+    e.menu([...(slots ? [text('continueGame')] : []), text('newGame'), ...(more ? [text('language')] : [])], t.menuY)
     begin(t.menuY)
     if (slots) {
       const none = e.label()
       if (!c.sample) { for (let s = 0; s < slots; s++) { e.op('HAS_SAVE', s); if (s) e.op('OR') } e.op('JZ', none) }
-      e.op('CHOICE_ADD', e.line(t.continueGame), 0); e.place(none)
+      e.op('CHOICE_ADD', e.line(text('continueGame')), 0); e.place(none)
     }
-    e.op('CHOICE_ADD', e.line(t.newGame), 1)
+    e.op('CHOICE_ADD', e.line(text('newGame')), 1)
+    if (more) e.op('CHOICE_ADD', e.line(text('language')), 2)
     e.op('CHOICE_SHOW', 0, 1); e.op('STORE', v); e.op('LOAD', v); e.op('JZ', load)
+    if (more) { e.op('LOAD', v); e.op('PUSH', 2); e.op('EQ'); e.op('JZ', fresh); languageMenu(e, Math.min(t.menuY, 20 - menuSize(0, e.languages.length).height)); e.op('JMP', again) }
+    e.place(fresh)
     e.op('HIDE_BOX'); if (t.music) e.op('MUSIC', NONE, 30)
     e.op('FADE', 0, 0, 16); e.op('PICTURE', NONE); e.op('FADE', 1, 0, 0); e.op('GOTO', c.start)
     e.place(load)
     if (slots === 1) restore(0)
     else if (slots) {
-      const names = Array.from({ length: slots }, (_, s) => `${t.slot} ${s + 1}`)
+      const names = Array.from({ length: slots }, (_, s) => text('slot', ` ${s + 1}`))
       const y = Math.min(t.menuY, 20 - menuSize(0, slots + 1).height) // a longer list moves up
-      e.menu([...names, t.back], y); begin(y)
+      e.menu([...names, text('back')], y); begin(y)
       names.forEach((n, s) => { const none = e.label(); e.op('HAS_SAVE', s); e.op('JZ', none); e.op('CHOICE_ADD', e.line(n), s); e.place(none) })
-      e.op('CHOICE_ADD', e.line(t.back), slots); e.op('CHOICE_SHOW', 0, slots); e.op('STORE', v)
+      e.op('CHOICE_ADD', e.line(text('back')), slots); e.op('CHOICE_SHOW', 0, slots); e.op('STORE', v)
       names.forEach((_, s) => { const next = e.label(); e.op('LOAD', v); e.op('PUSH', s); e.op('EQ'); e.op('JZ', next); restore(s); e.place(next) })
       e.op('JMP', menu)
     }
   } }
 
-export const COMMANDS = new Map([...DEFS, TITLE].map((d) => [d.type, d]))
+/** The question at the very first start. */
+const FIRST: CommandDef = { type: 'firstLanguage', label: 'Language', group: 'Scene', fields: [], summary: () => 'Language',
+  compile(c, e) { const go = e.label(); e.op('HAS_LANGUAGE'); e.op('NOT'); e.op('JZ', go); languageMenu(e, 6); e.place(go); e.op('GOTO', c.start) } }
+
+export const COMMANDS = new Map([...DEFS, TITLE, FIRST].map((d) => [d.type, d]))
 export const COMMAND_LIST: readonly CommandDef[] = DEFS
 
 export interface ChildList { label: string; commands: Command[]; path: (string | number)[] }

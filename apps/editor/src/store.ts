@@ -5,8 +5,8 @@ import runtimeUrl from '@reverie/core/runtime/runtime.bin?url'
 import { backend } from './backend.ts'
 
 setAutoFreeze(true)
-export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'ui' | 'settings' | 'build'
-export interface Selection { scene?: string; map?: string; object?: string; page?: string; character?: string; asset?: string; command?: string }
+export type Tab = 'story' | 'maps' | 'characters' | 'assets' | 'audio' | 'variables' | 'ui' | 'languages' | 'settings' | 'build'
+export interface Selection { scene?: string; map?: string; object?: string; page?: string; character?: string; asset?: string; command?: string; language?: string }
 export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: number; y?: number; token: number
   /** From a test setup; otherwise the test values of the Variables tab apply. */
   setup?: TestSetup }
@@ -16,6 +16,8 @@ export interface State {
   result: CompileResult | null; building: boolean
   /** Variable values forced when testing and when previewing world states. */
   overrides: Record<string, number>
+  /** Language id the preview starts in; '' = what the player chose, '-' = the original. */
+  language: string
   /** Commands the preview has executed since the project was opened. */
   ran: Set<string>
   play: PlayTarget | null; running: string | undefined; message: { text: string; error: boolean } | null
@@ -23,7 +25,7 @@ export interface State {
 }
 
 let state: State = {
-  project: null, path: '', tab: 'story', storyView: 'list', sel: {}, saveState: 'saved', result: null, building: false, overrides: {}, ran: new Set(),
+  project: null, path: '', tab: 'story', storyView: 'list', sel: {}, saveState: 'saved', result: null, building: false, overrides: {}, language: '', ran: new Set(),
   play: null, running: undefined, message: null, clipboard: null, canUndo: false, canRedo: false,
 }
 const listeners = new Set<() => void>()
@@ -99,7 +101,7 @@ export async function openProject(path: string, createNamed?: string) {
   const project = await loadProject(f)
   fs = f; past = []; future = []; assetBytes.clear(); cache.clear()
   snapshot = await saveProject({ ...f, write: async () => {} }, project) // baseline without touching disk
-  set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, ran: new Set(), play: null, result: null, canUndo: false, canRedo: false })
+  set({ project, path, tab: 'story', sel: { scene: project.meta.startScene, map: project.maps[0]?.id, character: project.characters[0]?.id, asset: project.assets[0]?.id }, saveState: 'saved', overrides: {}, language: '', ran: new Set(), play: null, result: null, canUndo: false, canRedo: false })
   scheduleCompile()
 }
 export async function closeProject() { await save(); if (state.saveState !== 'failed') set({ project: null, play: null, result: null }) }
@@ -107,6 +109,8 @@ export async function closeProject() { await save(); if (state.saveState !== 'fa
 // --- Building ---------------------------------------------------------------
 let compileTimer = 0, compileRun = 0
 function scheduleCompile() { clearTimeout(compileTimer); compileTimer = window.setTimeout(() => void check(), 350) }
+/** Writes a file into the project folder and returns its name. */
+export async function writeFile(path: string, text: string) { await fs!.write(path, new TextEncoder().encode(text)) }
 export const compileNow = (extra: Partial<CompileOptions> = {}) => compile(state.project!, { readAsset, cache, ...extra })
 async function check() {
   const run = ++compileRun
@@ -136,12 +140,13 @@ export const playSetup = (t: TestSetup) => play({ ...t.place, setup: t })
 
 // --- Navigation -------------------------------------------------------------
 export function goTo(at: Location) {
-  const tab: Record<Location['kind'], Tab> = { project: 'settings', scene: 'story', map: 'maps', character: 'characters', asset: 'assets', variable: 'variables', ui: 'ui' }
+  const tab: Record<Location['kind'], Tab> = { project: 'settings', scene: 'story', map: 'maps', character: 'characters', asset: 'assets', variable: 'variables', ui: 'ui', language: 'languages' }
   const s: Selection = { command: at.command }
   if (at.kind === 'scene') s.scene = at.id
   if (at.kind === 'map') { s.map = at.id; s.object = at.object; s.page = at.page }
   if (at.kind === 'character') s.character = at.id
   if (at.kind === 'asset') s.asset = at.id
+  if (at.kind === 'language') s.language = at.id
   if (at.kind === 'asset' && ['music', 'sound'].includes(findAsset(state.project!, at.id)?.kind ?? '')) tab.asset = 'audio'
   set({ ...(at.kind === 'scene' ? { storyView: 'list' as const } : {}), tab: tab[at.kind], sel: { ...state.sel, ...s } })
 }

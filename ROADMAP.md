@@ -18,7 +18,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 4. Node editor for logic, producing the same IR
 5. ~~Remaining commands~~ done, except parallel events
 6. Debugging: ~~test setups, execution history, tried commands~~ done; list of variable uses is missing
-7. Localisation: string ids, CSV export and import
+7. ~~Localisation: string ids, CSV export and import~~ done
 
 ## 4. Production features
 

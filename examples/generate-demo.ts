@@ -8,6 +8,8 @@ import { encodePng } from '../packages/core/src/image.ts'
 import { nodeFS } from '../packages/core/src/node.ts'
 import { saveProject } from '../packages/core/src/project-io.ts'
 import { COMMANDS } from '../packages/core/src/commands.ts'
+import { SWEDISH } from './demo-sv.ts'
+import { collectTexts } from '../packages/core/src/languages.ts'
 import { DEFAULT_THEME, DEFAULT_UI, LAYERS, PROJECT_VERSION, type Command, type Direction, type Expr, type GameMap, type MapObject, type ObjectPage, type Project, type Trigger } from '../packages/core/src/model.ts'
 
 const root = fileURLToPath(new URL('./last-tram', import.meta.url))
@@ -353,7 +355,7 @@ const scenes = [
 
 const flag = (id: string, name: string) => ({ id, name, kind: 'flag' as const, initial: 0 })
 const project: Project = {
-  meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: { ...DEFAULT_UI, menu: 'center' }, title: { picture: 'empty_street', music: null, heading: 'The Last Tram', headingSize: 2, headingY: 3, menuY: 12, newGame: 'Begin', continueGame: 'Continue', slot: 'Save', back: 'Back' }, reading: { skip: 'read', auto: 'select', autoDelay: 60, history: 'l' }, saves: { slots: 1 }, menuScene: 'menu' },
+  meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: { ...DEFAULT_UI, menu: 'center' }, title: { picture: 'empty_street', music: null, heading: 'The Last Tram', headingSize: 2, headingY: 3, menuY: 12, newGame: 'Begin', continueGame: 'Continue', slot: 'Save', back: 'Back', language: 'Language' }, language: 'English', askLanguage: false, reading: { skip: 'read', auto: 'select', autoDelay: 60, history: 'l' }, saves: { slots: 1 }, menuScene: 'menu' },
   variables: [
     flag('kept_photo', 'Kept the photograph (hidden)'), flag('talked_to_mira', 'Talked to Mira'), flag('mira_knows', 'Told Mira about the photograph'), flag('power_on', 'Power restored'),
     flag('switch_left', 'Left switch up'), flag('switch_middle', 'Middle switch up'), flag('switch_right', 'Right switch up'), flag('saw_street', 'Has been outside'), flag('saw_rails', 'Heard the rails'),
@@ -368,7 +370,7 @@ const project: Project = {
     { id: 'photograph', name: 'Talking to Mira with the photograph', place: { kind: 'scene', id: 'mira_talk' }, values: { kept_photo: 1 }, emptySaves: false },
     { id: 'tram_stop', name: 'Tram stop, everything known', place: { kind: 'scene', id: 'ake_talk' }, values: { kept_photo: 1, mira_knows: 1 }, emptySaves: false },
   ],
-  graph: {}, scenes, maps: [apartment, hallway, street],
+  graph: {}, languages: [{ id: 'sv', name: 'Svenska', texts: {} }], scenes, maps: [apartment, hallway, street],
   assets: [
     ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239 })),
     ...['mira_neutral', 'mira_worried', 'mira_smile', 'ake_neutral', 'ake_smile'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sprite' as const, dither: false })),
@@ -378,6 +380,8 @@ const project: Project = {
     ...Object.entries(SOUNDS).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.wav`, kind: 'sound' as const, volume: 80 })),
   ],
 }
+const swedish = project.languages[0]!
+for (const t of collectTexts(project)) { const text = SWEDISH[t.source]; if (!text) throw new Error(`No Swedish text for: ${t.source}`); swedish.texts[t.key] = { source: t.source, text } }
 for (const m of project.maps) for (const l of LAYERS) if (m.layers[l].length !== m.height) throw new Error(m.id)
 for (const [id, m] of Object.entries(MUSIC)) await fs.write(`assets/${id}.xm`, m.data)
 for (const [id, m] of Object.entries(SOUNDS)) await fs.write(`assets/${id}.wav`, m.data)

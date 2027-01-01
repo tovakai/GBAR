@@ -1,0 +1,302 @@
+{
+  "id": "sv",
+  "name": "Svenska",
+  "texts": {
+    "title/heading": {
+      "source": "The Last Tram",
+      "text": "Sista vagnen"
+    },
+    "title/newGame": {
+      "source": "Begin",
+      "text": "Börja"
+    },
+    "title/continueGame": {
+      "source": "Continue",
+      "text": "Fortsätt"
+    },
+    "title/language": {
+      "source": "Language",
+      "text": "Språk"
+    },
+    "character/mira": {
+      "source": "Mira",
+      "text": "Mira"
+    },
+    "character/ake": {
+      "source": "Åke",
+      "text": "Åke"
+    },
+    "d0095/0": {
+      "source": "Back",
+      "text": "Tillbaka"
+    },
+    "d0095/1": {
+      "source": "Save",
+      "text": "Spara"
+    },
+    "d0095/2": {
+      "source": "Return to the last save",
+      "text": "Gå till det senast sparade"
+    },
+    "d0090": {
+      "source": "You can close your eyes now.",
+      "text": "Du kan blunda nu."
+    },
+    "d0091": {
+      "source": "Nothing was written down. This cartridge cannot save.",
+      "text": "Ingenting skrevs ner. Den här kassetten kan inte spara."
+    },
+    "d0093": {
+      "source": "There is nothing to return to.",
+      "text": "Det finns inget att återvända till."
+    },
+    "d0101": {
+      "source": "The clock had stopped three hours ago.{pause 30} Again.",
+      "text": "Klockan hade stannat för tre timmar sedan.{pause 30} Igen."
+    },
+    "d0102": {
+      "source": "The clock had stopped three hours ago.",
+      "text": "Klockan hade stannat för tre timmar sedan."
+    },
+    "d0104": {
+      "source": "I only noticed when the silence woke me.",
+      "text": "Jag märkte det först när tystnaden väckte mig."
+    },
+    "d0106": {
+      "source": "You're still awake?",
+      "text": "Är du vaken än?"
+    },
+    "d0107": {
+      "source": "The power is out in the whole building. Come find me in the hallway, okay?",
+      "text": "Strömmen är borta i hela huset. Kom och möt mig i korridoren, okej?"
+    },
+    "d0111": {
+      "source": "Mira moved away {color accent}four years ago{color text}.",
+      "text": "Mira flyttade härifrån {color accent}för fyra år sedan{color text}."
+    },
+    "d0120": {
+      "source": "Light. Far down the hall, a lock lets go.",
+      "text": "Ljus. Långt bort i korridoren släpper ett lås."
+    },
+    "d0121": {
+      "source": "Mira is not in the hallway anymore.",
+      "text": "Mira är inte kvar i korridoren."
+    },
+    "d0129": {
+      "source": "There you are. Did you hear that? The tram.",
+      "text": "Där är du. Hörde du? Spårvagnen."
+    },
+    "d0130": {
+      "source": "There has been no tram on this street since we were children.",
+      "text": "Det har inte gått någon spårvagn på den här gatan sedan vi var barn."
+    },
+    "d0138/0": {
+      "source": "\"You're not really here.\"",
+      "text": "\"Du är inte här på riktigt.\""
+    },
+    "d0138/1": {
+      "source": "\"Let's fix the lights.\"",
+      "text": "\"Vi lagar ljuset.\""
+    },
+    "d0138/2": {
+      "source": "\"I kept our photograph.\"",
+      "text": "\"Jag behöll vårt foto.\""
+    },
+    "d0131": {
+      "source": "No.{pause 40} But you came out anyway.",
+      "text": "Nej.{pause 40} Men du kom ut ändå."
+    },
+    "d0133": {
+      "source": "Practical. As always.",
+      "text": "Praktisk. Som alltid."
+    },
+    "d0135": {
+      "source": "Then hold on to it. Åke will ask.",
+      "text": "Håll hårt i det då. Åke kommer att fråga."
+    },
+    "d0139": {
+      "source": "The fuse box is by the wall. Three switches. Look at the picture if you forget.",
+      "text": "Proppskåpet sitter vid väggen. Tre brytare. Titta på bilden om du glömmer."
+    },
+    "d0144": {
+      "source": "The tram is simply there, as if the street had always been drawn around it.",
+      "text": "Vagnen bara står där, som om gatan alltid hade ritats runt den."
+    },
+    "d0146": {
+      "source": "Line zero. Last departure. You're expected.",
+      "text": "Linje noll. Sista avgången. Du är väntad."
+    },
+    "d0151/0": {
+      "source": "Board the tram",
+      "text": "Stig ombord"
+    },
+    "d0151/1": {
+      "source": "Show him the photograph",
+      "text": "Visa honom fotot"
+    },
+    "d0151/2": {
+      "source": "Not yet",
+      "text": "Inte än"
+    },
+    "d0149": {
+      "source": "It is always five past three. Take your time.",
+      "text": "Klockan är alltid fem över tre. Ta den tid du behöver."
+    },
+    "d0152": {
+      "source": "Mind the step.",
+      "text": "Se upp för trappsteget."
+    },
+    "d0159": {
+      "source": "In the morning there were no tracks in the snow, and no one to look for them.",
+      "text": "På morgonen fanns inga spår i snön, och ingen som letade efter dem."
+    },
+    "d0163": {
+      "source": "{color accent}ENDING 1 – Line Zero",
+      "text": "{color accent}SLUT 1 – Linje noll"
+    },
+    "d0165": {
+      "source": "Hm. Two passengers in this one.{pause 30} Then you already travelled.",
+      "text": "Hm. Två resenärer på den här.{pause 30} Då har du redan åkt."
+    },
+    "d0171": {
+      "source": "Footprints. Two pairs, leading away from the stop.",
+      "text": "Fotspår. Två par, som leder bort från hållplatsen."
+    },
+    "d0172": {
+      "source": "Upstairs a clock begins to strike seven.",
+      "text": "En trappa upp börjar en klocka slå sju."
+    },
+    "d0176": {
+      "source": "{color accent}ENDING 2 – Five Past Seven",
+      "text": "{color accent}SLUT 2 – Fem över sju"
+    },
+    "d0003": {
+      "source": "The clock stopped at five past three.\nIt has been five past three for hours.",
+      "text": "Klockan stannade fem över tre.\nDen har varit fem över tre i timmar."
+    },
+    "d0006": {
+      "source": "It is ticking now.{pause 40} Backwards.",
+      "text": "Nu tickar den.{pause 40} Baklänges."
+    },
+    "d0008": {
+      "source": "A photograph of Mira and me, by the fuse box. Three switches behind us.",
+      "text": "Ett foto av Mira och mig vid proppskåpet. Tre brytare bakom oss."
+    },
+    "d0009": {
+      "source": "Left one up. Middle one {color accent}down{color text}. Right one up.",
+      "text": "Vänstra upp. Mittersta {color accent}ner{color text}. Högra upp."
+    },
+    "d0013/0": {
+      "source": "Take the photograph",
+      "text": "Ta fotot"
+    },
+    "d0013/1": {
+      "source": "Leave it",
+      "text": "Låt det hänga"
+    },
+    "d0011": {
+      "source": "I slip it into my pocket. The frame stays full, somehow.",
+      "text": "Jag stoppar det i fickan. Ramen är ändå inte tom."
+    },
+    "d0012": {
+      "source": "Some things belong on a wall.",
+      "text": "Vissa saker hör hemma på en vägg."
+    },
+    "d0016": {
+      "source": "I am alone in the photograph.",
+      "text": "Jag är ensam på fotot."
+    },
+    "d0017": {
+      "source": "The one in my pocket still has both of us.",
+      "text": "På det i fickan är vi fortfarande två."
+    },
+    "d0020": {
+      "source": "Snow over Södra Ängby. No footprints anywhere.",
+      "text": "Snö över Södra Ängby. Inga fotspår någonstans."
+    },
+    "d0023": {
+      "source": "I do not look at the window.",
+      "text": "Jag tittar inte på fönstret."
+    },
+    "d0025": {
+      "source": "Timetables. Every book is a timetable.",
+      "text": "Tidtabeller. Varenda bok är en tidtabell."
+    },
+    "d0027": {
+      "source": "Still warm. I was sure I had not slept.",
+      "text": "Fortfarande varm. Jag var säker på att jag inte hade sovit."
+    },
+    "d0029": {
+      "source": "Two cups. One is still full.",
+      "text": "Två koppar. En är fortfarande full."
+    },
+    "d0031": {
+      "source": "Packed.{pause 30} I do not remember packing.",
+      "text": "Packad.{pause 30} Jag minns inte att jag har packat."
+    },
+    "d0033": {
+      "source": "I have checked it {suitcase_looks} times. It gets lighter.",
+      "text": "Jag har tittat {suitcase_looks} gånger. Den blir lättare."
+    },
+    "d0040": {
+      "source": "Click. Up.",
+      "text": "Klick. Upp."
+    },
+    "d0041": {
+      "source": "Click. Down.",
+      "text": "Klick. Ner."
+    },
+    "d0045": {
+      "source": "The switches hum. Better leave them alone.",
+      "text": "Brytarna surrar. Bäst att låta dem vara."
+    },
+    "d0049": {
+      "source": "Click. Up.",
+      "text": "Klick. Upp."
+    },
+    "d0050": {
+      "source": "Click. Down.",
+      "text": "Klick. Ner."
+    },
+    "d0054": {
+      "source": "The switches hum. Better leave them alone.",
+      "text": "Brytarna surrar. Bäst att låta dem vara."
+    },
+    "d0058": {
+      "source": "Click. Up.",
+      "text": "Klick. Upp."
+    },
+    "d0059": {
+      "source": "Click. Down.",
+      "text": "Klick. Ner."
+    },
+    "d0063": {
+      "source": "The switches hum. Better leave them alone.",
+      "text": "Brytarna surrar. Bäst att låta dem vara."
+    },
+    "d0065": {
+      "source": "The lock is electric, and the power is out.",
+      "text": "Låset är elektriskt, och strömmen är borta."
+    },
+    "d0071": {
+      "source": "Left, middle, right. You always forget the middle one.",
+      "text": "Vänster, mitten, höger. Du glömmer alltid den i mitten."
+    },
+    "d0088": {
+      "source": "Outside. The cold feels like someone else's.",
+      "text": "Ute. Kylan känns som någon annans."
+    },
+    "d0078": {
+      "source": "Line 0. Last departure 03:05.",
+      "text": "Linje 0. Sista avgång 03.05."
+    },
+    "d0080": {
+      "source": "Somebody has carved two names here. Snow covers one of them.",
+      "text": "Någon har ristat in två namn här. Snö täcker det ena."
+    },
+    "d0083": {
+      "source": "The rails are singing. Something is close.",
+      "text": "Rälsen sjunger. Något är nära."
+    }
+  }
+}

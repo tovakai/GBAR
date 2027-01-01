@@ -74,6 +74,7 @@ int choice_busy(void);
 int choice_locked(void);
 u32 history_mark(void);
 void history_rewind(u32 mark);
+void history_clear(void);
 int choice_result(void);
 
 /* video.c */
@@ -145,6 +146,8 @@ void sv_put(u32 v);
 u32 sv_get(void);
 u32 key_of(u32 kind, u32 id);   /* 0 for NONE */
 u16 key_find(u32 kind, u32 key); /* NONE if this build lacks it */
+extern u8 language, language_known;
+void language_set(u32 n);
 /* Which texts the player has finished, kept across games. */
 void read_boot(void);
 int read_get(u16 text);

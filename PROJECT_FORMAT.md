@@ -1,13 +1,14 @@
-# Project format, version 7
+# Project format, version 8
 
 A project is a folder of JSON, PNG, XM, MOD and WAV files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
 
 ```
-project.json          name, cartridge title, start scene, player, text, theme, interface layout (`ui`), title screen (`title` or null), `reading`, save slots, START menu scene
+project.json          name, cartridge title, start scene, player, text, theme, interface layout (`ui`), title screen (`title` or null), `reading`, `language`, `askLanguage`, save slots, START menu scene
 variables.json        list of variables
 assets.json           list of graphics, music and sounds with their settings
 tests.json            test setups: start place and variable values, not part of the game
+languages/<id>.json   translations: text key -> original it was made from, and translated text
 story-graph.json      positions of graph boxes that were moved
 assets/*.png          source images
 assets/*.xm|mod|wav   music and sounds; source files are never modified by the engine
@@ -57,6 +58,8 @@ are variations: cells replaced while their condition holds, later ones on top.
 - 5: `tests.json`.
 - 6: `ui` and `title` in `project.json`, command `caption`.
 - 7: `reading` in `project.json`: what B skips, buttons for the dialogue history and auto-advance.
+- 8: `languages/`, `language` and `askLanguage` in `project.json`, command `chooseLanguage`. Text keys: command id for
+  dialogue and large text, `<command id>/<n>` for answers, `character/<id>`, `title/<field>`.
 
 `project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
 back on the next save. Newer versions are refused. Any change to stored data needs a version step.

@@ -1,6 +1,6 @@
 {
   "format": "reverie-project",
-  "version": 7,
+  "version": 8,
   "id": "last_tram",
   "name": "The Last Tram",
   "romTitle": "LAST TRAM",
@@ -45,8 +45,11 @@
     "newGame": "Begin",
     "continueGame": "Continue",
     "slot": "Save",
-    "back": "Back"
+    "back": "Back",
+    "language": "Language"
   },
+  "language": "English",
+  "askLanguage": false,
   "reading": {
     "skip": "read",
     "auto": "select",

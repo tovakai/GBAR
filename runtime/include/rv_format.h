@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 6
+#define RV_FORMAT_VERSION 7
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -38,6 +38,9 @@ typedef struct {
     u32 o_songs;     /* u32[n]: offset of a song stream */
     u32 o_sounds;    /* RvSound[n] */
     u32 o_samples;   /* RvSample[] */
+    u32 o_languages; /* u32[n]: keys; o_strings has one table of n_strings after another */
+    u8 n_languages, language; /* language: always start with this one, 0xFF = the player's */
+    u16 pad2;
 } RvHeader;
 
 /* Signed 8-bit mono. Loops run from `loop` to the end; RV_NONE32 = play once. */
@@ -183,6 +186,8 @@ enum {
     OP_SKIP_ENTER,   /* the map just loaded does not run its arrival events */
     OP_CAPTION,      /* u16 string, u8 tile row, u8 size 1 or 2: large centred text */
     OP_MENU_AT,      /* u8 tile row of the menu being built, u8 1 = START confirms and opens no menu */
+    OP_LANGUAGE,     /* pops the number of the language to use from now on */
+    OP_HAS_LANGUAGE, /* pushes 1 if the language was chosen before */
     OP_COUNT
 };
 enum { SAY_APPEND = 1, SAY_NO_WAIT = 2 };

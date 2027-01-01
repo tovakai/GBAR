@@ -51,6 +51,10 @@ by the compiler. Drawing text from fast memory reduced dropped frames in the dem
 everything, only text read before (remembered on the cartridge) or nothing; auto-advance. Compared with mGBA, including
 the contents of save memory; the history drops no frames in its test.
 
+**Languages (milestone 3).** Up to six per game. Translating in the editor or through a CSV file; missing, outdated and
+faulty translations are listed; the player's choice is kept on the cartridge. The demo is also in Swedish. Tested: a
+translated game draws the same pictures in mGBA as a game written in that language.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -70,6 +74,9 @@ back with a second *Change map*, since the previous place is not remembered. Par
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
   choice options always. The screenplay view has no stage.
+- The font covers Western European languages; others need the custom fonts that are still missing. CSV files are tested
+  with files in the form spreadsheet programs write, not with those programs. Pictures and sounds are the same in all
+  languages. The stage and the Interface tab show the original language.
 - Read marks are lost when any text of the game changes, and are written up to 5 seconds late. Switching *only read text* on
   or off moves the save slots, so existing saves are lost. Auto-advance shows its mark only when a text is complete.
 - The title screen has one menu with fixed entries. B does not go back in menus. Large text is one line.
@@ -80,7 +87,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 7 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 8 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -98,4 +105,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 ## Next
 
 1. Test the demo, including saving and sound, on a flash cartridge.
-2. Localisation; fonts and the rest of the UI designer; node editor for logic.
+2. Fonts and the rest of the UI designer; node editor for logic.

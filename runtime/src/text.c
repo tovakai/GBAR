@@ -181,7 +181,7 @@ static void map_win(Win *w, int show) {
 static const u8 *string(u16 id) {
     static const u8 empty[1] = {0};
     if (id >= hdr->n_strings) { rv_debug.error = ERR_BAD_REF; return empty; }
-    return at(table(hdr->o_strings, id));
+    return at(table(hdr->o_strings, (u32)language * hdr->n_strings + id));
 }
 
 static u8 format_int(s32 v, u8 *out) {
@@ -455,6 +455,9 @@ static void history_add(u16 who, u16 str) {
 }
 u32 history_mark(void) { return h_total; }
 void history_rewind(u32 mark) { if (mark < h_total) h_total = mark > h_low ? mark : h_low; }
+
+/* After a change of language: line counts and values belong to the old text. */
+void history_clear(void) { h_low = h_total; }
 
 static void side_lines(const Win *w) {
     s32 r = w->tw * 8 - 1, h = w->th * 8;

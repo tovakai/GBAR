@@ -1,6 +1,6 @@
 /** Quick preview: the game runtime compiled to WebAssembly, in a canvas. */
 import { useEffect, useRef, useState } from 'react'
-import { COMMANDS, History, KEY, RUNTIME_ERRORS, Simulator, commandAt, commandPlaces, slug, type CommandPlace, type CompileResult, type HistoryEntry, type TestSetup } from '@reverie/core'
+import { COMMANDS, History, KEY, RUNTIME_ERRORS, Simulator, commandAt, commandPlaces, slug, type CommandPlace, type CompileResult, type HistoryEntry, type Project, type TestSetup } from '@reverie/core'
 import wasmUrl from '@reverie/core/runtime/runtime.wasm?url'
 import { StageView } from './stage.tsx'
 import { Speaker } from './audio.ts'
@@ -23,11 +23,12 @@ export async function selfTest(): Promise<string> {
 }
 
 /** Save memory of the preview, kept while the editor is open, per project. */
+const languageNumber = (p: Project) => { const l = get().language, i = p.languages.findIndex((x) => x.id === l); return l === '-' ? 0 : i < 0 ? undefined : i + 1 }
 const cartridges = new Map<string, Uint8Array>()
 
 export function Preview() {
   const path = useStore((s) => s.path)
-  const target = useStore((s) => s.play), p = useProject(), composing = useStore((s) => (s.tab === 'story' && s.storyView === 'list' ? s.sel.scene : undefined))
+  const language = useStore((s) => s.language), target = useStore((s) => s.play), p = useProject(), composing = useStore((s) => (s.tab === 'story' && s.storyView === 'list' ? s.sel.scene : undefined))
   const canvas = useRef<HTMLCanvasElement>(null), held = useRef(0), pressed = useRef(0), pausedRef = useRef(false), stepOnce = useRef(false), erased = useRef(false), sim = useRef<Simulator | null>(null)
   const [muted, setMuted] = useState(() => localStorage.getItem('reverie.muted') === '1'), volume = useRef(1)
   volume.current = muted ? 0 : 1
@@ -43,7 +44,7 @@ export function Preview() {
     const start = async () => {
       const map = target.kind === 'map' ? { map: target.id!, x: target.x ?? 0, y: target.y ?? 0 } : undefined
       const overrides = target.setup?.values ?? get().overrides
-      built = await compileNow({ startScene: target.kind === 'scene' ? target.id : undefined, startMap: map, overrides })
+      built = await compileNow({ startScene: target.kind === 'scene' ? target.id : undefined, startMap: map, overrides, language: languageNumber(p) })
       if (stop) return
       set({ result: built })
       if (!built.pack) { notify('The game has errors; see Build and Test.', true); set({ play: null, tab: 'build' }); return }
@@ -91,7 +92,7 @@ export function Preview() {
   if (!target) return <section className="preview idle"><button type="button" className="primary" onClick={() => play({ kind: 'start' })}>▶ Play from start</button></section>
   const names = target.kind === 'scene' ? p.scenes.find((s) => s.id === target.id)?.name : target.kind === 'map' ? p.maps.find((m) => m.id === target.id)?.name : 'start'
   return <section className="preview">
-    <header><b>Preview</b> <span className="hint">from {target.setup?.name ?? names} · simulation</span></header>
+    <header><b>Preview</b> <span className="hint">from {target.setup?.name ?? names} · simulation</span>{p.languages.length > 0 && <select aria-label="Language of the preview" value={language} onChange={(e) => { set({ language: e.target.value }); play({ ...target }) }}><option value="">Language: as chosen in the game</option><option value="-">{p.meta.language}</option>{p.languages.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}</header>
     <canvas ref={canvas} data-testid="screen" width={240} height={160} tabIndex={0} onClick={(e) => e.currentTarget.focus()}
       onKeyDown={(e) => { const k = KEYS[e.code]; if (k) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { held.current |= k; pressed.current |= k } } }} onKeyUp={(e) => { const k = KEYS[e.code]; if (k) held.current &= ~k }} onBlur={() => { held.current = 0 }} />
     <div className="toolbar"><button type="button" onClick={() => play({ ...target })}>Restart</button><button type="button" className={paused ? 'on' : ''} onClick={() => setPaused(!paused)}>{paused ? 'Resume' : 'Pause'}</button><button type="button" disabled={!paused} onClick={() => { stepOnce.current = true }}>Step</button><button type="button" onClick={() => set({ play: null })}>Stop</button><button type="button" className={muted ? 'on' : ''} aria-pressed={muted} onClick={() => { localStorage.setItem('reverie.muted', muted ? '0' : '1'); setMuted(!muted) }}>Mute</button><button type="button" title="Save this place and these values as a test setup" onClick={keep}>Keep as setup</button><button type="button" className="push" title="Forget saved games and kept variables in the preview, then restart" onClick={() => { erased.current = true; cartridges.delete(path); play({ ...target }) }}>Erase saves</button></div>

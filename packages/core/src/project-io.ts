@@ -1,4 +1,4 @@
-import { DEFAULT_UI, OLD_READING, PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
+import { DEFAULT_UI, type Language, OLD_READING, PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
 
 /** Minimal storage interface. Implemented by Node, Tauri and the dev server.
  *  Paths are relative to the project folder and always use '/'. */
@@ -45,10 +45,12 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   5(files) { Object.assign(files.get('project.json')!, { ui: structuredClone(DEFAULT_UI), title: null }) },
   // 7: skipping, auto-advance and dialogue history
   6(files) { Object.assign(files.get('project.json')!, { reading: { ...OLD_READING } }) },
+  // 8: translations in languages/
+  7(files) { const m = files.get('project.json')!; Object.assign(m, { language: 'English', askLanguage: true }); if (m.title) m.title.language = 'Language' },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/
-const DIRS = ['characters', 'scenes', 'maps'] as const
+const DIRS = ['characters', 'scenes', 'maps', 'languages'] as const
 
 export async function loadProject(fs: ProjectFS): Promise<Project> {
   const files = new Map<string, Json>()
@@ -77,7 +79,7 @@ export async function loadProject(fs: ProjectFS): Promise<Project> {
   })
   return {
     meta, variables: files.get('variables.json') as unknown as Variable[], assets: files.get('assets.json') as unknown as Asset[],
-    characters: all<Character>('characters'), scenes: all<Scene>('scenes'), maps: all<GameMap>('maps'),
+    characters: all<Character>('characters'), scenes: all<Scene>('scenes'), maps: all<GameMap>('maps'), languages: all<Language>('languages'),
     tests: files.get('tests.json') as unknown as Project['tests'],
     graph: files.get('story-graph.json') as Project['graph'],
   }

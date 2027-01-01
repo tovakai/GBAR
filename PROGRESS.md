@@ -129,6 +129,12 @@ Variables, characters, pictures and audio list every place where they are used, 
 menu; before, it could run over the edge after any command in between. Tested: fixed cases, also in mGBA; 1,000 random
 scenes in the simulator without a letter on the frame.
 
+**Animated tiles.** Blocks of a tileset run through up to 16 pictures wherever a map, a variation or *Change tile* uses them;
+several blocks can move as one. Under Assets the pictures are picked from the image and move at once; the map editor marks
+such blocks. *Moving colours and tiles* (before: Colour cycling) changes speed and direction. Tested against mGBA: order and
+timing, walking, saved games, returning from a picture, and 128 animated tiles with rain and waves (26/68 lines, no
+dropped frames); 60 random conversions show exactly the pictures of the image.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -144,6 +150,8 @@ back with a second *Change map*, since the previous place is not remembered.
   fine (author's report, 2027-01-01). The "If saving failed" branch (no save memory) has no automated test.
 - On a flash cartridge, by eye: the snow at the tram stop looks right and saves survive a restart (author's report,
   2027-01-01).
+- The demo with continued text and animated tiles (pack format 15) runs well on the flash cartridge (author's report,
+  2027-01-01). Only the demo was looked at, not the limits.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
@@ -163,7 +171,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 15 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 16 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -171,6 +179,8 @@ back with a second *Change map*, since the previous place is not remembered.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Where ways with texts of different length meet, continued text may break its lines a little early, and the composer's stage
   can show it differently. After a label, a called scene or the start of a loop it starts on a new page (with a warning).
+- Animated tiles always move together from the moment the map appears; they cannot be started one by one. The map editor
+  itself shows only their first picture.
 - The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
   fifth character can go unreported; the preview then shows the runtime error. The limit for one line has been compared
   with mGBA, not with a console.
@@ -188,7 +198,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Animated tiles and layered expressions.
+1. Layered expressions.
 2. Compile in a worker, virtual lists.
 
 Postponed: packaging (AUR), author guide.

@@ -37,6 +37,7 @@ function MapEditor({ m }: { m: GameMap }) {
   const img = useImage(findAsset(p, m.tileset)?.file), sheet = useMemo(() => (img ? toCanvas(img) : null), [img])
   const get = (v: string) => overrides[v] ?? p.variables.find((x) => x.id === v)?.initial ?? 0
   const sheets = p.assets.filter((a) => a.kind === 'sheet'), sprites = useCanvases(sheets.map((a) => a.file))
+  const set0 = findAsset(p, m.tileset), moving = useMemo(() => (set0?.kind === 'tileset' ? (set0.animations ?? []).flatMap((a) => a.blocks.slice(0, 1).flatMap((b) => Array.from({ length: a.width * a.height }, (_, i) => b + (i % a.width) + Math.floor(i / a.width) * (img ? Math.floor(img.width / 16) : 1)))) : []), [set0, img])
   const view = resolve(m, get, patch), cols = img ? Math.floor(img.width / 16) : 1
   const change = (fn: (m: GameMap, p: Project) => void, merge = '') => edit((d) => { const x = findMap(d, m.id); if (x) fn(x, d) }, merge)
 
@@ -149,7 +150,7 @@ function MapEditor({ m }: { m: GameMap }) {
       </div>
       <aside className="mapside">
         {tool === 'object' && object ? <ObjectPanel m={m} o={object} change={change} /> : <>
-          {sheet && img && <TilePicker sheet={sheet} cols={cols} rows={Math.floor(img.height / 16)} tile={tile} onPick={(t) => { setTile(t); if (tool !== 'fill' && tool !== 'rect') setTool('paint') }} />}
+          {sheet && img && <TilePicker sheet={sheet} cols={cols} rows={Math.floor(img.height / 16)} tile={tile} moving={moving} onPick={(t) => { setTile(t); if (tool !== 'fill' && tool !== 'rect') setTool('paint') }} />}
           {!sheet && <p className="note warning">Choose a tileset below to start painting.</p>}
           <MapSettings m={m} change={change} />
           <Variations m={m} change={change} patch={patch} setPatch={setPatch} />
@@ -162,10 +163,11 @@ function MapEditor({ m }: { m: GameMap }) {
 }
 type Change = (fn: (m: GameMap, p: Project) => void, merge?: string) => void
 
-export function TilePicker({ sheet, cols, rows, tile, onPick }: { sheet: HTMLCanvasElement; cols: number; rows: number; tile: number; onPick(t: number): void }) {
+/** `moving`: blocks that are animated; they get a mark. */
+export function TilePicker({ sheet, cols, rows, tile, moving, onPick }: { sheet: HTMLCanvasElement; cols: number; rows: number; tile: number; moving?: number[]; onPick(t: number): void }) {
   const ref = useRef<HTMLCanvasElement>(null), Z = 2
-  useEffect(() => { const c = ref.current!, g = c.getContext('2d')!; c.width = cols * 16; c.height = rows * 16; g.drawImage(sheet, 0, 0); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect((tile % cols) * 16 + 1, Math.floor(tile / cols) * 16 + 1, 14, 14) }, [sheet, tile, cols, rows])
-  return <div className="picker"><canvas data-testid="tiles" ref={ref} style={{ width: cols * 16 * Z }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), s = r.width / cols; const x = Math.floor((e.clientX - r.left) / s), y = Math.floor((e.clientY - r.top) / s); if (x < cols && y < rows) onPick(y * cols + x) }} /></div>
+  useEffect(() => { const c = ref.current!, g = c.getContext('2d')!; c.width = cols * 16; c.height = rows * 16; g.drawImage(sheet, 0, 0); for (const b of moving ?? []) { const x = (b % cols) * 16, y = Math.floor(b / cols) * 16; g.fillStyle = '#000'; g.fillRect(x + 9, y + 1, 6, 6); g.fillStyle = '#f8c860'; for (let i = 0; i < 4; i++) g.fillRect(x + 10 + i, y + 2 + (i >> 1), 1, 4 - 2 * (i >> 1)) } g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect((tile % cols) * 16 + 1, Math.floor(tile / cols) * 16 + 1, 14, 14) }, [sheet, tile, cols, rows, moving])
+  return <div className="picker" title={moving?.length ? 'Blocks marked ▸ are animated' : undefined}><canvas data-testid="tiles" ref={ref} style={{ width: cols * 16 * Z }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), s = r.width / cols; const x = Math.floor((e.clientX - r.left) / s), y = Math.floor((e.clientY - r.top) / s); if (x < cols && y < rows) onPick(y * cols + x) }} /></div>
 }
 
 function MapSettings({ m, change }: { m: GameMap; change: Change }) {

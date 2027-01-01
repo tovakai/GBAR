@@ -73,7 +73,8 @@ complete little games with pictures to replace. To begin with nothing:
     *Distortion* bends the picture or map in waves or tears it. All go on during dialogue until another such command ends
     them. *Background*, *Change map* and *Fade screen* can cover the screen as pixels, a wipe, a curtain or a box.
     **Colour cycling** makes water, lights and fire move: under Assets, give a picture or tileset a cycle and click its
-    colours in order. In dialogue, `{shake on}` and `{garble 30}` make letters tremble or come out wrong, until
+    colours in order. **Animated tiles** do the same with whole pictures: choose *+ Animation* in a tileset, click its pictures
+    in order, and paint maps with the first one. In dialogue, `{shake on}` and `{garble 30}` make letters tremble or come out wrong, until
     `{shake off}` and `{garble off}`. *Shake* moves the picture, the text or both. Combinations that the console cannot
     show are reported.
     *Flickering light*, *Flickering character*, *Blackout*, *Glitch* (torn lines, misplaced blocks, wrong colours) and

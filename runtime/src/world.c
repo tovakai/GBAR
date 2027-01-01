@@ -180,6 +180,7 @@ void world_show(void) {
     video_palette(0, at(map->o_palette), map->n_palettes * 16);
     video_cycles(at(map->o_cycles), map->n_cycles);
     video_queue(VRAM, at(map->o_tiles), map->n_tiles * 32);
+    video_moves(at(map->o_moving), map->n_moving);
     vram_ready = 1;
     view_valid = 0;
 }

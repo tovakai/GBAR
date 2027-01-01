@@ -65,11 +65,15 @@ colour filters, so they work during fades and flashes, which use the one brightn
 | Weather | 48 drops; on maps one walking character and one walking sheet less | object tiles and palettes are all in use |
 | Distortion, sliding apart | 8 pixels with a picture, 4 on a map; shaking counts too | the tile map is 256 pixels wide, the screen 240 |
 | Cycling colours | 4 cycles of 2 to 16 colours, 96 palette entries together | time in VBlank |
+| Animated tiles | 128 tiles of 8×8 with up to 16 pictures each, 8 different timings, per map | time in VBlank |
 | Frame picture | 24×24 pixels, 4 colours of its own, edges 4 pixels thick | the text palette has 16 entries, shared with text |
 | Gallery pictures | 64; with twice the persistent variables at most 243 | the same 1 KiB |
 | ROM | 32 MiB | cartridge |
 
 If a map's art needs more colours than the palettes hold, it is reduced stepwise and a warning says so.
+
+**Animated tiles.** Animated blocks get tiles of their own in VRAM. Those with the same timing lie next to each other, and so do
+their pictures on the cartridge, so a step is one copy in VBlank. All pictures of a tile share one palette of 15 colours.
 
 **Sprites in one line.** The console has 1210 cycles per line for sprites, and each costs its width, also where it is
 transparent or covered. What does not fit is left out, from the back: weather first, then figures on the map, then

@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 15
+export const PROJECT_VERSION = 16
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -125,7 +125,10 @@ export interface ColorCycle { colors: string[]; frames: number }
 export interface PictureAsset extends AssetBase { kind: 'picture'; dither: boolean; colors: number; cycles?: ColorCycle[] }
 export interface SpriteAsset extends AssetBase { kind: 'sprite'; dither: boolean }
 export interface SheetAsset extends AssetBase { kind: 'sheet'; frameWidth: number; frameHeight: number; /** Pixels walked before the next picture; 8 gives one step per cell. */ stride: number }
-export interface TilesetAsset extends AssetBase { kind: 'tileset'; cycles?: ColorCycle[] }
+/** Blocks that run through several pictures: numbers of 16×16 blocks (the top left one if it covers more), each shown for
+ *  `frames` frames. Maps are painted with the first. */
+export interface TileAnimation { blocks: number[]; frames: number; width: number; height: number }
+export interface TilesetAsset extends AssetBase { kind: 'tileset'; cycles?: ColorCycle[]; animations?: TileAnimation[] }
 /** A picture with characters in a grid, or a BDF file, which needs none of the options but lineGap. */
 export interface FontAsset extends AssetBase {
   kind: 'font'; cellWidth: number; cellHeight: number

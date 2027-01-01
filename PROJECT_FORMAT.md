@@ -119,6 +119,8 @@ The desktop editor keeps them in `~/.local/share/org.reverie.engine/library`, th
 - 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 - 11: asset kind `frame`; frame `picture` and `framePicture` in `ui`.
 - 12: commands `filter` and `weather`; `style` in `fade`; transitions `fade white`, `pixels`, `wipe`, `curtain`, `box`.
+- 16: optional `animations` in tilesets, a list of `{ "blocks": [4, 5, 6], "frames": 8, "width": 1, "height": 1 }`.
+  Maps are painted with the first block; for larger animations the numbers are those of the top left blocks.
 - 15: commands `flicker`, `characterFlicker`, `blackout`, `glitch` and `slide`; `{cut}` in dialogue
 - 14: trigger `beside` of map objects
 - 13: commands `waves` and `colorCycle`; `target` in `shake`; optional `cycles` in pictures and tilesets, a list of

@@ -24,6 +24,8 @@ void video_queue(void *dst, const void *src, u32 bytes) {
     queue[i].dst = dst; queue[i].src = src; queue[i].bytes = (bytes + 3) & ~3u;
 }
 
+int video_queue_room(void) { return QUEUE - q_count; }
+
 static void queue_flush(u32 budget) {
     while (q_count && budget) {
         u32 n = queue[q_head].bytes;
@@ -267,6 +269,7 @@ void video_picture(u16 id) {
     if (id != RV_NONE16 && id >= hdr->n_pictures) { rv_debug.error = ERR_BAD_REF; id = RV_NONE16; }
     video_mode = MODE_NARRATIVE;
     picture = rv_debug.picture = id;
+    video_moves(NULL, 0);
     if (id == RV_NONE16) { video_cycles(NULL, 0); return; }
     const RvPicture *p = at(table(hdr->o_pictures, id));
     video_palette(0, at(p->o_palette), p->n_colors);

@@ -56,7 +56,13 @@ const blocks: [string, (c: Canvas) => void][] = [
   ['sign', (c) => { c.rect(7, 7, 2, 9, '#707890'); c.rect(2, 1, 12, 7, '#2858a8'); c.rect(3, 2, 10, 5, '#f8f8f8'); c.rect(5, 3, 6, 1, '#2858a8'); c.rect(7, 3, 2, 3, '#2858a8') }],
   ['suitcase', (c) => { c.rect(2, 6, 12, 8, '#5c3418'); c.rect(3, 7, 10, 6, '#8a5428'); c.rect(6, 4, 4, 2, '#3c200c'); c.rect(5, 7, 1, 6, '#d8b050'); c.rect(10, 7, 1, 6, '#d8b050') }],
   ['lamp_off', (c) => { c.rect(7, 6, 2, 10, '#181c28'); c.rect(3, 4, 10, 2, '#181c28'); c.ellipse(8, 9, 4, 3, '#585868'); c.ellipse(8, 9, 2, 1.5, '#484858') }],
+  // Further pictures of animated blocks
+  ['clock_left', (c) => { part('clock', c); c.rect(4, 11, 8, 2, '#74482a'); c.rect(5, 11, 4, 2, '#d8b050') }],
+  ['clock_right', (c) => { part('clock', c); c.rect(4, 11, 8, 2, '#74482a'); c.rect(7, 11, 4, 2, '#d8b050') }],
+  ['window_2', (c) => { part('window', c); c.px(4, 4, '#586090'); c.px(12, 10, '#f8f8f0') }],
+  ['window_3', (c) => { part('window', c); c.px(11, 3, '#586090') }],
 ]
+function part(name: string, c: Canvas) { blocks.find(([n]) => n === name)![1](c) }
 const T = Object.fromEntries(blocks.map(([n], i) => [n, i])) as Record<string, number>
 const tiles = new Canvas(COLS * 16, Math.ceil(blocks.length / COLS) * 16)
 blocks.forEach(([, d], i) => tiles.cell((i % COLS) * 16, Math.floor(i / COLS) * 16, 16, 16, () => d(tiles)))
@@ -334,7 +340,8 @@ const project: Project = {
     ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239, ...(id === 'tram_night' ? { cycles: [{ colors: SIGN, frames: 10 }] } : {}) })),
     ...['mira_neutral', 'mira_worried', 'mira_smile', 'ake_neutral', 'ake_smile'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sprite' as const, dither: false })),
     ...['walk_player', 'walk_mira', 'walk_ake'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sheet' as const, frameWidth: 16, frameHeight: 32, stride: 8 })),
-    { id: 'tiles', name: 'Demo tiles', file: 'assets/tiles.png', kind: 'tileset' },
+    { id: 'tiles', name: 'Demo tiles', file: 'assets/tiles.png', kind: 'tileset', animations: [
+      { blocks: [T.clock!, T.clock_left!, T.clock!, T.clock_right!], frames: 15, width: 1, height: 1 }, { blocks: [T.window!, T.window_2!, T.window!, T.window_3!], frames: 34, width: 1, height: 1 }] },
     ...Object.entries(MUSIC).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.xm`, kind: 'music' as const, loop: true, volume: 80 })),
     ...Object.entries(SOUNDS).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.wav`, kind: 'sound' as const, volume: 80 })),
   ],

@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 14
+#define RV_FORMAT_VERSION 15
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -116,6 +116,10 @@ typedef struct {
     u32 o_palette, o_tiles;
 } RvSheet;
 
+/* Map tiles with several pictures, which change together every `frames` frames. */
+#define MAX_MOVES 8
+typedef struct { u8 steps, frames; u16 n_tiles, first, pad; u32 o_tiles; } RvTileMove; /* all tiles of step 0, of step 1, ... */
+
 typedef struct {
     u16 w, h, n_tiles, n_meta;
     u8 n_palettes, n_cycles; u16 n_objects;
@@ -128,6 +132,8 @@ typedef struct {
     u32 o_patches;   /* RvPatch[n] */
     u32 o_tile_ids;  /* u16[n_meta]: number of each block in the tileset image */
     u32 o_cycles;    /* RvCycle[n] */
+    u32 o_moving;    /* RvTileMove[n] */
+    u16 n_moving, pad;
 } RvMap;
 
 typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;

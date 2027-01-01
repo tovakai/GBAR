@@ -333,11 +333,11 @@ const DEFS: CommandDef[] = [
       if (c.strength > most) e.warn(`On a map only ${most} pixels apart are possible sideways, because the console keeps no more of the map beside the screen. It will be ${most}`)
       e.op('SLIDE', c.strength, c.direction === 'up and down' ? 1 : 0, c.frames, c.strength ? c.hold : 0)
     } },
-  { type: 'colorCycle', label: 'Colour cycling', group: 'Scene', hint: 'Which colours move is chosen for each picture and tileset under Graphics. They move by themselves as soon as the picture or map is shown.',
+  { type: 'colorCycle', label: 'Moving colours and tiles', group: 'Scene', hint: 'Cycling colours and animated tiles are chosen for each picture and tileset under Assets. They move by themselves as soon as the picture or map is shown.',
     fields: [f('speed', 'Speed', 'enum', 'stopped', { options: Object.keys(CYCLE_SPEEDS) }), f('backwards', 'Backwards', 'bool', false, { when: (c) => c.speed !== 'stopped' })],
-    summary: (c) => `Colour cycling ${c.speed}${c.backwards && c.speed !== 'stopped' ? ', backwards' : ''}`,
+    summary: (c) => `Moving colours and tiles ${c.speed}${c.backwards && c.speed !== 'stopped' ? ', backwards' : ''}`,
     compile(c, e) {
-      if (!e.hasCycles) e.warn('No picture or tileset has cycling colours, so this does nothing. Choose the colours under Graphics')
+      if (!e.hasCycles) e.warn('No picture or tileset has cycling colours or animated tiles, so this does nothing. Choose them under Assets')
       e.op('CYCLE', (CYCLE_SPEEDS[c.speed] ?? 16) | (c.backwards ? 128 : 0))
     } },
   { type: 'filter', label: 'Colour filter', group: 'Scene',

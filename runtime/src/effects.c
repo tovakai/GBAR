@@ -191,6 +191,26 @@ static void cycles_update(void) {
         cyc.changed = 1;
     }
 }
+
+/* --- Animated tiles --------------------------------------------------------- */
+static struct { const RvTileMove *m; u8 n, at[MAX_MOVES]; u16 t[MAX_MOVES]; } moves;
+
+void video_moves(const RvTileMove *m, u32 n) {
+    moves.m = m; moves.n = n > MAX_MOVES ? MAX_MOVES : n;
+    for (u32 i = 0; i < MAX_MOVES; i++) moves.at[i] = moves.t[i] = 0;
+}
+static void moves_update(void) {
+    if (video_queue_room() < 2 * MAX_MOVES) return; /* much else on its way: all of them wait together */
+    for (u32 i = 0; i < moves.n; i++) {
+        const RvTileMove *m = &moves.m[i];
+        if ((moves.t[i] += cyc.rate & 127) < m->frames * 16u) continue;
+        moves.t[i] = 0;
+        u32 now = moves.at[i] + (cyc.rate & 128 ? m->steps - 1u : 1u);
+        moves.at[i] = now = now >= m->steps ? now - m->steps : now;
+        video_queue(VRAM + m->first * 32, (const u8 *)at(m->o_tiles) + now * m->n_tiles * 32, m->n_tiles * 32);
+    }
+}
+
 /* In VBlank. */
 void effects_cycles(void) {
     if (!cyc.changed) return;
@@ -329,11 +349,11 @@ void effects_reset(void) {
     for (u32 k = 0; k < 2; k++) for (u32 i = 0; i < F_ALL; i++) look[k][i] = 0;
     flick.kind = black.who = glitch.kind = glitch.now = 0;
     wave.kind = wave.now = wave.to = 0; wave.t = wave.n = 0; wave.clock = 0; lines_on = 0;
-    video_cycles(NULL, 0); cyc.rate = 16;
+    video_cycles(NULL, 0); video_moves(NULL, 0); cyc.rate = 16;
     kind = amount = 0; all_shown = 0; plain[0] = 0;
     for (u32 i = 0; i < DROPS; i++) drop_kind[i] = 0;
 }
-void effects_draw(void) { glitch_update(); filters_update(); cycles_update(); waves_draw(); weather_draw(); }
+void effects_draw(void) { glitch_update(); filters_update(); cycles_update(); moves_update(); waves_draw(); weather_draw(); }
 /* Returns the bytes copied. */
 u32 effects_commit(void) {
     if (!all_shown) return 0;

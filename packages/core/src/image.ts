@@ -1,4 +1,5 @@
 /** Conversion of ordinary images to GBA tiles and palettes. Pure functions. */
+import type { BlockAnimation } from './animation.ts'
 import { decode, encode } from 'fast-png'
 
 export interface Rgba { width: number; height: number; data: Uint8Array }
@@ -259,13 +260,16 @@ export function convertSheet(img: Rgba, fw: number, fh: number): ConvertedSheet 
   return { width: fw, height: fh, frames, directions, shape: os[0], size: os[1], tilesPerFrame: (fw * fh) / 64, palette: [0, ...pal], tiles: concat(tiles), preview: Int32Array.from(idx, (i) => (i ? pal[i - 1]! : -1)) }
 }
 
-export interface ConvertedTiles { palettes: number[][]; tiles: Uint8Array; nTiles: number; meta: number[][]; reducedTo: number | null }
+/** Tiles that change at the same time: `count` tiles from `first` on, whose pictures follow each other in `data`. */
+export interface TileGroup { first: number; count: number; steps: number; frames: number; data: Uint8Array }
+export interface ConvertedTiles { palettes: number[][]; tiles: Uint8Array; nTiles: number; meta: number[][]; reducedTo: number | null; moving: TileGroup[] }
 /** Converts the used 16x16 blocks of a tileset. Block 0 of the result is empty.
  *  Each 8x8 tile picks one of 15 banks of 15 colours; if the art needs more, the
- *  whole set is reduced step by step and `reducedTo` reports it. */
-export function convertTileset(img: Rgba, blocks: number[]): ConvertedTiles {
+ *  whole set is reduced step by step and `reducedTo` reports it. Animated blocks get tiles
+ *  of their own, because those are overwritten while the map is shown. */
+export function convertTileset(img: Rgba, blocks: number[], animations: BlockAnimation[] = []): ConvertedTiles {
   const cols = Math.floor(img.width / 16)
-  const source = toPixels(img, true)
+  const source = toPixels(img, true), runs = new Map(animations.map((a) => [a.blocks[0]!, a]))
   for (const limit of [Infinity, 160, 96, 64, 48, 32, 24, 15]) {
     let px = source
     if (limit !== Infinity) {
@@ -273,12 +277,15 @@ export function convertTileset(img: Rgba, blocks: number[]): ConvertedTiles {
       const m = mapToPalette(source, img.width, p, false)
       px = Int32Array.from(m, (i) => (i ? p[i - 1]! : -1))
     }
-    const quads: Pixels[] = []
-    for (const b of blocks) for (let q = 0; q < 4; q++)
-      quads.push(tileAt(px, img.width, (b % cols) * 2 + (q & 1), Math.floor(b / cols) * 2 + (q >> 1)))
-    const sets = quads.map((t) => {
-      const u = [...new Set(t)].filter((c) => c >= 0)
-      return u.length <= 15 ? u : buildPalette(t, 15)
+    const quads: { pictures: Pixels[]; frames: number }[] = []
+    for (const b of blocks) for (let q = 0; q < 4; q++) {
+      const run = runs.get(b), pictures = (run?.blocks ?? [b]).map((k) => tileAt(px, img.width, (k % cols) * 2 + (q & 1), Math.floor(k / cols) * 2 + (q >> 1)))
+      const still = pictures.every((t) => t.every((c, i) => c === pictures[0]![i]))
+      quads.push({ pictures: still ? [pictures[0]!] : pictures, frames: run?.frames ?? 0 })
+    }
+    const sets = quads.map(({ pictures }) => { // all pictures of a tile share its bank
+      const u = [...new Set(pictures.flatMap((t) => [...t]))].filter((c) => c >= 0)
+      return u.length <= 15 ? u : buildPalette(Int32Array.from(pictures.flatMap((t) => [...t])), 15)
     })
     const order = sets.map((_, i) => i).sort((a, b) => sets[b]!.length - sets[a]!.length || a - b)
     const banks: Set<number>[] = [], bankOf: number[] = []
@@ -301,12 +308,23 @@ export function convertTileset(img: Rgba, blocks: number[]): ConvertedTiles {
     const palettes = banks.map((b) => [...b].sort((x, y) => x - y))
     const set = new TileSet(true)
     set.add(new Uint8Array(64))
-    const entries = quads.map((t, i) => {
-      const bank = bankOf[i]!, { index, flip } = set.add(mapToPalette(t, 8, palettes[bank]!, false))
-      return index | (flip << 10) | (bank << 12)
+    const groups = new Map<string, { steps: number; frames: number; at: Map<string, number>; tiles: Uint8Array[][] }>(), later: [number, string, number][] = []
+    const entries = quads.map(({ pictures, frames }, i) => {
+      const bank = bankOf[i]!, drawn = pictures.map((t) => mapToPalette(t, 8, palettes[bank]!, false))
+      if (drawn.length === 1) { const { index, flip } = set.add(drawn[0]!); return index | (flip << 10) | (bank << 12) }
+      const timing = `${drawn.length}/${frames}`, key = drawn.map((t) => t.join()).join(';')
+      let g = groups.get(timing); if (!g) { g = { steps: drawn.length, frames, at: new Map(), tiles: [] }; groups.set(timing, g) }
+      let n = g.at.get(key); if (n === undefined) { n = g.tiles.length; g.at.set(key, n); g.tiles.push(drawn) }
+      later.push([i, timing, n]); return bank << 12
     })
+    const all = [...set.tiles], first = new Map<string, number>()
+    const moving = [...groups].map(([timing, g]): TileGroup => {
+      const from = all.length; first.set(timing, from); all.push(...g.tiles.map((t) => t[0]!))
+      return { first: from, count: g.tiles.length, steps: g.steps, frames: g.frames, data: concat(Array.from({ length: g.steps }, (_, s) => g.tiles.map((t) => pack4bpp(t[s]!))).flat()) }
+    })
+    for (const [i, timing, n] of later) entries[i]! |= first.get(timing)! + n
     const meta = [[0, 0, 0, 0], ...blocks.map((_, i) => entries.slice(i * 4, i * 4 + 4))]
-    return { palettes: palettes.map((p) => [0, ...p]), tiles: concat(set.tiles.map(pack4bpp)), nTiles: set.tiles.length, meta, reducedTo: limit === Infinity ? null : limit }
+    return { palettes: palettes.map((p) => [0, ...p]), tiles: concat(all.map(pack4bpp)), nTiles: all.length, meta, reducedTo: limit === Infinity ? null : limit, moving }
   }
   throw new Error('Tileset cannot be reduced to the hardware palette limits')
 }

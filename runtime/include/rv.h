@@ -103,7 +103,9 @@ void video_weather(u8 kind, u8 amount);
 extern s8 shake_x, shake_y;
 void video_wave(u8 kind, u8 pixels, u8 size, u8 speed, u16 frames);
 void video_cycles(const RvCycle *c, u32 n);
-void video_cycle_speed(u8 rate);
+void video_cycle_speed(u8 rate); /* also of the tiles */
+void video_moves(const RvTileMove *m, u32 n);
+int video_queue_room(void);
 void video_flicker(u8 who, u8 kind, u8 strength, u8 pace, u16 frames);
 void video_blackout(u8 who, u16 frames);
 void video_glitch(u8 kind, u8 strength, u8 pace, u16 frames);

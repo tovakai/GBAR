@@ -100,7 +100,21 @@
     "id": "tiles",
     "name": "Demo tiles",
     "file": "assets/tiles.png",
-    "kind": "tileset"
+    "kind": "tileset",
+    "animations": [
+      {
+        "blocks": [11, 37, 11, 38],
+        "frames": 15,
+        "width": 1,
+        "height": 1
+      },
+      {
+        "blocks": [4, 39, 4, 40],
+        "frames": 34,
+        "width": 1,
+        "height": 1
+      }
+    ]
   },
   {
     "id": "night",

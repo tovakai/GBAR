@@ -5,6 +5,7 @@ import { convertFont } from './fontfile.ts'
 import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, toPixels, type Rgba } from './image.ts'
 import { SCREEN, screenUse, widestLine, type Program, type ScreenUse } from './screen.ts'
+import { ANIMATION, blockAnimations } from './animation.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
 import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
@@ -276,7 +277,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         const i = useAsset('sprite', x.asset)
         return i === NONE16 ? 0 : i
       },
-      languages: names, lineHeight: row, onMap: !!currentMap, hasCycles: p.assets.some((a) => (a.kind === 'picture' || a.kind === 'tileset') && !!a.cycles?.length),
+      languages: names, lineHeight: row, onMap: !!currentMap, hasCycles: p.assets.some((a) => ((a.kind === 'picture' || a.kind === 'tileset') && !!a.cycles?.length) || (a.kind === 'tileset' && !!a.animations?.length)),
       dialogue(line, append) {
         if (!String(line.text ?? '').trim()) report('warning', 'Empty dialogue text')
         // Without knowing what is there, go on with a new page; the runtime leaves out the break if the box is empty.
@@ -715,14 +716,18 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       at = { kind: 'map', id: m.id }
       if (useAsset('tileset', m.tileset) === NONE16) continue
       const blocks = [...new Set([...LAYERS.flatMap((l) => m.layers[l].flat()), ...m.patches.flatMap((q) => q.cells.filter((c) => c.layer !== 'collision').map((c) => c.tile)), ...(edited.get(m.id)?.blocks ?? [])])].filter((t) => t >= 0).sort((a, b) => a - b)
-      const conv = await art(m.tileset, (img) => {
+      const conv = await art(m.tileset, (img, a) => {
         const count = Math.floor(img.width / 16) * Math.floor(img.height / 16)
         if (blocks.some((b) => b >= count)) throw new Error(`the image has ${count} blocks but map ${m.name} uses block ${blocks.at(-1)}`)
-        return cached(['tiles', blocks], () => convertTileset(img, blocks))
+        const runs = blockAnimations((a as TilesetAsset).animations ?? [], Math.floor(img.width / 16), count).filter((r) => blocks.includes(r.blocks[0]!))
+        return cached(['tiles', blocks, runs], () => convertTileset(img, blocks, runs))
       })
       if (!conv) continue
       if (conv.reducedTo) report('warning', `The tiles need more colours than the hardware has and were reduced to ${conv.reducedTo}`)
       if (conv.nTiles > LIMITS.mapTiles) { report('error', `Map needs ${conv.nTiles} unique 8x8 tiles; the limit is ${LIMITS.mapTiles}`); continue }
+      const animated = conv.moving.reduce((n, g) => n + g.count, 0)
+      if (animated > ANIMATION.tiles) { report('error', `Map shows ${animated} animated 8x8 tiles; the limit is ${ANIMATION.tiles} (${ANIMATION.tiles / 4} blocks that differ everywhere). Use fewer or smaller animations on this map`); continue }
+      if (conv.moving.length > ANIMATION.timings) { report('error', `Map shows animations with ${conv.moving.length} different timings; the limit is ${ANIMATION.timings}. Give some of them the same number of pictures and frames`); continue }
       const metaOf = new Map(blocks.map((b, i) => [b, i + 1])), meta = (t: number) => (t < 0 ? 0 : metaOf.get(t)!)
       const pal = w.colors(conv.palettes.flat().length ? conv.palettes.flatMap((q) => [...q, ...Array(16 - q.length).fill(0)]) : [0]), tiles = w.blob(conv.tiles)
       const metaAt = w.align(); conv.meta.flat().forEach((v) => w.u16(v))
@@ -748,9 +753,12 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       })
       if (!moving) continue
       const [groups, cycles] = moving
+      const moves = conv.moving.map((g) => w.blob(g.data)), movesAt = w.align()
+      conv.moving.forEach((g, i) => { w.bytes([g.steps, g.frames]); w.u16(g.count); w.u16(g.first); w.u16(0); w.u32(moves[i]!) })
       o.push(w.align())
       w.u16(m.width); w.u16(m.height); w.u16(conv.nTiles); w.u16(conv.meta.length); w.u8(Math.max(1, conv.palettes.length)); w.u8(groups.length); w.u16(m.objects.length); w.u16(m.patches.length); w.u16(enter)
-      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt, idsAt, cycles]) w.u32(v)
+      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt, idsAt, cycles, movesAt]) w.u32(v)
+      w.u16(conv.moving.length); w.u16(0)
       mapReport.push({ map: m.id, tiles: conv.nTiles, palettes: conv.palettes.length, objects: m.objects.length, sprites: m.objects.filter((q) => q.pages.some((g) => g.sheet)).length + 1, ram: m.width * m.height * 7 })
     }
     offs.maps = table(o)
@@ -815,7 +823,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(14); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(15); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)

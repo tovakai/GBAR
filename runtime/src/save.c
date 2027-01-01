@@ -11,9 +11,9 @@
 #define SAVE_MAGIC 0x31535652u /* "RVS1": change when the payload changes */
 #define SRAM_BYTES 0x8000u
 #define PERSIST_BYTES 1024u    /* two alternating copies at the start */
-#define GAME_START (2 * PERSIST_BYTES)
-#define MAX_BLOCK ((SRAM_BYTES - GAME_START) / 2)
+#define MAX_BLOCK ((SRAM_BYTES - 2 * PERSIST_BYTES) / 2)
 #define SLOT_PERSIST 0xFFu
+#define SLOT_READ 0xFEu        /* two more copies, only in games that mark read text */
 enum { H_CRC, H_MAGIC, H_GAME, H_SEQ, H_SLOT, H_WORDS, H_COUNT }; /* H_WORDS: payload length */
 
 static EWRAM_BSS u32 buf[MAX_BLOCK / 4];
@@ -25,11 +25,16 @@ void sv_put(u32 v) { if (pos < end) buf[pos++] = v; else overflow = 1; }
 u32 sv_get(void) { return pos < end ? buf[pos++] : 0; }
 
 /* --- Blocks --------------------------------------------------------------- */
-static u32 n_blocks(u32 slot) { return slot == SLOT_PERSIST ? 2 : hdr->save_slots + 1u; }
+static int shared(u32 slot) { return slot >= SLOT_READ; }
+static int marks_read(void) { return ((const RvUi *)at(hdr->o_ui))->skip == 2; }
+static u32 game_start(void) { return (marks_read() ? 4 : 2) * PERSIST_BYTES; }
+static u32 n_blocks(u32 slot) { return shared(slot) ? 2 : hdr->save_slots + 1u; }
 static u32 block_size(u32 slot) {
-    return slot == SLOT_PERSIST ? PERSIST_BYTES : ((SRAM_BYTES - GAME_START) / (hdr->save_slots + 1u)) & ~3u;
+    return shared(slot) ? PERSIST_BYTES : ((SRAM_BYTES - game_start()) / (hdr->save_slots + 1u)) & ~3u;
 }
-static u32 block_at(u32 slot, u32 i) { return (slot == SLOT_PERSIST ? 0 : GAME_START) + i * block_size(slot); }
+static u32 block_at(u32 slot, u32 i) {
+    return (slot == SLOT_PERSIST ? 0 : slot == SLOT_READ ? 2 * PERSIST_BYTES : game_start()) + i * block_size(slot);
+}
 
 static u32 crc32(const u8 *p, u32 n) {
     static const u32 T[16] = {
@@ -54,11 +59,11 @@ static int read_block(u32 slot, u32 i) {
  * With `spare`, also finds a block that holds no slot's newest save. */
 static int find(u32 slot, u32 *spare, u32 *seq) {
     u32 best_seq[8] = {0}; s8 best[8];
-    u32 n = n_blocks(slot), slots = slot == SLOT_PERSIST ? 1 : hdr->save_slots, top = 0;
+    u32 n = n_blocks(slot), slots = shared(slot) ? 1 : hdr->save_slots, top = 0;
     for (u32 s = 0; s < 8; s++) best[s] = -1;
     for (u32 i = 0; i < n; i++) {
         if (!read_block(slot, i)) continue;
-        u32 s = slot == SLOT_PERSIST ? 0 : buf[H_SLOT];
+        u32 s = shared(slot) ? 0 : buf[H_SLOT];
         if (s >= slots) continue;
         if (buf[H_SEQ] > top) top = buf[H_SEQ];
         if (best[s] < 0 || buf[H_SEQ] > best_seq[s]) { best[s] = (s8)i; best_seq[s] = buf[H_SEQ]; }
@@ -70,7 +75,7 @@ static int find(u32 slot, u32 *spare, u32 *seq) {
         while (used >> *spare & 1) ++*spare;
         *seq = top + 1;
     }
-    int hit = best[slot == SLOT_PERSIST ? 0 : slot];
+    int hit = best[shared(slot) ? 0 : slot];
     if (hit >= 0 && !spare) { read_block(slot, (u32)hit); pos = H_COUNT; end = H_COUNT + buf[H_WORDS]; }
     return hit;
 }
@@ -143,6 +148,38 @@ void persist_update(void) {
     commit(SLOT_PERSIST, spare, seq);
 }
 
+/* --- Read text ------------------------------------------------------------ */
+/* One bit per string, valid for exactly this set of strings. Marks collect in
+ * memory and are written every few seconds and with every save. */
+#define READ_WORDS (PERSIST_BYTES / 4 - H_COUNT - 1)
+static EWRAM_BSS u32 seen[READ_WORDS];
+static u16 read_wait; /* frames until the marks are written, 0 = nothing new */
+
+static const RvUi *ui(void) { return at(hdr->o_ui); }
+void read_boot(void) {
+    hw_fill(seen, 0, sizeof seen);
+    read_wait = 0;
+    if (!marks_read() || find(SLOT_READ, NULL, NULL) < 0 || sv_get() != ui()->text_key) return;
+    for (u32 i = 0; i < READ_WORDS; i++) seen[i] = sv_get();
+}
+int read_get(u16 s) { return s < ui()->n_texts && s < READ_WORDS * 32 && (seen[s >> 5] >> (s & 31) & 1); }
+void read_set(u16 s) {
+    if (!marks_read() || s >= ui()->n_texts || s >= READ_WORDS * 32 || read_get(s)) return;
+    seen[s >> 5] |= 1u << (s & 31);
+    if (!read_wait) read_wait = 300;
+}
+static void read_flush(void) {
+    if (!read_wait) return;
+    read_wait = 0;
+    u32 spare, seq, n = (ui()->n_texts + 31u) >> 5;
+    find(SLOT_READ, &spare, &seq);
+    begin(SLOT_READ);
+    sv_put(ui()->text_key);
+    for (u32 i = 0; i < n && i < READ_WORDS; i++) sv_put(seen[i]);
+    commit(SLOT_READ, spare, seq);
+}
+void read_update(void) { if (read_wait == 1) read_flush(); else if (read_wait) read_wait--; }
+
 /* --- Games ----------------------------------------------------------------- */
 /* The references that decide whether a save can be resumed come first. */
 int save_usable(u8 slot) {
@@ -153,6 +190,7 @@ int save_usable(u8 slot) {
 int save_game(u8 slot) {
     u32 spare, seq;
     if (slot >= hdr->save_slots) return 0;
+    read_flush();
     find(slot, &spare, &seq);
     begin(slot);
     vm_save();

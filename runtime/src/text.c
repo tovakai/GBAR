@@ -24,6 +24,13 @@ static EWRAM_BSS u32 canvas[CANVAS_TILES * 8];
 static EWRAM_BSS u16 window_map[1024];
 static u16 dirty_lo, dirty_hi; /* tile range [lo, hi) */
 static u8 map_dirty, name_dirty;
+#define C_HISTORY 8 /* palette entries for names in the history */
+#define H_COLORS 4
+static struct {
+    u32 lines, top, line[8];
+    u16 color[H_COLORS];
+    u8 open, recolor, repeat;
+} hist;
 static u16 name_color;
 
 static void touch(u32 lo, u32 hi) {
@@ -42,6 +49,7 @@ u32 text_commit(void) {
     }
     if (map_dirty) { hw_copy(SB_PTR(0), window_map, sizeof window_map); map_dirty = 0; n += sizeof window_map; }
     if (name_dirty) { PALRAM[PAL_BANK * 16 + C_NAME] = name_color; name_dirty = 0; }
+    if (hist.recolor) { for (u32 i = 0; i < H_COLORS; i++) PALRAM[PAL_BANK * 16 + C_HISTORY + i] = hist.color[i]; hist.recolor = 0; }
     return n;
 }
 static const RvUi *ui;
@@ -51,7 +59,8 @@ static const u8 *glyph_rows;
 static struct {
     const u8 *p;
     u8 active, waiting, no_wait, color, speed, base_speed, fast, tick, num_len, num_pos;
-    u16 pause, blink;
+    u16 pause, blink, str, shown;
+    u8 seen, held; /* read before; B must be let go first */
     s16 x, y;
     u8 num[12];
 } say;
@@ -69,6 +78,16 @@ static u32 spread(u32 b) {
     b = (b | b << 3) & 0x11111111;
     return b * 15;
 }
+
+/* Said and chosen lines, newest last. Inserted numbers keep the value they had. */
+#define HISTORY 64
+#define H_CHOICE 0xFFFE
+#define H_VALUES 8
+typedef struct { u16 who, str, lines; s32 value[H_VALUES]; } Entry;
+static EWRAM_BSS Entry history[HISTORY];
+static u32 h_total, h_low; /* entries ever added; the oldest still kept */
+static u8 auto_on;
+static void history_add(u16 who, u16 str);
 
 static u32 *tile_row(const Win *w, s32 x, s32 y) {
     return canvas + (w->base + (y >> 3) * w->tw + (x >> 3)) * 8 + (y & 7);
@@ -208,6 +227,9 @@ void text_init(void) {
     say.active = 0;
     say.base_speed = ui->frames_per_char;
     ch.busy = 0;
+    say.held = 0;
+    h_total = h_low = 0;
+    hist.open = 0;
 }
 
 void text_speed(u8 f) { say.base_speed = f; }
@@ -244,8 +266,11 @@ void text_say(u16 speaker, u16 str, u8 flags) {
     say.active = 1;
     say.no_wait = (flags & SAY_NO_WAIT) != 0;
     say.waiting = say.fast = say.tick = say.num_len = say.num_pos = 0;
-    say.pause = 0;
+    say.pause = say.shown = 0;
     say.speed = say.base_speed;
+    say.str = str;
+    say.seen = read_get(str);
+    history_add(speaker, str);
 }
 
 void text_hide(void) {
@@ -302,6 +327,11 @@ static void prompt(int on) {
     for (s32 r = 0; r < 6; r++) {
         s32 k = on ? r - ((say.blink >> 4) & 1) : -1;
         rect(&box, x, y + r, 7, 1, C_FILL);
+        if (on && auto_on) { /* two small arrows to the right */
+            s32 n = r < 3 ? r + 1 : 5 - r;
+            if (n > 0) { rect(&box, x, y + r, n, 1, C_ACCENT); rect(&box, x + 4, y + r, n, 1, C_ACCENT); }
+            continue;
+        }
         if (k >= 0 && k < 4) rect(&box, x + k, y + r, 7 - 2 * k, 1, C_ACCENT);
     }
 }
@@ -313,10 +343,10 @@ static int step(void) {
         return 1;
     }
     u8 c = *say.p;
-    if (c >= 0x20) { say.p++; say.x += put(&box, say.x, say.y, c, say.color); return 1; }
+    if (c >= 0x20) { say.p++; say.shown++; say.x += put(&box, say.x, say.y, c, say.color); return 1; }
     switch (c) {
     case TC_END:
-        if (say.no_wait) say.active = 0; else { say.waiting = 1; say.blink = 0; }
+        if (say.no_wait) { say.active = 0; read_set(say.str); } else { say.waiting = 1; say.blink = 0; }
         return 0;
     case TC_NEWLINE: say.p++; say.x = ui->pad_x; say.y += font->line_height; break;
     case TC_PAGE: say.waiting = 1; say.blink = 0; return 0;
@@ -396,24 +426,173 @@ static void choice_update(void) {
         choice_timer();
         if (!ch.timeout) { ch.result = ch.fallback; done = 1; }
     }
-    if (done) { map_win(&menu, 0); ch.busy = 0; keys_new &= ~(ch.modal ? K_A | K_START : K_A); }
+    if (done) {
+        for (u32 i = 0; i < ch.count; i++) if (!ch.modal && ch.value[i] == ch.result) history_add(H_CHOICE, ch.str[i]);
+        map_win(&menu, 0); ch.busy = 0; keys_new &= ~(ch.modal ? K_A | K_START : K_A); }
+}
+
+/* --- Dialogue history ------------------------------------------------------ */
+/* Covers the screen while text or a menu waits. Each of the 8 visible lines owns
+ * 60 tiles; scrolling moves them in the map and draws only the line that appears. */
+#define ROWS 8
+#define T_EDGE (1 + ROWS * 60)
+#define T_CORNER (T_EDGE + 1)
+#define T_MORE (T_EDGE + 2)
+static EWRAM_BSS u32 kept_canvas[CANVAS_TILES * 8];
+static EWRAM_BSS u16 kept_map[1024];
+
+static void history_add(u16 who, u16 str) {
+    if (!ui->history_keys) return;
+    Entry *e = &history[h_total++ % HISTORY];
+    if (h_total > h_low + HISTORY) h_low = h_total - HISTORY;
+    u32 n = 0;
+    e->who = who; e->str = str; e->lines = who < hdr->n_speakers ? 2 : 1;
+    for (const u8 *p = string(str); *p; p++) {
+        if (*p == TC_NEWLINE || *p == TC_PAGE) e->lines++;
+        else if (*p == TC_VAR) { if (n < H_VALUES) e->value[n++] = vars[(p[1] | p[2] << 8) & (MAX_VARS - 1)]; p += 2; }
+        else if (*p == TC_PAUSE || *p == TC_COLOR || *p == TC_SPEED) p++;
+    }
+}
+u32 history_mark(void) { return h_total; }
+void history_rewind(u32 mark) { if (mark < h_total) h_total = mark > h_low ? mark : h_low; }
+
+static void side_lines(const Win *w) {
+    s32 r = w->tw * 8 - 1, h = w->th * 8;
+    if (ui->frame == 3) return;
+    rect(w, 0, 0, 1, h, ui->frame == 1 ? C_LIGHT : C_DARK); rect(w, r, 0, 1, h, ui->frame == 1 ? C_LIGHT : C_DARK);
+    if (ui->frame == 1) return;
+    rect(w, 1, 0, 1, h, C_LIGHT); rect(w, r - 1, 0, 1, h, C_LIGHT);
+}
+
+/* Draws line `n` of the whole history into its row. */
+static void history_line(u32 n) {
+    Win w = {0, 0, 30, 2, 1 + (n % ROWS) * 60, 0};
+    u32 row = n % ROWS;
+    hist.line[row] = n;
+    hw_fill(canvas + w.base * 8, C_FILL * 0x11111111u, 60 * 32);
+    touch(w.base, w.base + 60);
+    side_lines(&w);
+    u32 i = h_low;
+    for (; i < h_total && n >= history[i % HISTORY].lines; i++) n -= history[i % HISTORY].lines;
+    if (i >= h_total) return;
+    const Entry *e = &history[i % HISTORY];
+    s32 x = (240 - ui->box_cols * 8 + 2 * ui->pad_x) >> 1;
+    if (x > 12) x = 12;
+    if (e->who < hdr->n_speakers && !n--) {
+        const RvSpeaker *s = (const RvSpeaker *)at(hdr->o_speakers) + e->who;
+        u32 k = row >> 1; /* names are never on neighbouring rows */
+        hist.color[k] = s->color; hist.recolor = 1;
+        line(&w, x, 2, string(s->name), C_HISTORY + k, 1);
+        return;
+    }
+    u32 c = e->who == H_CHOICE ? C_ACCENT : C_TEXT, v = 0;
+    if (e->who == H_CHOICE) x += put(&w, x, 2, '>', c) + 3;
+    for (const u8 *p = string(e->str); *p; p++) {
+        if (*p == TC_NEWLINE || *p == TC_PAGE) { if (!n--) return; }
+        else if (*p == TC_COLOR) c = *++p & 15;
+        else if (*p == TC_PAUSE || *p == TC_SPEED) p++;
+        else if (*p == TC_VAR) {
+            u8 b[12]; u8 len = format_int(v < H_VALUES ? e->value[v] : 0, b);
+            v++; p += 2;
+            for (u8 k = 0; !n && k < len; k++) x += put(&w, x, 2, b[k], c);
+        } else if (!n && *p >= 0x20) x += put(&w, x, 2, *p, c);
+    }
+}
+
+static void history_map(void) {
+    for (u32 y = 0; y < ROWS * 2; y++) {
+        u32 slot = (hist.top + (y >> 1)) % ROWS, e = (1 + slot * 60 + (y & 1) * 30) | PAL_BANK << 12;
+        for (u32 x = 0; x < 30; x++) window_map[(y + 2) * 32 + x] = e + x;
+    }
+    for (u32 b = 0; b < 2; b++) {
+        u16 *row = window_map + (b ? 18 : 1) * 32, flip = PAL_BANK << 12 | (b ? 0x800 : 0);
+        int more = b ? hist.top + ROWS < hist.lines : hist.top > 0;
+        for (u32 x = 0; x < 30; x++) row[x] = T_EDGE | flip;
+        row[0] = T_CORNER | flip; row[29] = T_CORNER | flip | 0x400;
+        if (more) row[27] = T_MORE | flip;
+    }
+    map_dirty = 1;
+}
+
+static void history_open(void) {
+    hist.lines = 0;
+    for (u32 i = h_low; i < h_total; i++) hist.lines += history[i % HISTORY].lines;
+    if (!hist.lines) return;
+    hw_copy(kept_canvas, canvas, sizeof canvas);
+    hw_copy(kept_map, window_map, sizeof window_map);
+    hw_fill(canvas + 8, C_FILL * 0x11111111u, (T_MORE + 1 - 1) * 32);
+    hw_fill(window_map, 0, sizeof window_map);
+    for (u32 i = 0; i < ROWS; i++) { Win w = {0, 0, 30, 2, 1 + i * 60, 0}; side_lines(&w); hist.line[i] = RV_NONE32; }
+    for (u32 i = 0; i < 3; i++) { /* edge, corner, edge with an arrow */
+        Win w = {0, 0, 1, 1, T_EDGE + i, 0};
+        if (ui->frame != 3) {
+            u32 outer = ui->frame == 1 ? C_LIGHT : C_DARK;
+            rect(&w, 0, 0, 8, 1, outer);
+            if (ui->frame != 1) rect(&w, 0, 1, 8, 1, C_LIGHT);
+            if (i == 1) {
+                if (ui->frame != 1) rect(&w, 1, 1, 1, 7, C_LIGHT);
+                rect(&w, 0, 0, 1, 8, outer);
+                if (ui->frame == 2) { rect(&w, 0, 0, 2, 1, C_CLEAR); rect(&w, 0, 1, 1, 1, C_CLEAR); rect(&w, 1, 1, 1, 1, C_DARK); }
+            }
+        }
+        if (i == 2) for (s32 r = 0; r < 4; r++) rect(&w, 3 - r, 3 + r, 1 + 2 * r, 1, C_ACCENT);
+    }
+    touch(0, CANVAS_TILES);
+    hist.top = hist.lines > ROWS ? hist.lines - ROWS : 0;
+    hist.open = 1; hist.repeat = 0;
+    history_map();
+}
+
+static void history_update(void) {
+    u32 last = hist.lines > ROWS ? hist.lines - ROWS : 0, top = hist.top;
+    if (keys_new & (K_A | K_B | ui->history_keys)) {
+        hw_copy(canvas, kept_canvas, sizeof canvas);
+        hw_copy(window_map, kept_map, sizeof window_map);
+        touch(0, CANVAS_TILES); map_dirty = 1;
+        hist.open = 0; say.held = 1;
+        keys_new = 0;
+        return;
+    }
+    hist.repeat = keys & (K_UP | K_DOWN) ? hist.repeat + 1 : 0;
+    int go = hist.repeat == 1 || (hist.repeat > 16 && !(hist.repeat & 3));
+    if (hist.repeat > 100) hist.repeat -= 64;
+    if (go && (keys & K_UP) && top) top--;
+    else if (go && (keys & K_DOWN) && top < last) top++;
+    if (keys_new & K_LEFT) top = top > ROWS ? top - ROWS : 0;
+    if (keys_new & K_RIGHT) top = top + ROWS < last ? top + ROWS : last;
+    if (top != hist.top) { hist.top = top; history_map(); }
+    /* Newest first, two lines a frame. */
+    for (u32 i = ROWS, n = 0; i-- && n < 2;)
+        if (hist.line[(top + i) % ROWS] != top + i) { history_line(top + i); n++; }
+    keys_new = 0;
 }
 
 void text_update(void) {
+    if (hist.open) { history_update(); return; }
+    if (!(keys & K_B)) say.held = 0;
+    if ((say.active || (ch.busy && !choice_locked())) && (keys_new & ui->history_keys)) {
+        history_open();
+        keys_new = 0;
+        return;
+    }
     if (ch.busy) { choice_update(); return; }
     if (!say.active) return;
-    int advance = (keys_new & K_A) || (keys & K_B);
+    if (keys_new & ui->auto_keys) { auto_on = !auto_on; say.blink = 0; }
+    int skip = (keys & K_B) && !say.held && (ui->skip == 1 || (ui->skip == 2 && say.seen));
+    int advance = (keys_new & K_A) || skip;
     keys_new &= ~K_A; /* consumed: must not also trigger a map interaction */
     if (say.waiting) {
         prompt(1);
         say.blink++;
+        if (auto_on && say.blink >= ui->auto_delay + 2u * say.shown) advance = 1;
         if (!advance) return;
+        say.shown = 0;
         prompt(0);
         say.waiting = 0;
         say.fast = 0;
         say.tick = 0;
         if (*say.p == TC_PAGE) { say.p++; clear_page(); }
-        else say.active = 0;
+        else { say.active = 0; read_set(say.str); }
         return;
     }
     if (advance) { say.fast = 1; say.pause = 0; }

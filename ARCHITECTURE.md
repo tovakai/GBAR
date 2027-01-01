@@ -53,6 +53,11 @@ The title screen is not special to the runtime: `titleScreen` in `commands.ts` c
 ordinary operations that becomes the start script. Box layout is in `RvUi`; `menuSize()` and `menuTiles()` in `text.ts`
 mirror `text.c`, so the compiler can reject menus that fit neither the screen nor the 512 text tiles.
 
+The dialogue history (`text.c`) keeps string numbers and the inserted values of the last 64 lines. While it is open it
+borrows the whole text canvas, which is copied back on closing. Each visible line owns fixed tiles, so scrolling
+changes the tile map and draws one line. Read marks are one bit per string, in two alternating 1 KiB blocks of SRAM
+that exist only in games with `skip: read`; they belong to one exact set of strings, identified by `text_key`.
+
 Execution history comes from `hw_trace()` in the VM: a ring of executed operations in the simulator, nothing at all on
 the console. `history.ts` turns it into commands with their results.
 

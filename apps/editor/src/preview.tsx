@@ -6,6 +6,7 @@ import { StageView } from './stage.tsx'
 import { Speaker } from './audio.ts'
 import { compileNow, edit, get, goTo, notify, play, set, useProject, useStore } from './store.ts'
 
+const PC_KEY = { l: 'A', r: 'S', select: 'Backspace' }
 const KEYS: Record<string, number> = { ArrowUp: KEY.UP, ArrowDown: KEY.DOWN, ArrowLeft: KEY.LEFT, ArrowRight: KEY.RIGHT, KeyZ: KEY.A, KeyX: KEY.B, Enter: KEY.START, Backspace: KEY.SELECT, KeyA: KEY.L, KeyS: KEY.R }
 let wasm: Promise<Uint8Array> | null = null
 export const loadWasm = () => (wasm ??= fetch(wasmUrl).then(async (r) => new Uint8Array(await r.arrayBuffer())))
@@ -94,7 +95,7 @@ export function Preview() {
     <canvas ref={canvas} data-testid="screen" width={240} height={160} tabIndex={0} onClick={(e) => e.currentTarget.focus()}
       onKeyDown={(e) => { const k = KEYS[e.code]; if (k) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { held.current |= k; pressed.current |= k } } }} onKeyUp={(e) => { const k = KEYS[e.code]; if (k) held.current &= ~k }} onBlur={() => { held.current = 0 }} />
     <div className="toolbar"><button type="button" onClick={() => play({ ...target })}>Restart</button><button type="button" className={paused ? 'on' : ''} onClick={() => setPaused(!paused)}>{paused ? 'Resume' : 'Pause'}</button><button type="button" disabled={!paused} onClick={() => { stepOnce.current = true }}>Step</button><button type="button" onClick={() => set({ play: null })}>Stop</button><button type="button" className={muted ? 'on' : ''} aria-pressed={muted} onClick={() => { localStorage.setItem('reverie.muted', muted ? '0' : '1'); setMuted(!muted) }}>Mute</button><button type="button" title="Save this place and these values as a test setup" onClick={keep}>Keep as setup</button><button type="button" className="push" title="Forget saved games and kept variables in the preview, then restart" onClick={() => { erased.current = true; cartridges.delete(path); play({ ...target }) }}>Erase saves</button></div>
-    <p className="hint">Arrows move · Z = A · X = B (hold to skip) · Enter = START. Click the screen first.</p>
+    <p className="hint">Arrows move · Z = A · X = B{p.meta.reading.skip === 'none' ? '' : p.meta.reading.skip === 'read' ? ' (hold to skip read text)' : ' (hold to skip)'} · Enter = START{p.meta.reading.history !== 'none' && ` · ${PC_KEY[p.meta.reading.history]} = history`}{p.meta.reading.auto !== 'none' && ` · ${PC_KEY[p.meta.reading.auto]} = auto-advance`}. Click the screen first.</p>
     {live?.error && <p className="note error">{live.error}</p>}
     {live && <><p data-testid="status">{live.status}</p><div className="live"><table><tbody>{p.variables.map((v, i) => <tr key={v.id} className={live.vars[i] !== v.initial ? 'changed' : ''}><td>{v.name}</td><td><input type="number" aria-label={v.name} value={live.vars[i] ?? 0} onChange={(e) => { const n = Number(e.target.value) | 0; sim.current?.setVar(i, n); setLive({ ...live, vars: live.vars.map((x, k) => (k === i ? n : x)) }) }} /></td></tr>)}</tbody></table></div></>}
     {log && log.entries.length > 0 && <details className="history" open={localStorage.getItem('reverie.history') !== '0'} onToggle={(e) => localStorage.setItem('reverie.history', e.currentTarget.open ? '1' : '0')}><summary>History</summary><ol>

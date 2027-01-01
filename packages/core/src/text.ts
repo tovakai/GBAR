@@ -17,7 +17,7 @@ const COLORS: Record<string, number> = { text: 2, dim: 4, accent: 6, name: 14 }
 const VAR_WIDTH = 25
 
 type Token = { width: number; bytes: number[]; space?: boolean; newline?: boolean }
-export interface TextResult { bytes: number[]; pages: string[][]; problems: string[]; endX: number; endLine: number }
+export interface TextResult { bytes: number[]; pages: string[][]; problems: string[]; endX: number; endLine: number; /** Inserted numbers. */ values: number }
 
 function tokenize(text: string, varIndex: (id: string) => number | undefined, problems: string[]): Token[] {
   const out: Token[] = []
@@ -54,6 +54,7 @@ function tokenize(text: string, varIndex: (id: string) => number | undefined, pr
   return out
 }
 
+const count = (b: number[]) => { let n = 0; for (let i = 0; i < b.length; i++) { if (b[i] === 5) { n++; i += 2 } else if (b[i] === 3 || b[i] === 4 || b[i] === 6) i++ } return n }
 const plain = (bytes: number[], chars: string[]) => {
   let s = ''
   for (let i = 0; i < bytes.length; i++) {
@@ -67,7 +68,7 @@ const plain = (bytes: number[], chars: string[]) => {
 export function layoutDialogue(text: string, varIndex: (id: string) => number | undefined, start = { x: 0, line: 0 }, area = textArea(DEFAULT_UI.box)): TextResult {
   const problems: string[] = [], bytes: number[] = []
   const pages: string[][] = [['']]
-  let x = start.x, line = start.line, spaces: number[] = [], spaceW = 0
+  let x = start.x, line = start.line, spaces: number[] = [], spaceW = 0, values = 0
   const breakLine = () => {
     if (++line >= area.lines) { bytes.push(2); line = 0; pages.push(['']) }
     else { bytes.push(1); pages.at(-1)!.push('') }
@@ -82,12 +83,13 @@ export function layoutDialogue(text: string, varIndex: (id: string) => number | 
     if (t.space) { spaces.push(...t.bytes); spaceW += t.width; continue }
     if (t.width > area.width) problems.push(`"${plain(t.bytes, FONT.chars).slice(0, 20)}..." is wider than the dialogue box`)
     if (x > 0 && x + spaceW + t.width > area.width) breakLine()
+    if (t.bytes.length) values += count(t.bytes)
     emit([...spaces, ...t.bytes], spaceW + t.width)
     spaces = []; spaceW = 0
   }
   if (spaces.length && x + spaceW <= area.width) emit(spaces, spaceW) // matters when text is appended
   bytes.push(0)
-  return { bytes, pages, problems, endX: x, endLine: line }
+  return { bytes, pages, problems, endX: x, endLine: line, values }
 }
 
 export function encodeLine(text: string, maxWidth: number, varIndex: (id: string) => number | undefined): { bytes: number[]; width: number; problems: string[] } {

@@ -1,10 +1,10 @@
-# Project format, version 6
+# Project format, version 7
 
 A project is a folder of JSON, PNG, XM, MOD and WAV files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
 
 ```
-project.json          name, cartridge title, start scene, player, text, theme, interface layout (`ui`), title screen (`title` or null), save slots, START menu scene
+project.json          name, cartridge title, start scene, player, text, theme, interface layout (`ui`), title screen (`title` or null), `reading`, save slots, START menu scene
 variables.json        list of variables
 assets.json           list of graphics, music and sounds with their settings
 tests.json            test setups: start place and variable values, not part of the game
@@ -56,6 +56,7 @@ are variations: cells replaced while their condition holds, later ones on top.
   optional `hidePlayer` on `changeMap`.
 - 5: `tests.json`.
 - 6: `ui` and `title` in `project.json`, command `caption`.
+- 7: `reading` in `project.json`: what B skips, buttons for the dialogue history and auto-advance.
 
 `project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
 back on the next save. Newer versions are refused. Any change to stored data needs a version step.

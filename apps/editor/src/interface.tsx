@@ -1,7 +1,7 @@
 /** Interface designer: dialogue box, name, menus, colours and the title screen.
  *  The picture is drawn by the game's own runtime; its parts can be dragged. */
 import { useState, type PointerEvent } from 'react'
-import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Command, type Project, type ProjectMeta, type Side, type Stage } from '@reverie/core'
+import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage } from '@reverie/core'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { loadWasm } from './preview.tsx'
 import { useDrawing } from './stage.tsx'
@@ -10,6 +10,7 @@ import { compileOther, edit, endMerge, play, useProject, useStore } from './stor
 type View = 'dialogue' | 'menu' | 'title'
 interface Part { id: string; x: number; y: number; w: number; h: number; sizable?: boolean; label: string }
 const SIDE: { id: Side; name: string }[] = [{ id: 'left', name: 'Left' }, { id: 'center', name: 'Centre' }, { id: 'right', name: 'Right' }]
+const BUTTON: { id: Button; name: string }[] = [{ id: 'none', name: 'No button' }, { id: 'l', name: 'L' }, { id: 'r', name: 'R' }, { id: 'select', name: 'SELECT' }]
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 /** Something typical to look at: the first character speaking, and a question. */
@@ -55,6 +56,12 @@ export function InterfaceTab() {
       <Row label="Frames per character (0 = instant)"><Num min={0} max={60} value={m.text.framesPerChar} onChange={(v) => change((x) => { x.text.framesPerChar = clamp(v, 0, 60) }, 'fpc')} /></Row>
       <h3>Colours</h3>
       {colour('box', 'Box')}{colour('text', 'Text')}{colour('shadow', 'Text shadow')}{colour('border', 'Border')}{colour('outline', 'Outline')}{colour('accent', 'Accent')}{colour('selection', 'Selected choice')}
+      <h3>Reading</h3>
+      <Row label="Holding B skips"><Pick aria-label="Holding B skips" value={m.reading.skip} options={[{ id: 'all', name: 'All text' }, { id: 'read', name: 'Text the player has read before' }, { id: 'none', name: 'Nothing' }]} onChange={(v) => change((x) => { x.reading.skip = v as typeof m.reading.skip })} /></Row>
+      {m.reading.skip === 'read' && <p className="hint">Read text is remembered on the cartridge, also after starting again. That takes 2 KiB from the save slots. Turning this on or off makes existing saved games unusable, and changing any text forgets what was read.</p>}
+      <Row label="Dialogue history opens with"><Pick aria-label="History button" value={m.reading.history} options={BUTTON} onChange={(v) => change((x) => { x.reading.history = v as Button })} /></Row>
+      <Row label="Auto-advance on and off with"><Pick aria-label="Auto-advance button" value={m.reading.auto} options={BUTTON} onChange={(v) => change((x) => { x.reading.auto = v as Button })} /></Row>
+      {m.reading.auto !== 'none' && <Row label="It waits (frames, plus 2 per character)"><Num aria-label="Auto-advance wait" min={0} max={255} value={m.reading.autoDelay} onChange={(v) => change((x) => { x.reading.autoDelay = clamp(v, 0, 255) }, 'autoDelay')} /></Row>}
       <h3>Title screen</h3>
       <Row label="Show a title screen"><Check aria-label="Show a title screen" value={!!title} onChange={(v) => { change((x) => { x.title = v ? newTitle(x.name) : null }); setView(v ? 'title' : 'dialogue') }} /></Row>
       {!title ? <p className="hint">Without one, the game begins with the first scene at once.</p> : <div onFocus={() => setView('title')}>

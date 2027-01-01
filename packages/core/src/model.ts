@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 6
+export const PROJECT_VERSION = 7
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -23,6 +23,7 @@ export interface ProjectMeta {
   ui: UiLayout
   /** Shown when the game starts and after it ends. Null: the first scene starts at once. */
   title: TitleScreen | null
+  reading: Reading
   /** Number of save slots. Fewer slots leave more room in each. */
   saves: { slots: number }
   /** Scene that runs when START is pressed while exploring. */
@@ -42,6 +43,20 @@ export interface UiLayout {
   frame: (typeof FRAMES)[number]; name: Side; menu: Side
 }
 export const DEFAULT_UI: UiLayout = { box: { x: 0, y: 14, width: 30, height: 6, padX: 10, padY: 6 }, frame: 'double', name: 'left', menu: 'right' }
+export const BUTTONS = ['none', 'select', 'l', 'r'] as const
+export type Button = (typeof BUTTONS)[number]
+export const SKIPS = ['none', 'all', 'read'] as const
+/** Comforts for the player while text is shown. */
+export interface Reading {
+  /** What holding B skips. `read` needs 2 KiB of save memory. */
+  skip: (typeof SKIPS)[number]
+  /** Turns advancing by itself on and off; it waits `autoDelay` frames, plus 2 for each character. */
+  auto: Button; autoDelay: number
+  /** Opens the last 64 lines. */
+  history: Button
+}
+/** What games had before this could be chosen. */
+export const OLD_READING: Reading = { skip: 'all', auto: 'none', autoDelay: 60, history: 'none' }
 export interface TitleScreen {
   picture: string | null; music: string | null
   /** Empty when the picture already shows the name. */
@@ -135,7 +150,7 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), title: null,
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), title: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' },
       saves: { slots: 3 }, menuScene: null,
     },
     variables: [], characters: [], maps: [], assets: [], tests: [], graph: {},

@@ -50,6 +50,7 @@ void game_init(void) {
     }
     persist_dirty = 0;
     persist_boot();
+    read_boot();
     game_reset();
 }
 
@@ -65,6 +66,7 @@ void game_update(void) {
     video_update();
     world_draw();
     persist_update();
+    read_update();
     audio_update();
 }
 

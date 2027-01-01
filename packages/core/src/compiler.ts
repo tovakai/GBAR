@@ -3,7 +3,7 @@ import { COMMANDS, walkCommands, type Emitter } from './commands.ts'
 import { FONT, FONT_HEIGHT, LINE_HEIGHT } from './font.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, type Rgba } from './image.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
-import { DIRECTIONS, FRAMES, LAYERS, SIDES, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type Project } from './model.ts'
+import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Command, type Expr, type GameMap, type Project } from './model.ts'
 import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
@@ -34,7 +34,7 @@ export interface CompileOptions { readAsset(file: string): Promise<Uint8Array>; 
 export const TITLE_ID = 'title_screen'
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
-export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
 
 class Writer {
   buf = new Uint8Array(1 << 16); len = 0
@@ -135,6 +135,14 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     if (!FRAMES.includes(ui.frame) || !SIDES.includes(ui.name) || !SIDES.includes(ui.menu)) bad('Unknown frame or alignment')
   }
 
+  const reading = p.meta.reading
+  {
+    const where: Location = { kind: 'ui', id: 'reading' }
+    if (!SKIPS.includes(reading.skip) || !BUTTONS.includes(reading.auto) || !BUTTONS.includes(reading.history)) report('error', 'Unknown button or way to skip', where)
+    if (reading.auto !== 'none' && reading.auto === reading.history) report('error', 'The dialogue history and auto-advance use the same button', where)
+    if (!Number.isInteger(reading.autoDelay) || reading.autoDelay < 0 || reading.autoDelay > 255) report('error', 'The wait of auto-advance must be 0 to 255 frames', where)
+  }
+
   // --- Lowering
   const code = new Code()
   const sceneRefs = new Set<string>(), mapRefs = new Set<string>()
@@ -195,6 +203,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (append && !textEnd) report('warning', 'Continued text does not directly follow other text; it may not wrap correctly')
         const r = layoutDialogue(s, varIndex, append && textEnd ? textEnd : undefined, area)
         r.problems.forEach((m) => report('error', m))
+        if (reading.history !== 'none' && r.values > LIMITS.historyValues) report('warning', `This text inserts ${r.values} numbers; the dialogue history shows 0 for those after the first ${LIMITS.historyValues}. Divide the text`)
         nextEnd = { x: r.endX, line: r.endLine }
         return addString(r.bytes)
       },
@@ -366,7 +375,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   if (!Number.isInteger(slots) || slots < 1 || slots > 6) report('error', 'The number of save slots must be 1 to 6')
   if (p.meta.title) hiddenVar('title')
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
-  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - 2048) / (slots + 1) / 4) * 4 } : null
+  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
 
   // --- Start point
@@ -428,7 +437,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     const t = p.meta.theme
     const pal = [0, hex15(t.box), hex15(t.text), hex15(t.shadow), hex15(t.border), hex15(t.outline), hex15(t.accent), hex15(t.selection)]
     for (let i = 0; i < 16; i++) w.u16(pal[i] ?? 0)
-    w.bytes([p.meta.text.framesPerChar, ui.box.x, ui.box.y, ui.box.width, ui.box.height, ui.box.padX, ui.box.padY, SIDES.indexOf(ui.name), SIDES.indexOf(ui.menu), FRAMES.indexOf(ui.frame), 0, 0])
+    w.bytes([p.meta.text.framesPerChar, ui.box.x, ui.box.y, ui.box.width, ui.box.height, ui.box.padX, ui.box.padY, SIDES.indexOf(ui.name), SIDES.indexOf(ui.menu), FRAMES.indexOf(ui.frame), SKIPS.indexOf(reading.skip), reading.autoDelay])
+    const mask = { none: 0, select: 4, r: 256, l: 512 }
+    w.u16(mask[reading.auto]); w.u16(mask[reading.history])
+    w.u32(key(strings.map((s) => s.join()).join('/'))); w.u16(Math.min(strings.length, 0xffff)); w.u16(0)
+    if (reading.skip === 'read' && strings.length > LIMITS.readTexts) report('warning', `The game has ${strings.length} different texts; only the first ${LIMITS.readTexts} can be remembered as read. The others cannot be skipped`, { kind: 'ui', id: 'reading' })
   })
   await section('Story text', () => {
     const o = strings.map((s) => { const a = w.len; w.bytes(s); return a })
@@ -599,7 +612,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(5); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(6); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -624,7 +637,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 5) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 6) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

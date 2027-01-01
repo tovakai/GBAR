@@ -36,6 +36,12 @@ test('interface designer in the editor', { skip: present ? false : 'Chromium not
     m = await meta(); assert.deepEqual([m.title.heading, m.title.newGame, m.title.headingY, m.title.menuY, m.ui.frame, m.ui.name, m.theme.accent], ['Sista vagnen', 'Börja', 5, 13, 'rounded', 'right', '#40ff40'])
     await picture(); await p.screenshot({ path: join(repo, 'build/interface-title.png') })
     await p.locator('.uiview >> text=Play from start').click(); await p.getByTestId('screen').waitFor(); await p.waitForTimeout(1500); await p.screenshot({ path: join(repo, 'build/interface-play.png') })
+    // Reading comforts: the demo offers the history with L, which is A on the keyboard here.
+    const game = p.getByTestId('screen'), look = async () => { await p.waitForTimeout(500); return game.evaluate((c: HTMLCanvasElement) => c.toDataURL()) }
+    await game.press('KeyZ', { delay: 60 }); await p.waitForTimeout(2500); for (let i = 0; i < 4; i++) { await game.press('KeyZ', { delay: 60 }); await p.waitForTimeout(300) }
+    await p.waitForTimeout(2500); await game.press('KeyA', { delay: 60 }); const open = await look(); await p.screenshot({ path: join(repo, 'build/history-screen.png') }); await game.press('KeyA', { delay: 60 }); assert.notEqual(await look(), open)
+    await p.getByLabel('Holding B skips').selectOption('all'); await p.getByLabel('Auto-advance button').selectOption('none'); await p.getByLabel('History button').selectOption('r'); assert.deepEqual((await meta()).reading, { skip: 'all', auto: 'none', autoDelay: 60, history: 'r' })
+    await p.getByText('S = history').waitFor()
     // A mistake is reported and leads back here.
     await p.getByLabel('Box left').fill('10'); await p.locator('.uiview .note.error').waitFor(); await p.click('role=tab[name=/^Build/]'); await p.locator('.problems button', { hasText: 'beyond the screen' }).first().click(); await p.getByLabel('Box left').fill('0'); await p.locator('.uiview .note.error').waitFor({ state: 'detached' })
     await p.getByLabel('Show a title screen').uncheck(); assert.equal((await meta()).title, null); assert.equal(await p.locator('button:text-is("Title screen")').isDisabled(), true)

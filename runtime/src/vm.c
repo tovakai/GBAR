@@ -16,6 +16,7 @@ static struct {
     u8 sp, depth, wait, active;
     u8 menu;            /* 1 + call depth of the running START menu, 0 = none */
     u32 redo, said;     /* start of the text on screen; end of its last SAY */
+    u32 mark;           /* dialogue history before that text */
 } t;
 
 static const u8 *code;
@@ -114,6 +115,8 @@ static void finish(void) {
     world_resume(); /* a sequence started from a map always returns to it */
 }
 
+static void set_redo(u32 pc) { t.redo = pc; t.mark = history_mark(); }
+
 static u32 script(u16 id) {
     if (id >= hdr->n_scripts) { fail(ERR_BAD_REF); return 0; }
     return table(hdr->o_scripts, id);
@@ -129,6 +132,7 @@ static void interrupt(void) {
     if (!(keys_new & K_START) || hdr->menu_script == RV_NONE16 || t.menu || t.depth >= CALLS) return;
     if (t.wait != W_TEXT && !(t.wait == W_CHOICE && !choice_locked())) return;
     text_hide();
+    history_rewind(t.mark); /* it will be said again */
     t.calls[t.depth++] = t.redo;
     t.menu = t.depth + 1;
     t.pc = script(hdr->menu_script);
@@ -174,13 +178,13 @@ void vm_update(void) {
         case OP_GOTO: t.depth = t.sp = t.menu = 0; t.pc = script(rd16(pc)); break;
         case OP_SAY: {
             u16 who = rd16(pc), str = rd16(pc); u8 f = code[t.pc++];
-            if (!(f & SAY_APPEND) || t.said != start) t.redo = start;
+            if (!(f & SAY_APPEND) || t.said != start) set_redo(start);
             t.said = t.pc;
             text_say(who, str, f); t.wait = W_TEXT;
             break;
         }
         case OP_CHOICE_BEGIN:
-            if (t.said != start) t.redo = start; /* else repeat the question too */
+            if (t.said != start) set_redo(start); /* else repeat the question too */
             choice_begin(); break;
         case OP_CHOICE_ADD: { u16 s = rd16(pc); choice_add(s, code[t.pc++]); break; }
         case OP_CHOICE_SHOW: {
@@ -192,7 +196,7 @@ void vm_update(void) {
         case OP_MENU_AT: { u8 row = code[t.pc++]; choice_place(row, code[t.pc++]); break; }
         case OP_CAPTION: {
             u16 s = rd16(pc); u8 row = code[t.pc++], size = code[t.pc++];
-            t.redo = start; t.said = t.pc; /* a menu that follows brings it back */
+            set_redo(start); t.said = t.pc; /* a menu that follows brings it back */
             text_caption(s, row, size);
             break;
         }

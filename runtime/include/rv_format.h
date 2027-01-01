@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 8
+#define RV_FORMAT_VERSION 9
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -40,7 +40,8 @@ typedef struct {
     u32 o_samples;   /* RvSample[] */
     u32 o_languages; /* u32[n]: keys; o_strings has one table of n_strings after another */
     u8 n_languages, language; /* language: always start with this one, 0xFF = the player's */
-    u16 pad2;
+    u16 n_gallery;
+    u32 o_gallery;   /* u16[n]: pictures the player unlocks by seeing them, at most 64 */
 } RvHeader;
 
 /* Signed 8-bit mono. Loops run from `loop` to the end; RV_NONE32 = play once. */
@@ -135,6 +136,9 @@ typedef struct {
 typedef struct { u32 cond; u32 n_cells; u32 o_cells; } RvPatch;
 typedef struct { u16 layer, cell, value, pad; } RvPatchCell; /* layer 3 = collision */
 
+/* Text speed 0 slow, 1 as the author set it, 2 fast, 3 at once; volumes in quarters. */
+enum { PREF_TEXT, PREF_MUSIC, PREF_SOUND, PREFS };
+
 /* String control codes. Bytes >= 0x20 are glyph index + 0x20. */
 enum { TC_END, TC_NEWLINE, TC_PAGE, TC_PAUSE, TC_COLOR, TC_VAR, TC_SPEED };
 
@@ -192,6 +196,12 @@ enum {
     OP_MENU_AT,      /* u8 tile row of the menu being built, u8 1 = START confirms and opens no menu */
     OP_LANGUAGE,     /* pops the number of the language to use from now on */
     OP_HAS_LANGUAGE, /* pushes 1 if the language was chosen before */
+    OP_PREF,         /* u8 preference: pushes what the player has set, see PREF_* */
+    OP_SET_PREF,     /* u8 preference: pops its new value */
+    OP_MENU_TURN,    /* u8 n, u8 min width in tiles: options with a value below n also answer to
+                      * RIGHT, and to LEFT with 128 added. Pops the value the cursor starts at */
+    OP_SEEN,         /* u8 place in the gallery: pushes 1 if its picture was shown before */
+    OP_BROWSE,       /* waits; pushes 0 for B or START, 1 for LEFT, 2 for RIGHT or A */
     OP_COUNT
 };
 enum { SAY_APPEND = 1, SAY_NO_WAIT = 2 };

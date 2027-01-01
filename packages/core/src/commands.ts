@@ -1,7 +1,7 @@
 /** Command registry. A command is defined once, here: its form fields drive the
  *  editor and reference checking, and `compile` lowers it to IR. Adding a command
  *  that uses existing opcodes needs no change to the editor or the compiler. */
-import { DIRECTIONS, LAYERS, type LayerName, type Command, type Direction, type Expr, type TitleScreen } from './model.ts'
+import { DIRECTIONS, LAYERS, type LayerName, type Command, type Direction, type Expr, type Gallery, type SettingsMenu, type TitleScreen } from './model.ts'
 import type { Label, OpName } from './ir.ts'
 import { menuSize } from './text.ts'
 
@@ -22,7 +22,7 @@ export interface Field {
 }
 
 /** Text with the key of its translations (languages.ts); without one it is the same in every language. */
-export interface Line { text: unknown; key?: string; suffix?: string }
+export interface Line { text: unknown; key?: string; suffix?: string; /** Follows the suffix, with its own translation. */ and?: Line }
 
 /** What `compile` may use. Implemented by the compiler. */
 export interface Emitter {
@@ -49,6 +49,9 @@ export interface Emitter {
   caption(line: Line, y: number, size: number): void
   /** Checks that a menu fits, by default next to the dialogue box. */
   menu(options: Line[], y?: number): void
+  /** Tiles the widest of these options needs as a menu, in any language. */
+  menuWidth(options: Line[]): number
+  settings: SettingsMenu
   object(id: unknown): number
   /** Declares or jumps to a named place in the same script. */
   mark(name: unknown): void
@@ -109,6 +112,45 @@ function languageMenu(e: Emitter, y?: number) {
   e.menu(names, y); e.op('CHOICE_BEGIN'); if (y !== undefined) e.op('MENU_AT', y, 1)
   names.forEach((n, i) => e.op('CHOICE_ADD', e.line(n), i))
   e.op('CHOICE_SHOW', 0, 0); e.op('LANGUAGE')
+}
+
+/** Each entry shows its value and changes with A, LEFT and RIGHT. */
+function settingsMenu(e: Emitter, at?: number) {
+  const s = e.settings, text = (k: keyof SettingsMenu): Line => ({ text: s[k], key: `settings/${k}` }), v = e.hiddenVar('setting'), top = e.label(), done = e.label()
+  const volume = (k: 'music' | 'sound') => [0, 25, 50, 75, 100].map((n) => ({ ...text(k), suffix: `: ${n}%` }))
+  const rows = [[...(['slow', 'normal', 'fast', 'instant'] as const).map((k) => ({ ...text('textSpeed'), suffix: ': ', and: text(k) }))], volume('music'), volume('sound')].map((values, pref) => ({ values, pref })).filter((r) => String(r.values[0]!.text).trim())
+  if (!rows.length) { e.warn('The settings menu is empty. Name its entries in Interface'); return }
+  const h = menuSize(0, rows.length + 1, e.lineHeight).height, y = at === undefined ? Math.max(0, (20 - h) >> 1) : Math.max(0, Math.min(at, 20 - h)), all = rows.flatMap((r) => r.values)
+  e.menu([...rows.map((r) => r.values[0]!), text('back')], y)
+  e.op('PUSH', rows[0]!.pref); e.op('STORE', v); e.place(top)
+  e.op('CHOICE_BEGIN'); e.op('MENU_AT', y, 1); e.op('LOAD', v); e.op('MENU_TURN', 3, e.menuWidth([...all, text('back')]))
+  for (const r of rows) r.values.forEach((l, i) => { const no = e.label(); e.op('PREF', r.pref); e.op('PUSH', i); e.op('EQ'); e.op('JZ', no); e.op('CHOICE_ADD', e.line(l), r.pref); e.place(no) })
+  e.op('CHOICE_ADD', e.line(text('back')), 3); e.op('CHOICE_SHOW', 0, 3); e.op('STORE', v)
+  e.op('LOAD', v); e.op('PUSH', 3); e.op('NE'); e.op('JZ', done)
+  for (const r of rows) for (const left of [0, 128]) {
+    const no = e.label(), n = r.values.length
+    e.op('LOAD', v); e.op('PUSH', r.pref + left); e.op('EQ'); e.op('JZ', no)
+    e.op('PREF', r.pref); e.op('PUSH', left ? n - 1 : 1); e.op('ADD'); e.op('PUSH', n); e.op('MOD'); e.op('SET_PREF', r.pref)
+    e.op('PUSH', r.pref); e.op('STORE', v); e.op('JMP', top); e.place(no)
+  }
+  e.place(done)
+}
+
+/** One picture at a time: LEFT and RIGHT turn the pages, B goes back. */
+function gallery(e: Emitter, g: Gallery) {
+  const v = e.hiddenVar('gallery'), key = e.hiddenVar('title'), n = g.pictures.length, top = e.label(), show = e.label(), out = e.label(), on = e.label()
+  e.op('PUSH', 0); e.op('STORE', v); e.place(top); e.op('FADE', 0, 0, 8); e.op('HIDE_BOX')
+  g.pictures.forEach((id, i) => {
+    const next = e.label(), locked = e.label()
+    e.op('LOAD', v); e.op('PUSH', i); e.op('EQ'); e.op('JZ', next); e.op('SEEN', i); e.op('JZ', locked)
+    e.op('PICTURE', e.ref('picture', id)); e.op('JMP', show)
+    e.place(locked); e.op('PICTURE', NONE); e.caption({ text: g.locked, key: 'gallery/locked', suffix: ` ${i + 1}/${n}` }, 9, 1); e.op('JMP', show); e.place(next)
+  })
+  e.place(show); e.op('WAIT', 2); e.op('FADE', 1, 0, 8); e.op('BROWSE'); e.op('STORE', key)
+  e.op('LOAD', key); e.op('JZ', out)
+  e.op('LOAD', key); e.op('PUSH', 1); e.op('EQ'); e.op('JZ', on); e.op('LOAD', v); e.op('PUSH', n - 1); e.op('ADD'); e.op('PUSH', n); e.op('MOD'); e.op('STORE', v); e.op('JMP', top)
+  e.place(on); e.op('LOAD', v); e.op('PUSH', 1); e.op('ADD'); e.op('PUSH', n); e.op('MOD'); e.op('STORE', v); e.op('JMP', top)
+  e.place(out); e.op('FADE', 0, 0, 8)
 }
 
 const DEFS: CommandDef[] = [
@@ -371,10 +413,12 @@ const DEFS: CommandDef[] = [
     compile(c, e) { e.op('HAS_SAVE', e.saveSlot(c.slot)); e.op('STORE', e.ref('variable', c.variable)) } },
   { type: 'chooseLanguage', label: 'Choose language', group: 'Saving', fields: [], summary: () => 'Let the player choose the language',
     compile(_, e) { if (e.languages.length < 2) e.warn('The game has only one language, so there is nothing to choose'); else languageMenu(e) } },
+  { type: 'settingsMenu', label: 'Settings menu', group: 'Saving', fields: [], summary: () => 'Let the player change text speed and volume',
+    compile(_, e) { e.op('HIDE_BOX'); settingsMenu(e) } },
   { type: 'comment', label: 'Comment', group: 'Comment', fields: [f('text', 'Text', 'longtext', '')], summary: (c) => `// ${c.text}`, compile() {} },
 ]
 
-const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'chooseLanguage', 'panCamera', 'followCamera'])
+const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'chooseLanguage', 'settingsMenu', 'panCamera', 'followCamera'])
 function yields(cmds: unknown): boolean {
   return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
 }
@@ -392,18 +436,23 @@ const TITLE: CommandDef = { type: 'titleScreen', label: 'Title screen', group: '
     e.place(again)
     if (t.heading.trim()) e.caption(text('heading'), t.headingY, t.headingSize)
     e.place(menu)
-    const more = e.languages.length > 1
-    e.menu([...(slots ? [text('continueGame')] : []), text('newGame'), ...(more ? [text('language')] : [])], t.menuY)
-    begin(t.menuY)
+    const more = e.languages.length > 1, g = c.gallery as Gallery | null, extra: [Line, number][] = [...(g?.pictures.length ? [[{ text: g.label, key: 'gallery/label' }, 4] as [Line, number]] : []), ...(e.settings.title ? [[{ text: e.settings.label, key: 'settings/label' }, 3] as [Line, number]] : [])]
+    const entries = [...(slots ? [text('continueGame')] : []), text('newGame'), ...extra.map((x) => x[0]), ...(more ? [text('language')] : [])], h = menuSize(0, entries.length, e.lineHeight).height
+    const menuY = Math.max(0, Math.min(t.menuY, 20 - h)) // a menu that became longer, or got a taller font, moves up
+    if (menuY < t.menuY && t.heading.trim() && menuY < t.headingY + t.headingSize * 2 && t.headingY < menuY + h) e.warn('The menu of the title screen is so long that it covers the name of the game. Move the name up, or offer less')
+    e.menu(entries, menuY)
+    begin(menuY)
     if (slots) {
       const none = e.label()
       if (!c.sample) { for (let s = 0; s < slots; s++) { e.op('HAS_SAVE', s); if (s) e.op('OR') } e.op('JZ', none) }
       e.op('CHOICE_ADD', e.line(text('continueGame')), 0); e.place(none)
     }
     e.op('CHOICE_ADD', e.line(text('newGame')), 1)
+    for (const [l, n] of extra) e.op('CHOICE_ADD', e.line(l), n)
     if (more) e.op('CHOICE_ADD', e.line(text('language')), 2)
     e.op('CHOICE_SHOW', 0, 1); e.op('STORE', v); e.op('LOAD', v); e.op('JZ', load)
-    if (more) { e.op('LOAD', v); e.op('PUSH', 2); e.op('EQ'); e.op('JZ', fresh); languageMenu(e, Math.min(t.menuY, 20 - menuSize(0, e.languages.length).height)); e.op('JMP', again) }
+    for (const [, n] of extra) { const no = e.label(); e.op('LOAD', v); e.op('PUSH', n); e.op('EQ'); e.op('JZ', no); if (n === 3) { settingsMenu(e, t.menuY); e.op('JMP', again) } else if (!c.sample) { gallery(e, g!); e.op('JMP', top) } e.place(no) }
+    if (more) { e.op('LOAD', v); e.op('PUSH', 2); e.op('EQ'); e.op('JZ', fresh); languageMenu(e, Math.min(t.menuY, 20 - menuSize(0, e.languages.length, e.lineHeight).height)); e.op('JMP', again) }
     e.place(fresh)
     e.op('HIDE_BOX'); if (t.music) e.op('MUSIC', NONE, 30)
     e.op('FADE', 0, 0, 16); e.op('PICTURE', NONE); e.op('FADE', 1, 0, 0); e.op('GOTO', c.start)

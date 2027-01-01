@@ -3,7 +3,7 @@
   "name": "START menu",
   "commands": [
     {
-      "id": "d0095",
+      "id": "d0096",
       "type": "choice",
       "options": [
         {
@@ -56,6 +56,16 @@
                   "noWait": false
                 }
               ]
+            }
+          ],
+          "condition": null
+        },
+        {
+          "text": "Settings",
+          "commands": [
+            {
+              "id": "d0095",
+              "type": "settingsMenu"
             }
           ],
           "condition": null

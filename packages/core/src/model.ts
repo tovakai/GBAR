@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 9
+export const PROJECT_VERSION = 10
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -25,6 +25,9 @@ export interface ProjectMeta {
   font: string | null
   /** Shown when the game starts and after it ends. Null: the first scene starts at once. */
   title: TitleScreen | null
+  settings: SettingsMenu
+  /** Opened from the title screen. */
+  gallery: Gallery | null
   reading: Reading
   /** Name of the language the project is written in. */
   language: string
@@ -73,6 +76,18 @@ export interface TitleScreen {
   /** Shown when the game has several languages. */
   language: string
 }
+/** What players can set for themselves. An entry without a name is left out. */
+export interface SettingsMenu {
+  /** Offered on the title screen. The command `settingsMenu` opens it anywhere. */
+  title: boolean
+  label: string; textSpeed: string; slow: string; normal: string; fast: string; instant: string; music: string; sound: string; back: string
+}
+export const DEFAULT_SETTINGS: SettingsMenu = { title: false, label: 'Settings', textSpeed: 'Text speed', slow: 'Slow', normal: 'Normal', fast: 'Fast', instant: 'Instant', music: 'Music', sound: 'Sound', back: 'Back' }
+/** Pictures (asset ids) the player can look at again once the game has shown them. */
+export interface Gallery { label: string; locked: string; pictures: string[] }
+export const newGallery = (): Gallery => ({ label: 'Gallery', locked: 'Not seen yet', pictures: [] })
+/** Lines the menu of the title screen can have. */
+export const titleRows = (p: Project): number => 2 + (p.meta.gallery?.pictures.length ? 1 : 0) + (p.meta.settings.title ? 1 : 0) + (p.languages.length ? 1 : 0)
 export const newTitle = (heading: string): TitleScreen => ({ picture: null, music: null, heading, headingSize: 2, headingY: 3, menuY: 13, newGame: 'New game', continueGame: 'Continue', slot: 'Save', back: 'Back', language: 'Language' })
 
 export interface Variable { id: string; name: string; kind: 'flag' | 'number' | 'enum'; initial: number; values?: string[]; note?: string
@@ -171,7 +186,7 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
+      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, settings: { ...DEFAULT_SETTINGS }, gallery: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
       saves: { slots: 3 }, menuScene: null,
     },
     variables: [], characters: [], maps: [], assets: [], tests: [], languages: [], graph: {},

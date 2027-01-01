@@ -6,7 +6,7 @@
 #define CALLS 16
 #define OPS_PER_FRAME 2000
 
-enum { W_NONE, W_FRAMES, W_TEXT, W_CHOICE, W_FADE, W_MOVE, W_WALK, W_LOAD, W_PAN };
+enum { W_NONE, W_FRAMES, W_TEXT, W_CHOICE, W_FADE, W_MOVE, W_WALK, W_LOAD, W_PAN, W_KEYS };
 
 static struct {
     u32 pc;
@@ -103,6 +103,10 @@ static int waiting(void) {
     case W_MOVE: if (chars_moving()) return 1; break;
     case W_WALK: if (world_walking()) return 1; break;
     case W_PAN: if (world_panning()) return 1; break;
+    case W_KEYS:
+        if (!(keys_new & (K_A | K_B | K_START | K_LEFT | K_RIGHT))) return 1;
+        t.stack[t.sp++] = keys_new & (K_B | K_START) ? 0 : keys_new & K_LEFT ? 1 : 2;
+        break;
     case W_LOAD: if (video_loading()) return 1; break;
     }
     t.wait = W_NONE;
@@ -208,9 +212,31 @@ void vm_update(void) {
             if (t.sp >= STACK) { fail(ERR_STACK); break; }
             t.stack[t.sp++] = language_known;
             break;
+        case OP_PREF: case OP_SEEN: {
+            u8 i = code[t.pc++];
+            if (t.sp >= STACK) { fail(ERR_STACK); break; }
+            t.stack[t.sp++] = op == OP_SEEN ? gallery_seen(i) : i < PREFS ? pref[i] : 0;
+            break;
+        }
+        case OP_SET_PREF: {
+            u8 i = code[t.pc++];
+            if (!t.sp) { fail(ERR_STACK); break; }
+            pref_set(i, t.stack[--t.sp]);
+            break;
+        }
+        case OP_MENU_TURN: {
+            u8 below = code[t.pc++], width = code[t.pc++];
+            if (!t.sp) { fail(ERR_STACK); break; }
+            choice_turn(below, width, t.stack[--t.sp]);
+            break;
+        }
+        case OP_BROWSE:
+            if (t.sp >= STACK) { fail(ERR_STACK); break; }
+            t.wait = W_KEYS;
+            break;
         case OP_HIDE_BOX: text_hide(); break;
         case OP_TEXT_SPEED: text_speed(code[t.pc++]); break;
-        case OP_PICTURE: video_picture(rd16(pc)); break;
+        case OP_PICTURE: { u16 p = rd16(pc); video_picture(p); gallery_show(p); break; }
         case OP_SHOW: {
             u16 ch = rd16(pc), sp = rd16(pc); s16 x = rd16(pc), y = rd16(pc);
             u8 layer = code[t.pc++]; u16 fr = rd16(pc); s16 dx = rd16(pc);

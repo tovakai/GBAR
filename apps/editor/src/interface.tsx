@@ -1,7 +1,7 @@
 /** Interface designer: dialogue box, name, menus, colours and the title screen.
  *  The picture is drawn by the game's own runtime; its parts can be dragged. */
 import { useState, type PointerEvent } from 'react'
-import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage } from '@reverie/core'
+import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage, newGallery, titleRows, type SettingsMenu } from '@reverie/core'
 import { useFace } from './art.ts'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { loadWasm } from './preview.tsx'
@@ -24,15 +24,15 @@ function sample(p: Project, menu: boolean, lines: number): Stage {
 }
 
 export function InterfaceTab() {
-  const p = useProject(), overrides = useStore((s) => s.overrides), m = p.meta, { ui, title } = m, b = ui.box, face = useFace(), lines = textArea(b, face.data.lineHeight)
+  const p = useProject(), overrides = useStore((s) => s.overrides), m = p.meta, { ui, title } = m, b = ui.box, face = useFace(), lines = textArea(b, face.data.lineHeight), rows = menuSize(0, titleRows(p), face.data.lineHeight).height
   const [view, setView] = useState<View>('dialogue'), [drag, setDrag] = useState<{ id: string; x: number; y: number; part: Part } | null>(null)
   const change = (fn: (m: ProjectMeta) => void, k = '') => edit((d) => fn(d.meta), k && `ui.${k}`)
   const box = (k: keyof typeof b, v: number) => change((x) => { x.ui.box[k] = v }, `box.${k}`)
   const { canvas, error } = useDrawing(async () => (view === 'title' ? titlePicture(await loadWasm(), await compileOther(titleProject(p), { sampleTitle: true })) : stagePicture(await loadWasm(), await compileOther(stageProject(p, sample(p, view === 'menu', lines.lines))))),
-    [p.assets, p.characters, p.variables, m.theme, m.font, lines.lines, ui, title, m.saves, overrides, view])
+    [p.assets, p.characters, p.variables, m.theme, m.font, lines.lines, ui, title, m.settings, m.gallery, p.languages, m.saves, overrides, view])
   const parts: Part[] = view !== 'title' ? [{ id: 'box', x: b.x, y: b.y, w: b.width, h: b.height, sizable: true, label: 'Dialogue box' }] : !title ? [] : [
     ...(title.heading.trim() ? [{ id: 'heading', x: 0, y: title.headingY, w: 30, h: title.headingSize * 2, label: 'Name of the game' }] : []),
-    { id: 'menu', x: 1, y: title.menuY, w: 28, h: menuSize(0, 2, face.data.lineHeight).height, label: 'Title menu' }]
+    { id: 'menu', x: 1, y: Math.max(0, Math.min(title.menuY, 20 - rows)), w: 28, h: rows, label: 'Title menu' }]
   const down = (e: PointerEvent<HTMLElement>, part: Part, id: string) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); endMerge(); setDrag({ id, x: e.clientX, y: e.clientY, part }) }
   const move = (e: PointerEvent) => {
     if (!drag) return
@@ -41,6 +41,8 @@ export function InterfaceTab() {
     else if (drag.id === 'box') change((x) => { x.ui.box.x = clamp(o.x + dx, 0, 30 - o.w); x.ui.box.y = clamp(o.y + dy, 0, 20 - o.h) }, 'drag')
     else change((x) => { if (x.title) x.title[drag.id === 'heading' ? 'headingY' : 'menuY'] = clamp(o.y + dy, 0, 20 - o.h) }, 'drag')
   }
+  const word = (k: Exclude<keyof SettingsMenu, 'title'>, label: string) => <Row key={k} label={label}><Text aria-label={`Settings: ${label}`} value={m.settings[k]} onChange={(v) => change((x) => { x.settings[k] = v }, `settings.${k}`)} /></Row>
+  const pictures = p.assets.filter((a) => a.kind === 'picture'), shown = m.gallery?.pictures ?? []
   const up = () => { if (drag) endMerge(); setDrag(null) }
   const pc = (v: number, of: number) => `${(v / of) * 100}%`
   const colour = (k: keyof typeof m.theme, label: string) => <Row key={k} label={label}><input type="color" aria-label={label} value={m.theme[k]} onChange={(e) => { const v = e.target.value; change((x) => { x.theme[k] = v }, `theme.${k}`) }} /></Row>
@@ -81,6 +83,21 @@ export function InterfaceTab() {
         {p.languages.length > 0 && <Row label="Language"><Text aria-label="Language entry" value={title.language} onChange={(v) => change((x) => { x.title!.language = v }, 'language')} /></Row>}
         <p className="hint">Leave the name empty if the picture already shows it. “{title.continueGame}” appears only when there is a saved game, so the game needs a Save game command somewhere.</p>
       </div>}
+      <h3>Settings menu</h3>
+      <p className="hint">Players choose the text speed and the volume of music and sounds. The cartridge remembers it. The command <i>Settings menu</i> opens it anywhere, for example in the START menu.</p>
+      {title && <Row label="Offer it on the title screen"><Check aria-label="Settings on the title screen" value={m.settings.title} onChange={(v) => { change((x) => { x.settings.title = v }); setView('title') }} /></Row>}
+      <details><summary>Words in this menu</summary>
+        {word('label', 'Title entry')}{word('textSpeed', 'Text speed')}{word('slow', 'Slow')}{word('normal', 'Normal')}{word('fast', 'Fast')}{word('instant', 'Instant')}{word('music', 'Music')}{word('sound', 'Sound')}{word('back', 'Back')}
+        <p className="hint">Empty the name of text speed, music or sound to leave that entry out.</p></details>
+      {title && <><h3>Gallery</h3>
+        <p className="hint">Pictures that players can look at again from the title screen, once the game has shown them.</p>
+        {shown.map((id, i) => <div className="galleryrow" key={id}><span>{i + 1}. {p.assets.find((a) => a.id === id)?.name ?? `Missing: ${id}`}</span>
+          <button type="button" className="icon" title="Move up" disabled={!i} onClick={() => change((x) => { const l = x.gallery!.pictures; [l[i - 1], l[i]] = [l[i]!, l[i - 1]!] })}>↑</button>
+          <button type="button" className="icon" title="Remove from the gallery" onClick={() => change((x) => { x.gallery!.pictures.splice(i, 1); if (!x.gallery!.pictures.length) x.gallery = null })}>✕</button></div>)}
+        {pictures.some((a) => !shown.includes(a.id)) && <Row label="Add a picture"><Pick aria-label="Add to the gallery" value={null} none="Choose…" options={pictures.filter((a) => !shown.includes(a.id))} onChange={(v) => { if (v) { change((x) => { (x.gallery ??= newGallery()).pictures.push(v) }); setView('title') } }} /></Row>}
+        {!pictures.length && <p className="hint">Import pictures under Assets first.</p>}
+        {m.gallery && <><Row label="Title entry"><Text aria-label="Gallery: Title entry" value={m.gallery.label} onChange={(v) => change((x) => { x.gallery!.label = v }, 'gallery.label')} /></Row>
+          <Row label="For pictures not seen yet"><Text aria-label="Gallery: not seen" value={m.gallery.locked} onChange={(v) => change((x) => { x.gallery!.locked = v }, 'gallery.locked')} /></Row></>}</>}
     </div>
     <section className="uiview" aria-label="Interface preview">
       <div className="toolbar segmented" role="group">{([['dialogue', 'Dialogue'], ['menu', 'Menu'], ['title', 'Title screen']] as const).map(([id, label]) => <button type="button" key={id} aria-pressed={view === id} className={view === id ? 'on' : ''} disabled={id === 'title' && !title} onClick={() => setView(id)}>{label}</button>)}</div>

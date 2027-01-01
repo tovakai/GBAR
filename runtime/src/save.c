@@ -116,7 +116,15 @@ u8 persist_dirty;
 /* The chosen language is stored with them, as a pair of this key and its own. */
 #define KEY_LANGUAGE 0x474E414Cu
 u8 language, language_known;
-static u8 language_dirty;
+static u8 other_dirty;
+/* So are preferences, four bits each. Pictures of the gallery that were shown follow
+ * this key as a count and their own keys. */
+#define KEY_PREFS 0x46455250u
+#define KEY_GALLERY 0x4C4C4147u
+#define MAX_GALLERY 64
+static const u8 PREF_MAX[PREFS] = {3, 4, 4};
+u8 pref[PREFS];
+static u32 shown[MAX_GALLERY / 32];
 
 static const u16 *persist_list(void) { return at(hdr->o_persist); }
 static int is_persistent(u32 v) {
@@ -124,14 +132,28 @@ static int is_persistent(u32 v) {
     for (u32 i = 0; i < hdr->n_persist; i++) if (l[i] == v) return 1;
     return 0;
 }
+static const u16 *gallery_list(void) { return at(hdr->o_gallery); }
 void persist_boot(void) {
     const u16 *l = persist_list();
     for (u32 i = 0; i < hdr->n_persist; i++) kept[i] = table(hdr->o_vars, l[i]);
-    language = language_known = language_dirty = 0;
+    language = language_known = other_dirty = 0;
     if (hdr->language < hdr->n_languages) { language = hdr->language; language_known = 1; }
-    if ((!hdr->n_persist && hdr->n_languages < 2) || find(SLOT_PERSIST, NULL, NULL) < 0) return;
+    pref[PREF_TEXT] = 1; pref[PREF_MUSIC] = pref[PREF_SOUND] = 4;
+    shown[0] = shown[1] = 0;
+    if (find(SLOT_PERSIST, NULL, NULL) < 0) return;
     while (pos < end) {
         u32 k = sv_get(); s32 x = sv_get();
+        if (k == KEY_PREFS) {
+            for (u32 i = 0; i < PREFS; i++) { u32 v = (u32)x >> (i * 4) & 15; if (v <= PREF_MAX[i]) pref[i] = v; }
+            continue;
+        }
+        if (k == KEY_GALLERY) {
+            for (; x > 0 && pos < end; x--) {
+                u32 p = sv_get();
+                for (u32 i = 0; i < hdr->n_gallery; i++) if (key_of(KEY_PICTURE, gallery_list()[i]) == p) shown[i >> 5] |= 1u << (i & 31);
+            }
+            continue;
+        }
         if (k == KEY_LANGUAGE) {
             for (u32 i = 0; i < hdr->n_languages && hdr->language == 0xFF; i++)
                 if (table(hdr->o_languages, i) == (u32)x) { language = i; language_known = 1; }
@@ -148,13 +170,23 @@ void language_set(u32 n) {
     if (n >= hdr->n_languages) return;
     if (n != language) history_clear();
     language = n; language_known = 1;
-    language_dirty = persist_dirty = 1;
+    other_dirty = persist_dirty = 1;
+}
+void pref_set(u32 n, s32 v) {
+    if (n >= PREFS || v < 0 || v > PREF_MAX[n] || pref[n] == v) return;
+    pref[n] = v;
+    other_dirty = persist_dirty = 1;
+}
+int gallery_seen(u32 i) { return i < hdr->n_gallery && (shown[i >> 5] >> (i & 31) & 1); }
+void gallery_show(u16 picture) {
+    for (u32 i = 0; i < hdr->n_gallery; i++)
+        if (gallery_list()[i] == picture && !gallery_seen(i)) { shown[i >> 5] |= 1u << (i & 31); other_dirty = persist_dirty = 1; }
 }
 void persist_update(void) {
     if (!persist_dirty) return;
     persist_dirty = 0;
-    int changed = language_dirty;
-    language_dirty = 0;
+    int changed = other_dirty;
+    other_dirty = 0;
     for (u32 i = 0; i < hdr->n_persist; i++) {
         s32 v = vars[persist_list()[i]];
         if (v != kept[i]) { kept[i] = v; changed = 1; }
@@ -165,6 +197,12 @@ void persist_update(void) {
     begin(SLOT_PERSIST);
     for (u32 i = 0; i < hdr->n_persist; i++) { sv_put(key_of(KEY_VAR, persist_list()[i])); sv_put(kept[i]); }
     if (language_known) { sv_put(KEY_LANGUAGE); sv_put(table(hdr->o_languages, language)); }
+    u32 set = 0, n = 0;
+    for (u32 i = 0; i < PREFS; i++) set |= (u32)pref[i] << (i * 4);
+    sv_put(KEY_PREFS); sv_put(set);
+    for (u32 i = 0; i < hdr->n_gallery; i++) n += gallery_seen(i);
+    if (n) { sv_put(KEY_GALLERY); sv_put(n); }
+    for (u32 i = 0; i < hdr->n_gallery; i++) if (gallery_seen(i)) sv_put(key_of(KEY_PICTURE, gallery_list()[i]));
     commit(SLOT_PERSIST, spare, seq);
 }
 

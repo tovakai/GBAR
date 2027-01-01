@@ -69,6 +69,7 @@ void choice_begin(void);
 void choice_add(u16 string, u8 value);
 void choice_show(u16 timeout, u8 fallback);
 void choice_place(u8 row, u8 modal);
+void choice_turn(u8 below, u8 width, u8 from);
 void text_caption(u16 string, u8 row, u8 size);
 int choice_busy(void);
 int choice_locked(void);
@@ -148,6 +149,10 @@ u32 key_of(u32 kind, u32 id);   /* 0 for NONE */
 u16 key_find(u32 kind, u32 key); /* NONE if this build lacks it */
 extern u8 language, language_known;
 void language_set(u32 n);
+extern u8 pref[PREFS];
+void pref_set(u32 n, s32 v);
+void gallery_show(u16 picture);
+int gallery_seen(u32 i);
 /* Which texts the player has finished, kept across games. */
 void read_boot(void);
 int read_get(u16 text);

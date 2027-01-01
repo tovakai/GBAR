@@ -39,7 +39,7 @@ export const TITLE_ID = 'title_screen'
 export const LANGUAGE_ID = 'first_language'
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
-export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
 
 class Writer {
   buf = new Uint8Array(1 << 16); len = 0
@@ -125,8 +125,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   index(p.languages, 'language')
   if (names.length > MAX_LANGUAGES) report('error', `The game has ${names.length} languages; the limit is ${MAX_LANGUAGES}`, { kind: 'language', id: p.languages.at(-1)!.id })
   if (new Set(names.map((n) => n.trim().toLowerCase())).size < names.length) report('error', 'Two languages have the same name', { kind: 'language', id: p.languages.at(-1)!.id })
-  const textOf = (n: number, { text, key, suffix = '' }: Line) => {
-    const source = String(text ?? '')
+  const textOf = (n: number, { text, key, suffix: end = '', and }: Line): string => {
+    const source = String(text ?? ''), suffix = end + (and ? textOf(n, and) : '')
     if (!n || !key || !source.trim()) return source + suffix
     const t = translation(p.languages[n - 1]!, key, source)
     if (t.state !== 'ok') (t.state === 'old' ? old : missing)[n - 1]!.add(key)
@@ -243,6 +243,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       },
       line(line) {
         if (!String(line.text ?? '').trim()) report('error', 'Choice option has no text')
+        if (line.and && !String(line.and.text ?? '').trim()) report('error', `“${line.text}” in the settings menu has a value without a name`)
         return addString(all.map((n) => { const r = encodeLine(textOf(n, line), CHOICE_TEXT_WIDTH, varIndex, face); r.problems.forEach((m) => problem(n, line.key, m)); return r.bytes }))
       },
       caption(line, y, size) {
@@ -258,6 +259,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
           if (size.width * size.height > menuTiles(b)) { report('error', `${n ? `${names[n]}: ` : ''}This menu is too large to show next to a dialogue box of this size. Use fewer or shorter options, or a smaller dialogue box in Interface`); break }
         }
       },
+      menuWidth: (options) => menuSize(Math.max(...all.flatMap((n) => options.map((o) => encodeLine(textOf(n, o), 9999, varIndex, face).width))), 1, row).width,
+      settings: p.meta.settings,
       object(id) {
         if (id === 'player') return 0
         if (id === 'self') { if (currentObject < 0) { report('error', '"This object" can only be used in a map object'); return 0 } return currentObject + 1 }
@@ -405,7 +408,20 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const persistent = p.variables.flatMap((v, i) => (v.persistent && opt.overrides?.[v.id] === undefined ? [i] : []))
   if (persistent.length > LIMITS.persistent) report('error', `${persistent.length} variables are kept between games; the limit is ${LIMITS.persistent}`)
   if (!Number.isInteger(slots) || slots < 1 || slots > 6) report('error', 'The number of save slots must be 1 to 6')
-  if (p.meta.title) hiddenVar('title')
+  if (p.meta.title) for (const n of ['title', 'setting', 'gallery']) hiddenVar(n)
+  const gallery = p.meta.title && !opt.sampleTitle ? p.meta.gallery?.pictures ?? [] : []
+  if (gallery.length) {
+    at = { kind: 'ui', id: 'gallery' }
+    const shown = new Set<unknown>([p.meta.title!.picture]), look = (l: Command[]) => walkCommands(l, (c) => { for (const fd of COMMANDS.get(c.type)?.fields ?? []) if (fd.kind === 'picture') shown.add(c[fd.key]) })
+    for (const x of p.scenes) look(x.commands)
+    for (const m of p.maps) { look(m.onEnter); for (const o of m.objects) for (const g of o.pages) look(g.commands) }
+    for (const id of gallery) if (!shown.has(id) && assets.has(id)) report('warning', `The game never shows “${assets.get(id)!.name}”, so players cannot unlock it in the gallery`)
+    if (new Set(gallery).size < gallery.length) report('error', 'A picture is in the gallery twice')
+    if (gallery.length > LIMITS.gallery) report('error', `The gallery has ${gallery.length} pictures; the limit is ${LIMITS.gallery}`)
+    else if (persistent.length * 2 + gallery.length > 243) report('error', `${persistent.length} variables kept between games and ${gallery.length} gallery pictures do not fit into save memory together. Remove ${persistent.length * 2 + gallery.length - 243} pictures, or half as many variables`)
+    at = { kind: 'project', id: p.meta.id }
+  }
+  const galleryIds = gallery.map((id) => { at = { kind: 'ui', id: 'gallery' }; const i = useAsset('picture', id); at = { kind: 'project', id: p.meta.id }; return i })
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
   const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
@@ -429,7 +445,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     const ok = [t.headingY, t.menuY].every((v) => Number.isInteger(v) && v >= 0 && v < 20) && (t.headingSize === 1 || t.headingSize === 2)
     if (!ok) report('error', 'Positions on the title screen must be whole numbers from 0 to 19')
     else {
-      const ir = lower([{ id: TITLE_ID, type: 'titleScreen', title: t, slots: saves || opt.sampleTitle ? slots : 0, sample: !!opt.sampleTitle, start }], 'RET')
+      const ir = lower([{ id: TITLE_ID, type: 'titleScreen', title: t, gallery: p.meta.gallery, slots: saves || opt.sampleTitle ? slots : 0, sample: !!opt.sampleTitle, start }], 'RET')
       start = scriptOffsets.length; scriptOffsets.push(code.encode(ir))
     }
     at = { kind: 'project', id: p.meta.id }
@@ -509,7 +525,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     offs.speakers = w.align()
     p.characters.forEach((c, i) => { w.u16(speakers[i]!); w.u16(hex15(c.color)) })
   })
-  const extra = { keys: 0, sites: 0, persist: 0 }
+  const extra = { keys: 0, sites: 0, persist: 0, gallery: 0 }
   await section('Story logic', () => {
     offs.code = w.align(); w.bytes(code.bytes)
     offs.scripts = table(scriptOffsets)
@@ -521,7 +537,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     if (save) for (const g of [...groups, sites.map((s) => s[1])]) if (new Set(g).size !== g.length) report('error', 'Two ids get the same save key. Give one of the newest items another id')
     extra.keys = table(groups.flat())
     extra.sites = w.align(); sites.forEach(([l, k]) => { w.u32(l.offset); w.u32(k) })
-    extra.persist = w.align(); persistent.forEach((i) => w.u16(i)); w.align()
+    extra.persist = w.align(); persistent.forEach((i) => w.u16(i)); extra.gallery = w.align(); galleryIds.forEach((i) => w.u16(i)); w.align()
   })
 
   let cacheFile = ''
@@ -667,14 +683,14 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(8); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(9); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
   for (const v of [extra.keys, extra.sites, sites.length, extra.persist]) h.u32(v)
   h.u16(persistent.length); h.u16(menu); h.u32(key(`game ${p.meta.id}`)); h.bytes([slots, 0, 0, 0])
   h.u16(used.music.length); h.u16(used.sound.length); for (const v of [audio.songs, audio.sounds, audio.samples, offs.languages]) h.u32(v)
-  h.bytes([names.length, opt.language ?? 255, 0, 0])
+  h.bytes([names.length, opt.language ?? 255]); h.u16(galleryIds.length); h.u32(extra.gallery)
   if (h.len > HEADER) throw new Error('header size')
   w.buf.set(h.buf.subarray(0, h.len), 0)
 
@@ -693,7 +709,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 8) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 9) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

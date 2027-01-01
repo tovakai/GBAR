@@ -1,10 +1,10 @@
-# Project format, version 9
+# Project format, version 10
 
 A project is a folder of JSON, PNG, BDF, XM, MOD and WAV files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
 
 ```
-project.json          name, cartridge title, start scene, player, text, theme, interface layout (`ui`), `font` (asset id or `null`), title screen (`title` or null), `reading`, `language`, `askLanguage`, save slots, START menu scene
+project.json          name, cartridge title, start scene, player, text, theme, interface layout (`ui`), `font` (asset id or `null`), title screen (`title` or null), `settings`, `gallery` (or null), `reading`, `language`, `askLanguage`, save slots, START menu scene
 variables.json        list of variables
 assets.json           list of graphics, music and sounds with their settings
 tests.json            test setups: start place and variable values, not part of the game
@@ -63,6 +63,7 @@ are variations: cells replaced while their condition holds, later ones on top.
   dialogue and large text, `<command id>/<n>` for answers, `character/<id>`, `title/<field>`.
 - 9: `font` in `project.json`, asset kind `font` (`cellWidth`, `cellHeight`, `characters`, `proportional`, `spacing`,
   `spaceWidth`, `lineGap`).
+- 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 
 `project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
 back on the next save. Newer versions are refused. Any change to stored data needs a version step.

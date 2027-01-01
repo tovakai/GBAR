@@ -1,4 +1,4 @@
-import { DEFAULT_UI, type Language, OLD_READING, PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
+import { DEFAULT_SETTINGS, DEFAULT_UI, type Language, OLD_READING, PROJECT_VERSION, type Asset, type Character, type GameMap, type Project, type ProjectMeta, type Scene, type Variable } from './model.ts'
 
 /** Minimal storage interface. Implemented by Node, Tauri and the dev server.
  *  Paths are relative to the project folder and always use '/'. */
@@ -49,6 +49,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   7(files) { const m = files.get('project.json')!; Object.assign(m, { language: 'English', askLanguage: true }); if (m.title) m.title.language = 'Language' },
   // 9: fonts
   8(files) { files.get('project.json')!.font = null },
+  // 10: settings menu and gallery
+  9(files) { Object.assign(files.get('project.json')!, { settings: { ...DEFAULT_SETTINGS }, gallery: null }) },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/

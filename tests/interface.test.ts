@@ -73,7 +73,8 @@ test('title screen: new game, continue from a chosen slot, and back after the en
   b.pick(1); b.frame(0, 5); b.shot('back again'); assert.deepEqual(b.shots[2]!.rgba, b.shots[0]!.rgba); b.pick(0); b.frame(0, 3); b.pick(0); b.until(() => b.get('x') === 6); b.frame(0, 40); b.shot('continued'); await same(b)
   // Playing one scene, or a game without saves, needs no title or no Continue.
   const r = await compile(p, { readAsset: async () => new Uint8Array(), startScene: 'opening' }), s = await Player.start(p, r); s.frame(0, 4); assert.equal(s.get('x'), 5)
-  p.meta.title.menuY = 17; assert.match((await errors(p)).map((d) => `${d.at.kind} ${d.message}`).join(), /ui This menu/)
+  const at = async (y: number) => { p.meta.title!.menuY = y; const q = await begin(p); title(q); q.frame(0, 3); q.shot(`menu at ${y}`); return Buffer.from(q.shots.at(-1)!.rgba) }
+  assert.deepEqual(await at(19), await at(15), 'a menu that does not fit moves up'); assert.notDeepEqual(await at(14), await at(15))
 })
 
 test('format 5 projects get the former layout and no title screen', () => {

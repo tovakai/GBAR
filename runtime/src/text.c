@@ -68,6 +68,7 @@ static struct {
     u16 str[MAX_CHOICES];
     u8 value[MAX_CHOICES], count, cursor, busy, result, fallback, row, modal;
     u16 timeout, total;
+    u8 turn, width, from;
 } ch;
 
 /* 8 one-bit pixels to 8 nibbles of 0xF. */
@@ -399,8 +400,9 @@ static void choice_timer(void) {
     rect(&menu, 3 + w, y, full - w, 1, C_FILL);
 }
 
-void choice_begin(void) { ch.count = 0; ch.row = 0xFF; ch.modal = 0; }
+void choice_begin(void) { ch.count = 0; ch.row = 0xFF; ch.modal = 0; ch.turn = ch.width = ch.from = 0; }
 void choice_place(u8 row, u8 modal) { ch.row = row; ch.modal = modal; }
+void choice_turn(u8 below, u8 width, u8 from) { ch.turn = below; ch.width = width; ch.from = from; }
 void choice_add(u16 s, u8 v) {
     if (ch.count >= MAX_CHOICES) return; /* compiler rejects this statically */
     ch.str[ch.count] = s; ch.value[ch.count++] = v;
@@ -409,12 +411,14 @@ void choice_show(u16 timeout, u8 fallback) {
     ch.cursor = 0; ch.fallback = fallback; ch.timeout = ch.total = timeout;
     ch.result = fallback;
     if (!ch.count) { ch.busy = 0; return; }
+    for (u32 i = 0; ch.turn && i < ch.count; i++) if (ch.value[i] == ch.from) ch.cursor = i;
     s32 w = 0;
     for (u32 i = 0; i < ch.count; i++) {
         s32 lw = line(&menu, 0, 0, string(ch.str[i]), 0, 0);
         if (lw > w) w = lw;
     }
     w = (w + 16 + 7) >> 3;
+    if (w < ch.width) w = ch.width;
     if (w > CHOICE_MAX_W) w = CHOICE_MAX_W;
     s32 h = (ch.count * font->line_height + 9 + 7) >> 3;
     while (w > 4 && base_menu + w * h > CANVAS_TILES) w--;
@@ -441,6 +445,7 @@ static void choice_update(void) {
     if (ch.cursor != old) choice_draw();
     int done = 0;
     if (keys_new & (ch.modal ? K_A | K_START : K_A)) { ch.result = ch.value[ch.cursor]; done = 1; }
+    else if (ch.value[ch.cursor] < ch.turn && (keys_new & (K_LEFT | K_RIGHT))) { ch.result = ch.value[ch.cursor] + (keys_new & K_LEFT ? 128 : 0); done = 1; }
     else if (ch.total) {
         ch.timeout--;
         choice_timer();
@@ -622,8 +627,12 @@ void text_update(void) {
     if (advance) { say.fast = 1; say.pause = 0; }
     if (say.pause) { say.pause--; return; }
     /* Bounded per-frame work keeps fast-forward inside one frame. */
-    if (say.fast || !say.speed) { for (u32 i = 0; i < 24 && step(); i++) {} return; }
+    u32 wait = say.speed, twice = 0; /* frames per character */
+    if (pref[PREF_TEXT] == 0) wait *= 2;
+    else if (pref[PREF_TEXT] == 2) { twice = wait == 1; wait = (wait + 1) >> 1; }
+    else if (pref[PREF_TEXT] == 3) wait = 0;
+    if (say.fast || !wait) { for (u32 i = 0; i < 24 && step(); i++) {} return; }
     if (say.tick) { say.tick--; return; }
-    say.tick = say.speed - 1;
-    step();
+    say.tick = wait > 256 ? 255 : wait - 1;
+    if (step() && twice) step();
 }

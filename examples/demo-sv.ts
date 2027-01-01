@@ -1,6 +1,6 @@
 /** Swedish text of the demo, by English text. */
 export const SWEDISH: Record<string, string> = {
-  'The Last Tram': 'Sista vagnen', Begin: 'Börja', Continue: 'Fortsätt', Language: 'Språk',
+  'The Last Tram': 'Sista vagnen', Begin: 'Börja', Continue: 'Fortsätt', Language: 'Språk', Settings: 'Inställningar', 'Text speed': 'Texthastighet', Slow: 'Långsam', Normal: 'Normal', Fast: 'Snabb', Instant: 'Direkt', Music: 'Musik', Sound: 'Ljud', Gallery: 'Galleri', 'Not seen yet': 'Inte sedd än',
   'The tram is simply there, as if the street had always been drawn around it.': 'Vagnen bara står där, som om gatan alltid hade ritats runt den.',
   "Line zero. Last departure. You're expected.": 'Linje noll. Sista avgången. Du är väntad.',
   'Board the tram': 'Stig ombord', 'Show him the photograph': 'Visa honom fotot', 'Not yet': 'Inte än',

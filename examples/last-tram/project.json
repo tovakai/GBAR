@@ -1,6 +1,6 @@
 {
   "format": "reverie-project",
-  "version": 9,
+  "version": 10,
   "id": "last_tram",
   "name": "The Last Tram",
   "romTitle": "LAST TRAM",
@@ -41,13 +41,34 @@
     "music": null,
     "heading": "The Last Tram",
     "headingSize": 2,
-    "headingY": 3,
-    "menuY": 12,
+    "headingY": 2,
+    "menuY": 11,
     "newGame": "Begin",
     "continueGame": "Continue",
     "slot": "Save",
     "back": "Back",
     "language": "Language"
+  },
+  "settings": {
+    "title": true,
+    "label": "Settings",
+    "textSpeed": "Text speed",
+    "slow": "Slow",
+    "normal": "Normal",
+    "fast": "Fast",
+    "instant": "Instant",
+    "music": "Music",
+    "sound": "Sound",
+    "back": "Back"
+  },
+  "gallery": {
+    "label": "Gallery",
+    "locked": "Not seen yet",
+    "pictures": [
+      "apartment_night",
+      "tram_night",
+      "empty_street"
+    ]
   },
   "language": "English",
   "askLanguage": false,

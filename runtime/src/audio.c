@@ -180,12 +180,12 @@ static void mix_frame(void) {
         if (song.p) {
             while (song.p && song.tick_left < 32) tick();
             if (song.p && song.tick_left >> 5 < n) n = song.tick_left >> 5;
-            for (u32 i = 0; i < MUSIC_VOICES; i++) if (voice[i].p) voice_mix(&voice[i], acc + at_, n, song.vol);
+            for (u32 i = 0; i < MUSIC_VOICES; i++) if (voice[i].p) voice_mix(&voice[i], acc + at_, n, song.vol * pref[PREF_MUSIC] >> 2);
             if (song.p) song.tick_left -= n << 5;
         }
         at_ += n;
     }
-    for (u32 i = MUSIC_VOICES; i < VOICES; i++) if (voice[i].p) voice_mix(&voice[i], acc, AUDIO_FRAME, 256);
+    for (u32 i = MUSIC_VOICES; i < VOICES; i++) if (voice[i].p) voice_mix(&voice[i], acc, AUDIO_FRAME, 64 * pref[PREF_SOUND]);
     u32 slot = audio_mixed % AUDIO_FRAMES;
     mix_out(audio_ring[0] + slot * AUDIO_FRAME, audio_ring[1] + slot * AUDIO_FRAME, acc);
     /* If the interrupt that rewinds the DMA is late, it plays on into a copy. */

@@ -10,7 +10,7 @@ import { saveProject } from '../packages/core/src/project-io.ts'
 import { COMMANDS } from '../packages/core/src/commands.ts'
 import { SWEDISH } from './demo-sv.ts'
 import { collectTexts } from '../packages/core/src/languages.ts'
-import { DEFAULT_THEME, DEFAULT_UI, LAYERS, PROJECT_VERSION, type Command, type Direction, type Expr, type GameMap, type MapObject, type ObjectPage, type Project, type Trigger } from '../packages/core/src/model.ts'
+import { DEFAULT_SETTINGS, DEFAULT_THEME, DEFAULT_UI, newGallery, LAYERS, PROJECT_VERSION, type Command, type Direction, type Expr, type GameMap, type MapObject, type ObjectPage, type Project, type Trigger } from '../packages/core/src/model.ts'
 
 const root = fileURLToPath(new URL('./last-tram', import.meta.url))
 await rm(root, { recursive: true, force: true })
@@ -302,6 +302,7 @@ const scenes = [
       ['Back', []],
       ['Save', [c('saveGame', { slot: 1, saved: [tell('You can close your eyes now.')], failed: [tell('Nothing was written down. This cartridge cannot save.')] })]],
       ['Return to the last save', [c('loadGame', { slot: 1, failed: [tell('There is nothing to return to.')] })]],
+      ['Settings', [c('settingsMenu')]],
     ),
   ] },
   { id: 'opening', name: 'Opening', commands: [
@@ -353,9 +354,10 @@ const scenes = [
   ] },
 ]
 
+const GALLERY = ['apartment_night', 'tram_night', 'empty_street']
 const flag = (id: string, name: string) => ({ id, name, kind: 'flag' as const, initial: 0 })
 const project: Project = {
-  meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: { ...DEFAULT_UI, menu: 'center' }, font: null, title: { picture: 'empty_street', music: null, heading: 'The Last Tram', headingSize: 2, headingY: 3, menuY: 12, newGame: 'Begin', continueGame: 'Continue', slot: 'Save', back: 'Back', language: 'Language' }, language: 'English', askLanguage: false, reading: { skip: 'read', auto: 'select', autoDelay: 60, history: 'l' }, saves: { slots: 1 }, menuScene: 'menu' },
+  meta: { format: 'reverie-project', version: PROJECT_VERSION, id: 'last_tram', name: 'The Last Tram', romTitle: 'LAST TRAM', gameCode: 'BLTE', startScene: 'opening', player: { sheet: 'walk_player', speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: { ...DEFAULT_UI, menu: 'center' }, font: null, title: { picture: 'empty_street', music: null, heading: 'The Last Tram', headingSize: 2, headingY: 2, menuY: 11, newGame: 'Begin', continueGame: 'Continue', slot: 'Save', back: 'Back', language: 'Language' }, settings: { ...DEFAULT_SETTINGS, title: true }, gallery: { ...newGallery(), pictures: GALLERY }, language: 'English', askLanguage: false, reading: { skip: 'read', auto: 'select', autoDelay: 60, history: 'l' }, saves: { slots: 1 }, menuScene: 'menu' },
   variables: [
     flag('kept_photo', 'Kept the photograph (hidden)'), flag('talked_to_mira', 'Talked to Mira'), flag('mira_knows', 'Told Mira about the photograph'), flag('power_on', 'Power restored'),
     flag('switch_left', 'Left switch up'), flag('switch_middle', 'Middle switch up'), flag('switch_right', 'Right switch up'), flag('saw_street', 'Has been outside'), flag('saw_rails', 'Heard the rails'),

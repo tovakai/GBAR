@@ -1,6 +1,7 @@
 /** Translations: every text the player sees has a key, and a language maps keys to text.
  *  Keys are `<command id>` for dialogue and large text, `<command id>/<n>` for the options of
- *  a choice, `character/<id>` for names and `title/<field>` for the title screen. */
+ *  a choice, `character/<id>` for names and `title/<field>`, `settings/<field>` and
+ *  `gallery/<field>` for the screens made in the Interface tab. */
 import { COMMANDS, walkCommands } from './commands.ts'
 import type { Location } from './compiler.ts'
 import type { Command, Language, Project } from './model.ts'
@@ -20,6 +21,10 @@ export function collectTexts(p: Project): TextItem[] {
   })
   const t = p.meta.title, title: Location = { kind: 'ui', id: 'title' }
   if (t) for (const k of ['heading', 'newGame', 'continueGame', ...(p.meta.saves.slots > 1 ? ['slot', 'back'] as const : []), ...(p.languages.length ? ['language'] as const : [])] as const) add(`title/${k}`, t[k], 'line', 'Title screen', '', title)
+  const s = p.meta.settings, g = p.meta.gallery; let asked = !!t && s.title
+  if (!asked) for (const l of [...p.scenes.map((x) => x.commands), ...p.maps.flatMap((m) => [m.onEnter, ...m.objects.flatMap((o) => o.pages.map((x) => x.commands))])]) walkCommands(l, (c) => { asked ||= c.type === 'settingsMenu' })
+  if (asked) for (const k of [...(t && s.title ? ['label'] as const : []), ...(s.textSpeed.trim() ? ['textSpeed', 'slow', 'normal', 'fast', 'instant'] as const : []), 'music', 'sound', 'back'] as const) add(`settings/${k}`, s[k], 'line', 'Settings menu', '', { kind: 'ui', id: 'settings' })
+  if (t && g?.pictures.length) for (const k of ['label', 'locked'] as const) add(`gallery/${k}`, g[k], 'line', 'Gallery', '', { kind: 'ui', id: 'gallery' })
   for (const c of p.characters) add(`character/${c.id}`, c.displayName, 'line', 'Names', '', { kind: 'character', id: c.id })
   for (const s of p.scenes) list(s.commands, s.name, { kind: 'scene', id: s.id })
   for (const m of p.maps) { list(m.onEnter, m.name, { kind: 'map', id: m.id }); for (const o of m.objects) for (const g of o.pages) list(g.commands, `${m.name}: ${o.name}`, { kind: 'map', id: m.id, object: o.id, page: g.id }) }
@@ -27,7 +32,7 @@ export function collectTexts(p: Project): TextItem[] {
 }
 
 export type TextState = 'ok' | 'missing' | 'old'
-const group = (key: string) => (/^(title|character)\//.test(key) || !key.includes('/') ? null : key.slice(0, key.lastIndexOf('/') + 1))
+const group = (key: string) => (/^(title|character|settings|gallery)\//.test(key) || !key.includes('/') ? null : key.slice(0, key.lastIndexOf('/') + 1))
 /** The translation of a text. Options may have been reordered, so their neighbours are searched too.
  *  `old` means the original has changed since it was translated. */
 export function translation(l: Language, key: string, source: string): { text: string; state: TextState; source: string } {

@@ -35,8 +35,8 @@ test('interface designer in the editor', { skip: present ? false : 'Chromium not
     const tab = (await p.locator('.uitab').boundingBox())!; await p.mouse.move(tab.x + 100, tab.y + 300); await p.mouse.wheel(0, 5000); await p.waitForTimeout(400)
     const inside = async (sel: string) => { const r = (await p.locator(sel).last().boundingBox())!; return r.y >= tab.y - 1 && r.y + r.height <= 951 }; assert.ok(await inside('.uitab .form > *')); assert.ok(await inside('.uiview canvas')); await p.mouse.wheel(0, -5000)
     await p.click('button:text-is("Menu")'); await p.waitForTimeout(400); await p.screenshot({ path: join(repo, 'build/interface-menu.png') })
-    await p.getByLabel('Title text').fill('Sista vagnen'); await p.getByLabel('New game').fill('Börja'); await p.locator('[data-part=heading]').waitFor(); await grab('[data-part=heading]', 0, 2); await grab('[data-part=menu]', 0, 1)
-    m = await meta(); assert.deepEqual([m.title.heading, m.title.newGame, m.title.headingY, m.title.menuY, m.ui.frame, m.ui.name, m.theme.accent], ['Sista vagnen', 'Börja', 5, 13, 'rounded', 'right', '#40ff40'])
+    await p.getByLabel('Title text').fill('Sista vagnen'); await p.getByLabel('New game').fill('Börja'); await p.locator('[data-part=heading]').waitFor(); await grab('[data-part=heading]', 0, 2); await grab('[data-part=menu]', 0, 1); assert.equal((await meta()).title.menuY, 11, 'stays on the screen'); await grab('[data-part=menu]', 0, -2)
+    m = await meta(); assert.deepEqual([m.title.heading, m.title.newGame, m.title.headingY, m.title.menuY, m.ui.frame, m.ui.name, m.theme.accent], ['Sista vagnen', 'Börja', 4, 9, 'rounded', 'right', '#40ff40'])
     await picture(); await p.screenshot({ path: join(repo, 'build/interface-title.png') })
     await p.locator('.uiview >> text=Play from start').click(); await p.getByTestId('screen').waitFor(); await p.waitForTimeout(1500); await p.screenshot({ path: join(repo, 'build/interface-play.png') })
     // Reading comforts: the demo offers the history with L, which is A on the keyboard here.
@@ -47,6 +47,11 @@ test('interface designer in the editor', { skip: present ? false : 'Chromium not
     await p.getByText('S = history').waitFor()
     // A mistake is reported and leads back here.
     await p.getByLabel('Box left').fill('10'); await p.locator('.uiview .note.error').waitFor(); await p.click('role=tab[name=/^Build/]'); await p.locator('.problems button', { hasText: 'beyond the screen' }).first().click(); await p.getByLabel('Box left').fill('0'); await p.locator('.uiview .note.error').waitFor({ state: 'detached' })
+    // Settings menu and gallery: words, order, and a menu that stays on the screen when it grows.
+    await p.getByText('Words in this menu').click(); await p.getByLabel('Settings: Text speed').fill('Pace'); await p.getByLabel('Settings: Sound').fill(''); await p.getByLabel('Settings on the title screen').uncheck(); await p.getByLabel('Menu height').fill('13'); await p.getByLabel('Settings on the title screen').check()
+    await p.locator('.galleryrow').nth(2).getByTitle('Move up').click(); await p.locator('.galleryrow').first().getByTitle('Remove from the gallery').click(); m = await meta(); assert.deepEqual([m.title.menuY, m.settings.title, m.settings.textSpeed, m.settings.sound, m.gallery.pictures], [13, true, 'Pace', '', ['empty_street', 'tram_night']])
+    await p.waitForTimeout(400); await p.screenshot({ path: join(repo, 'build/interface-gallery.png') }); await p.getByLabel('Add to the gallery').selectOption({ label: 'Apartment at night' }); await p.getByLabel('Gallery: not seen').fill('Hidden'); m = await meta(); assert.deepEqual(m.gallery, { label: 'Gallery', locked: 'Hidden', pictures: ['empty_street', 'tram_night', 'apartment_night'] })
+    for (let i = 0; i < 3; i++) await p.getByTitle('Remove from the gallery').first().click(); assert.equal((await meta()).gallery, null)
     await p.getByLabel('Show a title screen').uncheck(); assert.equal((await meta()).title, null); assert.equal(await p.locator('button:text-is("Title screen")').isDisabled(), true)
     assert.deepEqual(problems, [])
   } finally { await browser.close(); server.kill(); await rm(dir, { recursive: true, force: true }) }

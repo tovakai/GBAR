@@ -22,7 +22,7 @@ test('languages in the editor', { skip: present ? false : 'Chromium not installe
     const saved = async () => { await p.waitForTimeout(1000); await p.locator('.save.saved').waitFor() }, file = async (f: string) => JSON.parse(await readFile(join(dir, 'tram/languages', f), 'utf8'))
     await p.click('button:text-is("tram")'); await p.click('role=tab[name="Languages"]')
     // The demo's Swedish: a changed original is found, and can be confirmed.
-    await p.getByLabel('Search texts').fill('Practical'); const sv = p.getByLabel('Svenska: Practical. As always.'); assert.equal(await sv.inputValue(), 'Praktisk. Som alltid.'); assert.equal(await p.locator('.texts tbody tr').count(), 1)
+    await p.getByLabel('Search texts').fill('Practical'); const sv = p.getByLabel('Svenska: Practical. As always.'); assert.equal(await sv.inputValue(), 'Praktisk. Som alltid.'); await p.waitForFunction(() => document.querySelectorAll('.texts tbody tr').length === 1) // the list follows the search a moment later
     await p.locator('.texts .link').first().click(); await p.locator('.cmd.sel', { hasText: 'Practical' }).waitFor(); await p.locator('.inspector textarea').fill('Practical. As ever.')
     await p.click('role=tab[name="Languages"]'); await p.getByLabel('Search texts').fill(''); await p.getByLabel('Show', { exact: true }).selectOption('old'); await p.getByText('Was translated from').waitFor(); await p.click('text=It still fits'); await p.getByText('Was translated from').waitFor({ state: 'detached' })
     // A new language, written here.

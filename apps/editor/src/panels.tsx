@@ -23,12 +23,12 @@ export function SideList({ title, items, selected, onSelect, onAdd, onDelete, on
 export function StoryTab() {
   const p = useProject(), id = useStore((s) => s.sel.scene), scene = p.scenes.find((s) => s.id === id)
   const add = () => { const n = slug('Scene', p.scenes.map((s) => s.id)); edit((d) => { d.scenes.push({ id: n, name: `Scene ${p.scenes.length + 1}`, commands: [] }) }); select({ scene: n, command: undefined }) }
-  const view = useStore((s) => s.storyView), tabs = <div className="segment">{(['list', 'script', 'graph'] as const).map((v) => <button type="button" key={v} className={view === v ? 'on' : ''} onClick={() => set({ storyView: v })}>{{ list: 'Events', script: 'Screenplay', graph: 'Graph' }[v]}</button>)}</div>
+  const view = useStore((s) => s.storyView), tabs = <div className="segment">{(['list', 'nodes', 'script', 'graph'] as const).map((v) => <button type="button" key={v} className={view === v ? 'on' : ''} onClick={() => set({ storyView: v })}>{{ list: 'Events', nodes: 'Nodes', script: 'Screenplay', graph: 'Graph' }[v]}</button>)}</div>
   return <div className="cols">
     <SideList title="Scenes" items={p.scenes} selected={id} onSelect={(x) => select({ scene: x, command: undefined })} onAdd={add} onDelete={(x) => edit((d) => { d.scenes = d.scenes.filter((s) => s.id !== x); delete d.graph[`scene/${x}`] })} onRename={(x, name) => edit((d) => { d.scenes.find((s) => s.id === x)!.name = name }, `scene.${x}.name`)} />
     {view === 'graph' ? <main className="story"><div className="toolbar">{tabs}<span className="push" /><GraphTools /></div><StoryGraphView /></main> : scene ? <main className="story">
       <div className="toolbar">{tabs}<b>{scene.name}</b>{p.meta.startScene === scene.id ? <span className="pill">Game starts here</span> : <button type="button" onClick={() => edit((d) => { d.meta.startScene = scene.id })}>Start the game here</button>}<button type="button" className="push" onClick={() => play({ kind: 'scene', id: scene.id })}>▶ Play scene</button></div>
-      {view === 'script' ? <ScriptEditor key={scene.id} scene={scene} /> : <EventEditor key={scene.id} list={scene.commands} empty="This scene is empty. Pick Dialogue or Narration on the right to start writing." mutate={(fn, merge) => edit((d) => { const s = d.scenes.find((x) => x.id === scene.id); if (s) fn(s.commands) }, merge)} />}
+      {view === 'script' ? <ScriptEditor key={scene.id} scene={scene} /> : <EventEditor key={scene.id} nodes={view === 'nodes'} list={scene.commands} empty="This scene is empty. Pick Dialogue or Narration on the right to start writing." mutate={(fn, merge) => edit((d) => { const s = d.scenes.find((x) => x.id === scene.id); if (s) fn(s.commands) }, merge)} />}
     </main> : <main className="story"><div className="toolbar">{tabs}</div><div className="blank"><p>Select or create a scene.</p></div></main>}
   </div>
 }

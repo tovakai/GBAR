@@ -82,6 +82,9 @@ responsible for each part. It draws that as a tiny game in the real runtime (abo
 command. Where branches disagree it assumes the first and says so. A new command that changes the picture, the
 characters or the text box needs a case in `stageAt`; `tests/stage.test.ts` compares the result with the running game.
 
+The node view (`logic.ts`) derives boxes, arrows and their places from the command list each time; nothing about it is
+stored. An arrow drawn by the author becomes a jump to a label, so both views compile to the same IR.
+
 The screenplay view (`screenplay.ts`) is text made from the command list, never stored. Commands without a text form are
 `[[… #id]]` lines pointing at the original. Edited lines keep their ids, because saved games refer to them.
 

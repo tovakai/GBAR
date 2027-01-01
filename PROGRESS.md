@@ -67,22 +67,25 @@ including save memory and a second session. The gallery opens only from the titl
 **Frame pictures.** One 24×24 picture for all windows. Checked: the template draws exactly the built-in double line, and an
 uneven frame with four colours appears pixel by pixel around the box, in mGBA too, with time limit and history.
 
+**Node view.** The same commands as boxes and arrows, for scenes and events on maps. Checked: 40 random scripts with loops,
+branches and jumps only take ways that are drawn when they run; no boxes overlap; a browser test adds, connects, removes
+and undoes with the mouse. Boxes are arranged automatically and cannot be moved by hand.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
 
 ## Not implemented
 
-Node editor, UI designer, effects beyond fade, flash
-and shake, localisation, backups, templates. The editor shows no controls for these.
+Effects beyond fade, flash and shake, parallel events, backups, templates. The editor shows no controls for these.
 
 Every command in the specification now exists. *Change map* without the player hides the player; the author moves
 back with a second *Change map*, since the previous place is not remembered. Parallel events are missing.
 
 ## Known issues
 
-- On a flash cartridge the demo stopped at a white screen. Start-up was made more robust (HARDWARE.md); not confirmed yet.
-  SRAM and sound are untested on hardware. The "If saving failed" branch (no save memory) has no automated test.
+- The start-up fix is confirmed: the demo starts on a flash cartridge, where it once stopped at a white screen, and sound is
+  fine (author's report, 2027-01-01). Saving there is still untested. The "If saving failed" branch (no save memory) has no automated test.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
@@ -119,5 +122,5 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Test the demo, including saving and sound, on a flash cartridge.
-2. Node editor for logic.
+1. Test saving on a flash cartridge.
+2. More effects.

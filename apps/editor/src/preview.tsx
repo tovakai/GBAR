@@ -28,7 +28,7 @@ const cartridges = new Map<string, Uint8Array>()
 
 export function Preview() {
   const path = useStore((s) => s.path)
-  const language = useStore((s) => s.language), target = useStore((s) => s.play), p = useProject(), composing = useStore((s) => (s.tab === 'story' && s.storyView === 'list' ? s.sel.scene : undefined))
+  const language = useStore((s) => s.language), target = useStore((s) => s.play), p = useProject(), composing = useStore((s) => (s.tab === 'story' && (s.storyView === 'list' || s.storyView === 'nodes') ? s.sel.scene : undefined))
   const canvas = useRef<HTMLCanvasElement>(null), held = useRef(0), pressed = useRef(0), pausedRef = useRef(false), stepOnce = useRef(false), erased = useRef(false), sim = useRef<Simulator | null>(null)
   const [muted, setMuted] = useState(() => localStorage.getItem('reverie.muted') === '1'), volume = useRef(1)
   volume.current = muted ? 0 : 1

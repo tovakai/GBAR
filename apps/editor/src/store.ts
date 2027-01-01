@@ -11,7 +11,7 @@ export interface PlayTarget { kind: 'start' | 'scene' | 'map'; id?: string; x?: 
   /** From a test setup; otherwise the test values of the Variables tab apply. */
   setup?: TestSetup }
 export interface State {
-  project: Project | null; path: string; tab: Tab; storyView: 'list' | 'script' | 'graph'; sel: Selection
+  project: Project | null; path: string; tab: Tab; storyView: 'list' | 'nodes' | 'script' | 'graph'; /** Map events as boxes and arrows. */ eventNodes: boolean; sel: Selection
   saveState: 'saved' | 'pending' | 'saving' | 'failed'
   result: CompileResult | null; building: boolean
   /** Variable values forced when testing and when previewing world states. */
@@ -25,7 +25,7 @@ export interface State {
 }
 
 let state: State = {
-  project: null, path: '', tab: 'story', storyView: 'list', sel: {}, saveState: 'saved', result: null, building: false, overrides: {}, language: '', ran: new Set(),
+  project: null, path: '', tab: 'story', storyView: 'list', eventNodes: false, sel: {}, saveState: 'saved', result: null, building: false, overrides: {}, language: '', ran: new Set(),
   play: null, running: undefined, message: null, clipboard: null, canUndo: false, canRedo: false,
 }
 const listeners = new Set<() => void>()
@@ -154,7 +154,7 @@ export function goTo(at: Location) {
   if (at.kind === 'asset') s.asset = at.id
   if (at.kind === 'language') s.language = at.id
   if (at.kind === 'asset' && ['music', 'sound'].includes(findAsset(state.project!, at.id)?.kind ?? '')) tab.asset = 'audio'
-  set({ ...(at.kind === 'scene' ? { storyView: 'list' as const } : {}), tab: tab[at.kind], sel: { ...state.sel, ...s } })
+  set({ ...(at.kind === 'scene' ? { storyView: state.storyView === 'nodes' ? 'nodes' as const : 'list' as const } : {}), tab: tab[at.kind], sel: { ...state.sel, ...s } })
 }
 export const errorsOf = (d: Diagnostic[] | undefined) => d?.filter((x) => x.severity === 'error').length ?? 0
 

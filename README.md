@@ -44,25 +44,28 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
    An object can have several *states*, and a map several *variations*, chosen by conditions.
 5. **Saving:** make a scene with a choice that runs *Save game*, and select it as the START menu in Project
    Settings. In the first scene, *Check save* and *Load game* offer to continue. The demo does exactly this.
-6. **Screenplay** in the Story tab shows a scene as plain text: `Mira: Hello.` is dialogue, `- Go in` a choice. Other
+6. **Nodes** in the Story tab shows the same commands as boxes and arrows; events on maps have a switch for it. Commands
+   that follow each other share a box. Drag from the dot below a box to another box to continue there, or to an empty place
+   to add a command. Dashed arrows are jumps: click one and press Delete to remove it.
+7. **Screenplay** in the Story tab shows a scene as plain text: `Mira: Hello.` is dialogue, `- Go in` a choice. Other
    commands appear as `[[…]]` lines that can be moved or deleted.
-7. **Audio:** import music (MOD, XM) and recordings (WAV, and what your browser can decode). *Play music* and *Play
+8. **Audio:** import music (MOD, XM) and recordings (WAV, and what your browser can decode). *Play music* and *Play
    sound* start them.
-8. **Graph** in the Story tab shows how scenes and maps lead to each other; drag between boxes to connect them.
-9. **Interface** sets the place, size, frame and colours of the dialogue box, where names and menus go, and the title
+9. **Graph** in the Story tab shows how scenes and maps lead to each other; drag between boxes to connect them.
+10. **Interface** sets the place, size, frame and colours of the dialogue box, where names and menus go, and the title
    screen with *New game* and *Continue*. Drag the parts in the picture. It also decides what holding B skips and which
    buttons open the dialogue history and switch auto-advance.
-10. **Languages** holds translations. Write them there, or export a spreadsheet (`texts.csv`), fill it in and import it.
+11. **Languages** holds translations. Write them there, or export a spreadsheet (`texts.csv`), fill it in and import it.
     The player chooses at the first start, on the title screen, or through the command *Choose language*.
-11. **Fonts** are imported under Assets, as a BDF file or a picture of characters in a grid. *Font template* writes the
+12. **Fonts** are imported under Assets, as a BDF file or a picture of characters in a grid. *Font template* writes the
     built-in font as a picture to change in a paint program. Characters are at most 16×12 pixels.
-12. **Settings menu and gallery** are made in the Interface tab. Players choose text speed and volume, from the title
+13. **Settings menu and gallery** are made in the Interface tab. Players choose text speed and volume, from the title
     screen or wherever the command *Settings menu* stands, and look again at pictures the game has shown them.
-13. **Frames** of windows can come from a picture of 24×24 pixels, three by three blocks of 8. Choose *Own picture* as the
+14. **Frames** of windows can come from a picture of 24×24 pixels, three by three blocks of 8. Choose *Own picture* as the
     frame in the Interface tab; *Frame template* gives you one to draw on.
-14. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
+15. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
-15. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+16. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 10
+export const PROJECT_VERSION = 11
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -45,13 +45,15 @@ export const DEFAULT_THEME: Theme = {
 
 export type Side = 'left' | 'center' | 'right'
 export const SIDES: Side[] = ['left', 'center', 'right']
-export const FRAMES = ['double', 'single', 'rounded', 'none'] as const
+export const FRAMES = ['double', 'single', 'rounded', 'none', 'picture'] as const
 /** Positions and sizes in tiles of 8 pixels on a screen of 30 by 20; padding in pixels. */
 export interface UiLayout {
   box: { x: number; y: number; width: number; height: number; padX: number; padY: number }
   frame: (typeof FRAMES)[number]; name: Side; menu: Side
+  /** Asset for the frame 'picture'. */
+  framePicture: string | null
 }
-export const DEFAULT_UI: UiLayout = { box: { x: 0, y: 14, width: 30, height: 6, padX: 10, padY: 6 }, frame: 'double', name: 'left', menu: 'right' }
+export const DEFAULT_UI: UiLayout = { box: { x: 0, y: 14, width: 30, height: 6, padX: 10, padY: 6 }, frame: 'double', name: 'left', menu: 'right', framePicture: null }
 export const BUTTONS = ['none', 'select', 'l', 'r'] as const
 export type Button = (typeof BUTTONS)[number]
 export const SKIPS = ['none', 'all', 'read'] as const
@@ -131,11 +133,13 @@ export interface FontAsset extends AssetBase {
   /** Free rows between lines. */
   lineGap: number
 }
+/** 24×24 pixels, see frame.ts. */
+export interface FrameAsset extends AssetBase { kind: 'frame' }
 /** MOD, XM or WAV. Volumes are percentages. */
 export interface MusicAsset extends AssetBase { kind: 'music'; loop: boolean; volume: number }
 /** WAV. */
 export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number }
-export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | FontAsset | MusicAsset | SoundAsset
+export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | FontAsset | FrameAsset | MusicAsset | SoundAsset
 export type AssetKind = Asset['kind']
 
 /** A prepared start for trying the game. Not part of the exported game. */

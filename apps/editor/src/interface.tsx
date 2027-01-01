@@ -1,12 +1,12 @@
 /** Interface designer: dialogue box, name, menus, colours and the title screen.
  *  The picture is drawn by the game's own runtime; its parts can be dragged. */
-import { useState, type PointerEvent } from 'react'
-import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage, newGallery, titleRows, type SettingsMenu } from '@reverie/core'
-import { useFace } from './art.ts'
+import { useMemo, useState, type PointerEvent } from 'react'
+import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage, convertFrame, encodePng, frameTemplate, slug, newGallery, titleRows, type SettingsMenu } from '@reverie/core'
+import { useFace, useImage } from './art.ts'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { loadWasm } from './preview.tsx'
 import { useDrawing } from './stage.tsx'
-import { compileOther, edit, endMerge, play, useProject, useStore } from './store.ts'
+import { compileOther, edit, endMerge, guard, notify, play, setAssetFile, useProject, useStore } from './store.ts'
 
 type View = 'dialogue' | 'menu' | 'title'
 interface Part { id: string; x: number; y: number; w: number; h: number; sizable?: boolean; label: string }
@@ -41,6 +41,12 @@ export function InterfaceTab() {
     else if (drag.id === 'box') change((x) => { x.ui.box.x = clamp(o.x + dx, 0, 30 - o.w); x.ui.box.y = clamp(o.y + dy, 0, 20 - o.h) }, 'drag')
     else change((x) => { if (x.title) x.title[drag.id === 'heading' ? 'headingY' : 'menuY'] = clamp(o.y + dy, 0, 20 - o.h) }, 'drag')
   }
+  const frames = p.assets.filter((a) => a.kind === 'frame'), frameImage = useImage(ui.frame === 'picture' ? frames.find((a) => a.id === ui.framePicture)?.file : undefined)
+  const art = useMemo(() => { try { return frameImage && convertFrame(frameImage, m.theme) } catch { return null } }, [frameImage, m.theme])
+  const template = guard(async () => {
+    const id = slug('frame', p.assets.map((a) => a.id)), file = `assets/${id}.png`; await setAssetFile(file, encodePng(frameTemplate(m.theme)))
+    edit((d) => { d.assets.push({ id, name: 'My frame', file, kind: 'frame' }); d.meta.ui.framePicture = id }); notify(`Wrote ${file}. Change it in a paint program, then press Read again under Assets.`)
+  })
   const word = (k: Exclude<keyof SettingsMenu, 'title'>, label: string) => <Row key={k} label={label}><Text aria-label={`Settings: ${label}`} value={m.settings[k]} onChange={(v) => change((x) => { x.settings[k] = v }, `settings.${k}`)} /></Row>
   const pictures = p.assets.filter((a) => a.kind === 'picture'), shown = m.gallery?.pictures ?? []
   const up = () => { if (drag) endMerge(); setDrag(null) }
@@ -58,7 +64,13 @@ export function InterfaceTab() {
       <p className="hint" data-testid="textarea">{Math.max(0, lines.lines)} line{lines.lines === 1 ? '' : 's'} of {lines.width} pixels. Longer text is divided into pages by itself.</p>
       <Row label="Name"><Pick aria-label="Name side" value={ui.name} options={SIDE} onChange={(v) => change((x) => { x.ui.name = v as Side })} /></Row>
       <Row label="Menus"><Pick aria-label="Menu side" value={ui.menu} options={SIDE} onChange={(v) => change((x) => { x.ui.menu = v as Side })} /></Row>
-      <Row label="Frame"><Pick aria-label="Frame" value={ui.frame} options={[{ id: 'double', name: 'Double line' }, { id: 'single', name: 'Single line' }, { id: 'rounded', name: 'Rounded corners' }, { id: 'none', name: 'No frame' }]} onChange={(v) => change((x) => { x.ui.frame = v as typeof ui.frame })} /></Row>
+      <Row label="Frame"><Pick aria-label="Frame" value={ui.frame} options={[{ id: 'double', name: 'Double line' }, { id: 'single', name: 'Single line' }, { id: 'rounded', name: 'Rounded corners' }, { id: 'none', name: 'No frame' }, { id: 'picture', name: 'Own picture' }]} onChange={(v) => change((x) => { x.ui.frame = v as typeof ui.frame; if (v === 'picture') x.ui.framePicture ??= frames[0]?.id ?? null })} /></Row>
+      {ui.frame === 'picture' && <>
+        <Row label="Frame picture"><Pick aria-label="Frame picture" value={ui.framePicture} none="Choose…" options={frames} onChange={(v) => change((x) => { x.ui.framePicture = v || null })} /></Row>
+        <div className="toolbar"><button type="button" title="Adds the double line as a picture that you can change in a paint program" onClick={template}>Frame template</button>
+          {art?.middle && <button type="button" title="The middle of the picture has another colour than the box" onClick={() => change((x) => { x.theme.box = art.middle! })}>Take the box colour from it</button>}</div>
+        {art?.problems.map((m) => <p key={m} className="note">{m}</p>)}
+        <p className="hint">24×24 pixels: three by three blocks of 8. Besides the colours below it can have four of its own. Import it under Assets.</p></>}
       <Row label="Frames per character (0 = instant)"><Num min={0} max={60} value={m.text.framesPerChar} onChange={(v) => change((x) => { x.text.framesPerChar = clamp(v, 0, 60) }, 'fpc')} /></Row>
       <h3>Colours</h3>
       {colour('box', 'Box')}{colour('text', 'Text')}{colour('shadow', 'Text shadow')}{colour('border', 'Border')}{colour('outline', 'Outline')}{colour('accent', 'Accent')}{colour('selection', 'Selected choice')}

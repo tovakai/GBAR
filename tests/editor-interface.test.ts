@@ -2,10 +2,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { access, cp, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { access, cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
+import { decodePng, encodePng } from '../packages/core/src/index.ts'
 import { demoDir, repo } from './harness.ts'
 
 const CHROMIUM = process.env.CHROMIUM ?? '/usr/bin/chromium', port = 5319
@@ -47,6 +48,11 @@ test('interface designer in the editor', { skip: present ? false : 'Chromium not
     await p.getByText('S = history').waitFor()
     // A mistake is reported and leads back here.
     await p.getByLabel('Box left').fill('10'); await p.locator('.uiview .note.error').waitFor(); await p.click('role=tab[name=/^Build/]'); await p.locator('.problems button', { hasText: 'beyond the screen' }).first().click(); await p.getByLabel('Box left').fill('0'); await p.locator('.uiview .note.error').waitFor({ state: 'detached' })
+    // A frame of one's own: the template, changed by another program, and its box colour taken over.
+    await p.click('button:text-is("Dialogue")'); await p.getByLabel('Frame', { exact: true }).selectOption('picture'); await p.locator('.uiview .note.error', { hasText: 'Choose a picture for the frame' }).waitFor(); await p.click('text=Frame template'); await p.locator('.uiview .note.error').waitFor({ state: 'detached' }); const plain = await picture()
+    const file = join(dir, 'tram/assets/frame.png'), img = decodePng(new Uint8Array(await readFile(file))); for (let i = 0; i < 576; i++) { const x = i % 24, y = Math.floor(i / 24), d = Math.min(x, y, 23 - x, 23 - y); img.data.set(d > 2 ? [32, 64, 96] : d === 1 ? [248, 200, 220] : [90, 40, 120], i * 4) } await writeFile(file, encodePng(img))
+    await p.click('role=tab[name="Assets"]'); await p.locator('.side li', { hasText: 'My frame' }).click(); await p.click('text=Read again'); await p.getByText('2 of 4 own colours').waitFor(); await p.screenshot({ path: join(repo, 'build/frame-asset.png') }); await p.click('role=tab[name="Interface"]'); assert.notEqual(await picture(), plain)
+    await p.click('text=Take the box colour from it'); await p.click('text=Take the box colour from it', { trial: true, timeout: 500 }).then(() => assert.fail('the button stays'), () => {}); m = await meta(); assert.deepEqual([m.ui.frame, m.ui.framePicture], ['picture', 'frame']); await p.waitForTimeout(400); await p.screenshot({ path: join(repo, 'build/interface-frame.png') })
     // Settings menu and gallery: words, order, and a menu that stays on the screen when it grows.
     await p.getByText('Words in this menu').click(); await p.getByLabel('Settings: Text speed').fill('Pace'); await p.getByLabel('Settings: Sound').fill(''); await p.getByLabel('Settings on the title screen').uncheck(); await p.getByLabel('Menu height').fill('13'); await p.getByLabel('Settings on the title screen').check()
     await p.locator('.galleryrow').nth(2).getByTitle('Move up').click(); await p.locator('.galleryrow').first().getByTitle('Remove from the gallery').click(); m = await meta(); assert.deepEqual([m.title.menuY, m.settings.title, m.settings.textSpeed, m.settings.sound, m.gallery.pictures], [13, true, 'Pace', '', ['empty_street', 'tram_night']])

@@ -37,7 +37,7 @@ test('the widest menu with six options fits into memory and leaves nothing behin
   const wide = (i: number) => `${i} A wide option that fills the whole line no`, pl = await begin(game([options(...[0, 1, 2, 3, 4, 5].map(wide)), cmd('wait', { frames: 60 })]))
   pl.frame(0, 10); pl.shot('open'); const rows = ink(pl.shots[0]!.rgba); assert.equal(rows.filter((r) => r.includes('#')).length, menuSize(192, 6).height); assert.equal(new Set(rows.filter((r) => r.includes('#'))).size, 1)
   pl.pick(5); pl.frame(0, 4); pl.shot('closed'); assert.ok(!ink(pl.shots[1]!.rgba).join('').includes('#')); await same(pl)
-  for (const side of SIDES) for (const frame of FRAMES) assert.deepEqual(await errors(game([options('a')], { menu: side, frame })), [])
+  for (const side of SIDES) for (const frame of FRAMES) if (frame !== 'picture') assert.deepEqual(await errors(game([options('a')], { menu: side, frame })), [])
 })
 
 test('layouts that cannot work are errors that say where', async () => {

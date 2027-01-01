@@ -64,6 +64,9 @@ mouse wheel; fixed and tested.
 shown. Measured: typing takes half, double or no time, and volumes change by the stated share. Compared with mGBA,
 including save memory and a second session. The gallery opens only from the title screen, and has no captions.
 
+**Frame pictures.** One 24×24 picture for all windows. Checked: the template draws exactly the built-in double line, and an
+uneven frame with four colours appears pixel by pixel around the box, in mGBA too, with time limit and history.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -99,7 +102,7 @@ back with a second *Change map*, since the previous place is not remembered. Par
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 10 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 11 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -117,4 +120,4 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 ## Next
 
 1. Test the demo, including saving and sound, on a flash cartridge.
-2. Frame pictures; node editor for logic.
+2. Node editor for logic.

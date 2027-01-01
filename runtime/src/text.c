@@ -167,10 +167,32 @@ static void ring(const Win *w, s32 i, u32 c) {
     rect(w, i, i, 1, ph, c); rect(w, i + pw - 1, i, 1, ph, c);
 }
 
+/* Copies tile `n` of the nine of a picture frame. */
+static void frame_tile(u32 to, u32 n) {
+    const u32 *s = (const u32 *)at(ui->o_frame) + n * 8;
+    u32 *d = canvas + to * 8;
+    for (u32 i = 0; i < 8; i++) d[i] = s[i];
+}
+#define PICTURE_FRAME (ui->frame == 4)
+/* Where options and the time limit start, so that they leave the frame alone. */
+static s32 inset(void) { return PICTURE_FRAME && ui->frame_inset > 3 ? ui->frame_inset : 3; }
+
 static void frame(const Win *w) {
     s32 r = w->tw * 8 - 1, b = w->th * 8 - 1;
     hw_fill(canvas + w->base * 8, C_FILL * 0x11111111u, (u32)w->tw * w->th * 32);
     touch(w->base, w->base + (u32)w->tw * w->th);
+    if (PICTURE_FRAME) {
+        for (u32 x = 0; x < w->tw; x++) {
+            u32 n = x == 0 ? 0 : x == w->tw - 1u ? 2 : 1;
+            frame_tile(w->base + x, n);
+            frame_tile(w->base + (w->th - 1u) * w->tw + x, 6 + n);
+        }
+        for (u32 y = 1; y + 1 < w->th; y++) {
+            frame_tile(w->base + y * w->tw, 3);
+            frame_tile(w->base + y * w->tw + w->tw - 1, 5);
+        }
+        return;
+    }
     if (ui->frame == 3) return;
     if (ui->frame == 1) { ring(w, 0, C_LIGHT); return; }
     ring(w, 0, C_DARK);
@@ -259,7 +281,7 @@ void text_save(void) { sv_put(say.base_speed); }
 void text_load(void) { say.base_speed = sv_get(); }
 
 static void clear_page(void) {
-    rect(&box, 2, 2, box.tw * 8 - 4, box.th * 8 - 4, C_FILL);
+    if (PICTURE_FRAME) frame(&box); else rect(&box, 2, 2, box.tw * 8 - 4, box.th * 8 - 4, C_FILL);
     say.x = ui->pad_x;
     say.y = ui->pad_y;
 }
@@ -383,21 +405,21 @@ static int step(void) {
 }
 
 static void choice_draw(void) {
-    s32 pw = menu.tw * 8;
+    s32 pw = menu.tw * 8, in = inset();
     for (u32 i = 0; i < ch.count; i++) {
         s32 y = 4 + (s32)i * font->line_height;
         int sel = i == ch.cursor;
-        rect(&menu, 3, y, pw - 6, font->line_height, sel ? C_SELECT : C_FILL);
+        rect(&menu, in, y, pw - 2 * in, font->line_height, sel ? C_SELECT : C_FILL);
         line(&menu, 8, y, string(ch.str[i]), sel ? C_ACCENT : C_TEXT, 1);
     }
 }
 
 static void choice_timer(void) {
     if (!ch.total) return;
-    s32 full = menu.tw * 8 - 6, y = menu.th * 8 - 4;
+    s32 in = inset(), full = menu.tw * 8 - 2 * in, y = menu.th * 8 - (PICTURE_FRAME ? 5 : 4);
     s32 w = (s32)((u32)full * ch.timeout / ch.total);
-    rect(&menu, 3, y, w, 1, C_ACCENT);
-    rect(&menu, 3 + w, y, full - w, 1, C_FILL);
+    rect(&menu, in, y, w, 1, C_ACCENT);
+    rect(&menu, in + w, y, full - w, 1, C_FILL);
 }
 
 void choice_begin(void) { ch.count = 0; ch.row = 0xFF; ch.modal = 0; ch.turn = ch.width = ch.from = 0; }
@@ -463,6 +485,8 @@ static void choice_update(void) {
 #define T_EDGE (1 + ROWS * 60)
 #define T_CORNER (T_EDGE + 1)
 #define T_MORE (T_EDGE + 2)
+#define T_PICTURE (T_EDGE + 3) /* picture frame: top, with arrow, left, right corner, then the same for the bottom */
+#define T_END (T_PICTURE + 8)
 static EWRAM_BSS u32 kept_canvas[CANVAS_TILES * 8];
 static EWRAM_BSS u16 kept_map[1024];
 
@@ -487,7 +511,8 @@ void history_clear(void) { h_low = h_total; }
 
 static void side_lines(const Win *w) {
     s32 r = w->tw * 8 - 1, h = w->th * 8;
-    if (ui->frame == 3) return;
+    if (PICTURE_FRAME) for (u32 y = 0; y < w->th; y++) { frame_tile(w->base + y * w->tw, 3); frame_tile(w->base + y * w->tw + w->tw - 1, 5); }
+    if (ui->frame >= 3) return;
     rect(w, 0, 0, 1, h, ui->frame == 1 ? C_LIGHT : C_DARK); rect(w, r, 0, 1, h, ui->frame == 1 ? C_LIGHT : C_DARK);
     if (ui->frame == 1) return;
     rect(w, 1, 0, 1, h, C_LIGHT); rect(w, r - 1, 0, 1, h, C_LIGHT);
@@ -539,6 +564,10 @@ static void history_map(void) {
         for (u32 x = 0; x < 30; x++) row[x] = T_EDGE | flip;
         row[0] = T_CORNER | flip; row[29] = T_CORNER | flip | 0x400;
         if (more) row[27] = T_MORE | flip;
+        if (PICTURE_FRAME) {
+            u16 e = (T_PICTURE + b * 4) | PAL_BANK << 12;
+            for (u32 x = 0; x < 30; x++) row[x] = x == 0 ? e + 2 : x == 29 ? e + 3 : x == 27 && more ? e + 1 : e;
+        }
     }
     map_dirty = 1;
 }
@@ -549,12 +578,12 @@ static void history_open(void) {
     if (!hist.lines) return;
     hw_copy(kept_canvas, canvas, sizeof canvas);
     hw_copy(kept_map, window_map, sizeof window_map);
-    hw_fill(canvas + 8, C_FILL * 0x11111111u, (T_MORE + 1 - 1) * 32);
+    hw_fill(canvas + 8, C_FILL * 0x11111111u, (T_END - 1) * 32);
     hw_fill(window_map, 0, sizeof window_map);
     for (u32 i = 0; i < ROWS; i++) { Win w = {0, 0, 30, 2, 1 + i * 60, 0}; side_lines(&w); hist.line[i] = RV_NONE32; }
     for (u32 i = 0; i < 3; i++) { /* edge, corner, edge with an arrow */
         Win w = {0, 0, 1, 1, T_EDGE + i, 0};
-        if (ui->frame != 3) {
+        if (ui->frame < 3) {
             u32 outer = ui->frame == 1 ? C_LIGHT : C_DARK;
             rect(&w, 0, 0, 8, 1, outer);
             if (ui->frame != 1) rect(&w, 0, 1, 8, 1, C_LIGHT);
@@ -565,6 +594,12 @@ static void history_open(void) {
             }
         }
         if (i == 2) for (s32 r = 0; r < 4; r++) rect(&w, 3 - r, 3 + r, 1 + 2 * r, 1, C_ACCENT);
+    }
+    if (PICTURE_FRAME) for (u32 i = 0; i < 8; i++) { /* arrows stay clear of an edge up to 4 pixels thick */
+        static const u8 FROM[8] = {1, 1, 0, 2, 7, 7, 6, 8};
+        Win w = {0, 0, 1, 1, T_PICTURE + i, 0};
+        frame_tile(w.base, FROM[i]);
+        if ((i & 3) == 1) for (s32 r = 0; r < 3; r++) rect(&w, 3 - r, i < 4 ? 5 + r : 2 - r, 1 + 2 * r, 1, C_ACCENT);
     }
     touch(0, CANVAS_TILES);
     hist.top = hist.lines > ROWS ? hist.lines - ROWS : 0;

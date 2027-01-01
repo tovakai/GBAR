@@ -50,6 +50,7 @@ The mixer works two frames ahead, so one long frame does not interrupt the sound
 | Variables | 2048 | 8 KiB EWRAM |
 | Save slots | 1 to 6, sharing 30 KiB | SRAM; 3 slots hold 7680 bytes each, 1 slot 15360 |
 | Persistent variables | 120 | 1 KiB per copy |
+| Frame picture | 24×24 pixels, 4 colours of its own, edges 4 pixels thick | the text palette has 16 entries, shared with text |
 | Gallery pictures | 64; with twice the persistent variables at most 243 | the same 1 KiB |
 | ROM | 32 MiB | cartridge |
 

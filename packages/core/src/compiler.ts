@@ -2,6 +2,7 @@
 import { COMMANDS, walkCommands, type Emitter, type Line } from './commands.ts'
 import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
+import { FRAME_COLORS, convertFrame, frameTiles, type FrameData } from './frame.ts'
 import { convertPicture, convertSheet, convertSprite, convertTileset, decodePng, hex15, type Rgba } from './image.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
@@ -107,8 +108,8 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
 
   // --- Asset use is demand driven: only referenced art reaches the ROM.
-  const used: Record<AssetKind, string[]> = { picture: [], sprite: [], sheet: [], tileset: [], font: [], music: [], sound: [] }
-  const KIND_NAMES: Record<AssetKind, string> = { picture: 'picture', sprite: 'character sprite', sheet: 'walking sheet', tileset: 'tileset', font: 'font', music: 'piece of music', sound: 'sound' }
+  const used: Record<AssetKind, string[]> = { picture: [], sprite: [], sheet: [], tileset: [], font: [], frame: [], music: [], sound: [] }
+  const KIND_NAMES: Record<AssetKind, string> = { picture: 'picture', sprite: 'character sprite', sheet: 'walking sheet', tileset: 'tileset', font: 'font', frame: 'frame', music: 'piece of music', sound: 'sound' }
   const useAsset = (kind: AssetKind, id: unknown): number => {
     const a = assets.get(String(id))
     if (!a) { report('error', id ? `Missing ${KIND_NAMES[kind]} "${id}"` : `No ${KIND_NAMES[kind]} selected`); return NONE16 }
@@ -152,6 +153,16 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       try { data = (opt.cache?.get(k) as FontData | undefined) ?? convertFont(a, await opt.readAsset(a.file)); opt.cache?.set(k, data) }
       catch (e) { report('error', `The font cannot be used: ${(e as Error).message}`, { kind: 'asset', id: a.id }) }
       if (!Number.isInteger(a.lineGap) || a.lineGap < 0 || a.lineGap > 8) report('error', 'The space between lines must be 0 to 8 pixels', { kind: 'asset', id: a.id })
+    }
+  }
+  let frame: FrameData | null = null
+  if (ui.frame === 'picture') {
+    const a = assets.get(ui.framePicture ?? ''), where: Location = { kind: 'ui', id: 'frame' }
+    if (a?.kind !== 'frame') report('error', a ? `"${a.name}" is not a frame` : ui.framePicture ? `Missing frame "${ui.framePicture}"` : 'Choose a picture for the frame', where)
+    else {
+      try { frame = convertFrame(decodePng(await opt.readAsset(a.file)), p.meta.theme) } catch (e) { report('error', `The frame cannot be used: ${(e as Error).message}`, { kind: 'asset', id: a.id }) }
+      frame?.problems.forEach((m) => report('warning', m, where))
+      if (frame && Math.min(frame.edge, 4) > ui.box.padY) report('warning', 'Text touches the frame. Leave more space above it', where)
     }
   }
   const face = new Face(data), row = data.lineHeight, area = textArea(ui.box, row)
@@ -504,11 +515,13 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     offs.ui = w.align()
     const t = p.meta.theme
     const pal = [0, hex15(t.box), hex15(t.text), hex15(t.shadow), hex15(t.border), hex15(t.outline), hex15(t.accent), hex15(t.selection)]
+    frame?.colors.forEach((c, i) => { pal[FRAME_COLORS[i]!] = c })
     for (let i = 0; i < 16; i++) w.u16(pal[i] ?? 0)
     w.bytes([p.meta.text.framesPerChar, ui.box.x, ui.box.y, ui.box.width, ui.box.height, ui.box.padX, ui.box.padY, SIDES.indexOf(ui.name), SIDES.indexOf(ui.menu), FRAMES.indexOf(ui.frame), SKIPS.indexOf(reading.skip), reading.autoDelay])
     const mask = { none: 0, select: 4, r: 256, l: 512 }
     w.u16(mask[reading.auto]); w.u16(mask[reading.history])
-    w.u32(key(strings.slice(0, texts).map((s) => s.join('|')).join('/'))); w.u16(Math.min(texts, 0xffff)); w.u16(0)
+    w.u32(key(strings.slice(0, texts).map((s) => s.join('|')).join('/'))); w.u16(Math.min(texts, 0xffff)); w.bytes([frame?.inset ?? 0, 0]); w.u32(frame ? w.len + 4 : 0)
+    if (frame) w.bytes(frameTiles(frame))
     if (reading.skip === 'read' && texts > LIMITS.readTexts) report('warning', `The game has ${texts} different texts; only the first ${LIMITS.readTexts} can be remembered as read. The others cannot be skipped`, { kind: 'ui', id: 'reading' })
   })
   await section('Story text', () => {
@@ -683,7 +696,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(9); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(10); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -709,7 +722,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 9) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 10) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

@@ -51,6 +51,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   8(files) { files.get('project.json')!.font = null },
   // 10: settings menu and gallery
   9(files) { Object.assign(files.get('project.json')!, { settings: { ...DEFAULT_SETTINGS }, gallery: null }) },
+  // 11: frame pictures
+  10(files) { const m = files.get('project.json')!; m.ui = { ...m.ui, framePicture: null } },
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/

@@ -62,6 +62,9 @@ Every string has one encoded form per language, wrapped and checked separately; 
 language and the code is the same for all. The chosen language is stored with the persistent variables. Translations
 (`languages.ts`) remember the original they were made from, so changes of the original are noticed.
 
+A frame picture (`frame.ts`) becomes nine tiles in the palette entries of the interface. Its middle stands for the box
+colour. The runtime copies the tiles around each window and draws the history from the same nine.
+
 The settings menu and the gallery are compiled from ordinary operations (`commands.ts`), plus a few that read and
 change preferences (`PREF`, `SET_PREF`), tell whether a picture was shown (`SEEN`) and wait for a button (`BROWSE`).
 Preferences and seen pictures are stored with the persistent variables, by key, so they survive new versions of a game.

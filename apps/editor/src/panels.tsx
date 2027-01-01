@@ -67,8 +67,8 @@ function Thumb({ asset }: { asset?: Asset }) { const img = useImage(asset?.file)
 
 const ASCII = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('').replace(/(.{16})/g, '$1\n')
 const isAudio = (a: Asset) => a.kind === 'music' || a.kind === 'sound'
-const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }, { id: 'font', name: 'Font' }]
-const guess = (n: string, w: number, h: number): AssetKind => /font/i.test(n) ? 'font' : /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
+const KINDS: { id: AssetKind; name: string }[] = [{ id: 'picture', name: 'Picture (full screen)' }, { id: 'sprite', name: 'Character sprite' }, { id: 'sheet', name: 'Walking sheet' }, { id: 'tileset', name: 'Tileset (16×16)' }, { id: 'font', name: 'Font' }, { id: 'frame', name: 'Frame (24×24)' }]
+const guess = (n: string, w: number, h: number): AssetKind => /font/i.test(n) ? 'font' : w === 24 && h === 24 ? 'frame' : /tile/i.test(n) ? 'tileset' : /walk|sheet|overworld/i.test(n) ? 'sheet' : (w >= 240 && h >= 160) ? 'picture' : w === 48 && h === 128 ? 'sheet' : 'sprite'
 export function makeAsset(base: { id: string; name: string; file: string }, kind: AssetKind, w = 48): Asset {
   if (kind === 'picture') return { ...base, kind, dither: true, colors: 239 }
   if (kind === 'sprite') return { ...base, kind, dither: false }
@@ -134,8 +134,8 @@ function FontView({ a, change, replace }: { a: FontAsset; change(fn: (a: FontAss
   </main>
 }
 function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => void): void; replace(a: Asset): void }) {
-  const img = useImage(a.file)
-  const conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img) } catch (e) { return (e as Error).message } }, [img, a])
+  const img = useImage(a.file), theme = useProject().meta.theme, looks = a.kind === 'frame' ? theme : undefined
+  const conv = useMemo<Converted | string | null>(() => { if (!img) return null; try { return convertAsset(a, img, looks) } catch (e) { return (e as Error).message } }, [img, a, looks])
   return <main className="form">
     <Row label="Used as"><Pick value={a.kind} options={KINDS} onChange={(k) => replace(makeAsset({ id: a.id, name: a.name, file: a.file }, k as AssetKind, img?.width))} /></Row>
     {(a.kind === 'picture' || a.kind === 'sprite') && <Row label="Dithering"><Check value={a.dither} onChange={(v) => change((x) => { x.dither = v })} /></Row>}
@@ -144,6 +144,8 @@ function AssetView({ a, change, replace }: { a: Asset; change(fn: (a: any) => vo
       <Row label="Frame size"><Pick value={`${a.frameWidth}x${a.frameHeight}`} options={SHEET_SIZES} onChange={(v) => { const [w, h] = v.split('x').map(Number); change((x) => { x.frameWidth = w; x.frameHeight = h }) }} /></Row>
       <Row label="Ticks per step"><Num min={1} max={60} value={a.frameTime} onChange={(v) => change((x) => { x.frameTime = Math.max(1, Math.min(60, v)) })} /></Row>
       <p className="hint">Columns are frames: standing, step A, step B. Rows are directions: down, left, right, up.</p></>}
+    <div className="toolbar"><button type="button" title={`Reads ${a.file} again after it was changed`} onClick={guard(async () => { await reloadAsset(a.file); notify('Read again') })}>Read again</button></div>
+    {a.kind === 'frame' && <p className="hint">Three by three blocks of 8×8 pixels: corners stay as drawn, edges repeat. Choose it under Interface, Frame.</p>}
     {!img && <p className="note error">The file {a.file} cannot be read.</p>}
     {typeof conv === 'string' && <p className="note error">{conv}</p>}
     <div className="compare">

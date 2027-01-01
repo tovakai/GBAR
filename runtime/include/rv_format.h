@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 9
+#define RV_FORMAT_VERSION 10
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -76,12 +76,14 @@ typedef struct {
     u8 frames_per_char, box_col, box_row, box_cols; /* in tiles */
     u8 box_rows, pad_x, pad_y;
     u8 name_side, menu_side; /* 0 left, 1 centre, 2 right */
-    u8 frame;                /* 0 double, 1 single, 2 rounded, 3 none */
+    u8 frame;                /* 0 double, 1 single, 2 rounded, 3 none, 4 picture */
     u8 skip;                 /* holding B: 0 nothing, 1 skips all text, 2 text read before */
     u8 auto_delay;           /* frames, plus 2 for each character */
     u16 auto_keys, history_keys; /* button masks, 0 = off */
     u32 text_key;            /* identifies the set of strings that read marks refer to */
-    u16 n_texts, pad0;       /* strings with a read mark: the first n */
+    u16 n_texts;             /* strings with a read mark: the first n */
+    u8 frame_inset, pad0;    /* pixels a picture frame takes up at the sides */
+    u32 o_frame;             /* nine 4bpp tiles in palette entries of the interface */
 } RvUi;
 
 /* Full-screen 240x160 8bpp illustration using BG palette entries 0..239. */

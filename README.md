@@ -58,9 +58,11 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
     built-in font as a picture to change in a paint program. Characters are at most 16×12 pixels.
 12. **Settings menu and gallery** are made in the Interface tab. Players choose text speed and volume, from the title
     screen or wherever the command *Settings menu* stands, and look again at pictures the game has shown them.
-13. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
+13. **Frames** of windows can come from a picture of 24×24 pixels, three by three blocks of 8. Choose *Own picture* as the
+    frame in the Interface tab; *Frame template* gives you one to draw on.
+14. **Test setups** in Build and Test start the game at a chosen place with chosen variable values. *Keep as setup*
    stores the current moment while playing. **History** under the preview lists what ran and how it turned out.
-14. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
+15. **Play** (F5) runs a quick preview; **Run in mGBA** (F9) builds the real ROM.
 
 ## Develop
 

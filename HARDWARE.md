@@ -31,7 +31,11 @@ objects exactly; only VRAM is reloaded.
 
 Two 8-bit DirectSound channels (left and right) at 18157 Hz, exactly 304 samples per frame, clocked by timer 0 and
 fed by DMA 1 and 2 from a ring of four frames in IWRAM. The VBlank interrupt restarts the DMA at the start of the ring.
-The mixer works two frames ahead, so one long frame does not interrupt the sound.
+The mixer works two frames ahead, so one long frame does not interrupt the sound. It begins with the second update: the
+first one does all the loading, and if it crossed into the next frame, every sound would be a frame late for the music.
+
+There are 20 voices: 12 for music, 3 for sounds, 4 for the two layers of background sounds (two each, so that one sound can
+cross over into the next) and 1 for text. Text sounds are at least three frames apart.
 
 ## Lines
 
@@ -105,7 +109,9 @@ In mGBA 0.10.5, by the test suite:
 - Demo playthrough: longest commit 42 lines, 4 dropped frames (1 before there was music), where scenes load.
 - Sound: 12 voices at high pitch with constant saving and text, 400 frames: no dropped frames, no gaps. A sound
   is heard about 70 ms after its command.
-- Memory: about 133 KiB of 256 KiB EWRAM and about 13 KiB of 32 KiB IWRAM, all static. No heap.
+- All 20 voices together, with text at one frame per letter and sounds changing all the time, 400 frames: no dropped
+  frames, and the same sound as in the preview.
+- Memory: about 171 KiB of 256 KiB EWRAM and about 15 KiB of 32 KiB IWRAM, all static. No heap.
 
 A picture takes one VBlank; one that arrives together with characters may finish a frame or two later. Use
 a fade, which hides this, or accept the brief transition with `cut`.

@@ -57,7 +57,8 @@ complete little games with pictures to replace. To begin with nothing:
    commands appear as `[[…]]` lines that can be moved or deleted.
 8. **Audio:** import music (MOD, XM, and `.rvsong` files from composing tools that export them) and
    recordings (WAV, and what your browser can decode). *Play music* and *Play
-   sound* start them.
+   sound* start them; *Background sound* lets rain or a hum go on until it is stopped. Text can be heard too: choose a *Text
+   sound* for each character, and one for the narration in the Interface tab.
 9. **Graph** in the Story tab shows how scenes and maps lead to each other; drag between boxes to connect them.
 10. **Interface** sets the place, size, frame and colours of the dialogue box, where names and menus go, and the title
    screen with *New game* and *Continue*. Drag the parts in the picture. It also decides what holding B skips and which

@@ -48,5 +48,12 @@
         }
       ]
     }
-  ]
+  ],
+  "textSound": {
+    "sound": "letter",
+    "volume": 55,
+    "pitch": 70,
+    "every": 3,
+    "vary": 3
+  }
 }

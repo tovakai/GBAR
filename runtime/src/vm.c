@@ -354,6 +354,7 @@ static u32 run(u32 most) {
         case OP_SKIP_ENTER: world_skip_enter(); break;
         case OP_END_GAME: game_reset(); return n;
         case OP_MUSIC: { u16 s = rd16(pc); audio_music(s, rd16(pc)); break; }
+        case OP_AMBIENT: { u8 k = code[t->pc++]; u16 s = rd16(pc); u8 v = code[t->pc++], p = code[t->pc++]; audio_ambient(k, s, v, p, rd16(pc)); break; }
         case OP_MUSIC_VOLUME: { u8 v = code[t->pc++]; audio_volume(v, rd16(pc)); break; }
         case OP_SOUND: { u16 s = rd16(pc); u8 v = code[t->pc++]; audio_sound(s, v, code[t->pc++]); break; }
         case OP_SAVE: case OP_HAS_SAVE: case OP_RESTORE: {

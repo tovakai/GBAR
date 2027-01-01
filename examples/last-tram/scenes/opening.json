@@ -3,7 +3,7 @@
   "name": "Opening",
   "commands": [
     {
-      "id": "d0098",
+      "id": "d0099",
       "type": "fade",
       "direction": "out",
       "color": "black",
@@ -11,25 +11,25 @@
       "frames": 0
     },
     {
-      "id": "d0099",
+      "id": "d0100",
       "type": "background",
       "picture": "apartment_night",
       "transition": "cut",
       "keepCharacters": false
     },
     {
-      "id": "d0100",
+      "id": "d0101",
       "type": "playMusic",
       "music": "night",
       "frames": 0
     },
     {
-      "id": "d0101",
+      "id": "d0102",
       "type": "wait",
       "frames": 20
     },
     {
-      "id": "d0102",
+      "id": "d0103",
       "type": "fade",
       "direction": "in",
       "color": "black",
@@ -37,14 +37,14 @@
       "frames": 50
     },
     {
-      "id": "d0105",
+      "id": "d0106",
       "type": "if",
       "condition": {
         "var": "been_here"
       },
       "then": [
         {
-          "id": "d0103",
+          "id": "d0104",
           "type": "narration",
           "text": "The clock had stopped three hours ago.{pause 30} Again.",
           "append": false,
@@ -53,7 +53,7 @@
       ],
       "else": [
         {
-          "id": "d0104",
+          "id": "d0105",
           "type": "narration",
           "text": "The clock had stopped three hours ago.",
           "append": false,
@@ -62,14 +62,14 @@
       ]
     },
     {
-      "id": "d0106",
+      "id": "d0107",
       "type": "narration",
       "text": "I only noticed when the silence woke me.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0107",
+      "id": "d0108",
       "type": "showCharacter",
       "character": "mira",
       "expression": "neutral",
@@ -81,7 +81,7 @@
       "frames": 24
     },
     {
-      "id": "d0108",
+      "id": "d0109",
       "type": "say",
       "speaker": "mira",
       "expression": "",
@@ -90,7 +90,7 @@
       "noWait": false
     },
     {
-      "id": "d0109",
+      "id": "d0110",
       "type": "say",
       "speaker": "mira",
       "expression": "worried",
@@ -99,22 +99,22 @@
       "noWait": false
     },
     {
-      "id": "d0110",
+      "id": "d0111",
       "type": "hideCharacter",
       "character": "mira"
     },
     {
-      "id": "d0111",
+      "id": "d0112",
       "type": "flash",
       "frames": 16
     },
     {
-      "id": "d0112",
+      "id": "d0113",
       "type": "wait",
       "frames": 30
     },
     {
-      "id": "d0113",
+      "id": "d0114",
       "type": "waves",
       "kind": "waves",
       "strength": 3,
@@ -123,14 +123,14 @@
       "frames": 90
     },
     {
-      "id": "d0114",
+      "id": "d0115",
       "type": "narration",
       "text": "Mira moved away {color accent}four years ago{color text}.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0115",
+      "id": "d0116",
       "type": "waves",
       "kind": "none",
       "strength": 3,
@@ -139,7 +139,7 @@
       "frames": 20
     },
     {
-      "id": "d0116",
+      "id": "d0117",
       "type": "changeMap",
       "map": "apartment",
       "x": 6,

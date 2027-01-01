@@ -96,14 +96,14 @@ static int commit(u32 slot, u32 spare, u32 seq) {
 /* --- Keys ----------------------------------------------------------------- */
 /* o_keys lists, in order: variables, maps, pictures, sprites, characters, songs. */
 static u32 key_base(u32 kind) {
-    const u16 n[5] = {hdr->n_vars, hdr->n_maps, hdr->n_pictures, hdr->n_sprites, hdr->n_speakers};
+    const u16 n[6] = {hdr->n_vars, hdr->n_maps, hdr->n_pictures, hdr->n_sprites, hdr->n_speakers, hdr->n_songs};
     u32 b = 0;
     for (u32 i = 0; i < kind; i++) b += n[i];
     return b;
 }
 u32 key_of(u32 kind, u32 id) { return id == RV_NONE16 ? 0 : table(hdr->o_keys, key_base(kind) + id); }
 u16 key_find(u32 kind, u32 key) {
-    const u16 n[6] = {hdr->n_vars, hdr->n_maps, hdr->n_pictures, hdr->n_sprites, hdr->n_speakers, hdr->n_songs};
+    const u16 n[7] = {hdr->n_vars, hdr->n_maps, hdr->n_pictures, hdr->n_sprites, hdr->n_speakers, hdr->n_songs, hdr->n_ambient};
     const u32 *k = (const u32 *)at(hdr->o_keys) + key_base(kind);
     for (u32 i = 0; key && i < n[kind]; i++) if (k[i] == key) return i;
     return RV_NONE16;
@@ -267,6 +267,7 @@ int save_game(u8 slot) {
     audio_save();
     world_save_extra(); /* later additions go last: older saves read as zeros */
     effects_save();
+    audio_ambient_save();
     return commit(slot, spare, seq);
 }
 
@@ -292,6 +293,7 @@ int load_game(u8 slot) {
     audio_load();
     world_load_extra();
     effects_load();
+    audio_ambient_load();
     video_load_done();
     return 1;
 }

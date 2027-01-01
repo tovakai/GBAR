@@ -69,6 +69,7 @@ static struct {
     u16 pause, blink, str, shown, who;
     u8 fx, row;
     u8 seen, held; /* read before; B must be let go first */
+    u8 letter, quiet; /* one appeared in this frame; how many since the last sound */
     u8 cut; /* 1 + frames the broken off line stays at least */
     u16 age; /* frames since this page began */
     s16 x;
@@ -362,6 +363,7 @@ void text_say(u16 speaker, u16 str, u8 flags) {
     say.no_wait = (flags & SAY_NO_WAIT) != 0;
     say.waiting = say.fast = say.tick = say.num_len = say.num_pos = 0;
     say.pause = say.shown = say.age = say.cut = 0;
+    say.quiet = 0xFF; /* the first letter is heard */
     say.speed = say.base_speed;
     say.str = str;
     say.who = speaker;
@@ -436,11 +438,11 @@ static void prompt(int on) {
 /* Emits one visible character; returns 0 when typing must stop this frame. */
 static int step(void) {
     if (say.num_pos < say.num_len) {
-        type(say.num[say.num_pos++] - 0x20);
+        type(say.num[say.num_pos++] - 0x20); say.letter = 1;
         return 1;
     }
     u8 c = *say.p;
-    if (c >= 0x20) { u32 g = next_glyph(&say.p); say.shown++; type(g); return 1; }
+    if (c >= 0x20) { u32 g = next_glyph(&say.p); say.shown++; say.letter |= g != 0; type(g); return 1; }
     switch (c) {
     case TC_END:
         if (say.no_wait) { say.active = 0; read_set(say.str); } else { say.waiting = 1; say.blink = 0; }
@@ -733,5 +735,7 @@ void text_update(void) {
     if (say.fast || !wait) { for (u32 i = 0; i < 24 && step(); i++) {} return; }
     if (say.tick) { say.tick--; return; }
     say.tick = wait > 256 ? 255 : wait - 1;
+    say.letter = 0;
     if (step() && twice) step();
+    if (say.letter) audio_letter(say.who, &say.quiet);
 }

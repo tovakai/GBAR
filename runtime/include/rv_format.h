@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 17
+#define RV_FORMAT_VERSION 18
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -43,6 +43,9 @@ typedef struct {
     u8 n_languages, language; /* language: always start with this one, 0xFF = the player's */
     u16 n_gallery;
     u32 o_gallery;   /* u16[n]: pictures the player unlocks by seeing them, at most 64 */
+    u16 n_ambient, pad2;
+    u32 o_ambient;   /* RvSound[n]: background sounds */
+    u32 o_voices;    /* RvVoice[n_speakers + 1]: the last is for text without a speaker */
 } RvHeader;
 
 /* Signed 8-bit mono. Loops run from `loop` to the end; RV_NONE32 = play once. */
@@ -61,6 +64,8 @@ enum { NOTE_START = 1, NOTE_OFFSET = 2, NOTE_STEP = 4, NOTE_VOL = 8, NOTE_STOP =
 typedef struct { u32 off, key; } RvSite;
 
 typedef struct { u16 name, color; } RvSpeaker;
+/* Heard while text appears. sample NONE = silent; every: letters from one sound to the next; vary: pitch, in 1/256. */
+typedef struct { u16 sample, step; u8 volume, every, vary, pad; } RvVoice;
 
 typedef struct {
     u16 count;
@@ -237,6 +242,7 @@ enum {
     OP_SLIDE,        /* u8 pixels apart, u8 1 = up and down, u16 frames to get there, u16 frames until it goes back (0 = stays) */
     OP_GLITCH,       /* u8 1 lines + 2 blocks + 4 colours, 0 = none; u8 strength 1..3, u8 pace 0..2, u16 frames (0 = goes on) */
     OP_PREPARE,      /* u16 picture that is shown next, u8 1 = go on when it is ready */
+    OP_AMBIENT,      /* u8 layer 0..1, u16 background sound (NONE = stop), u8 volume percent, u8 pan 0..128, u16 fade frames */
     OP_COUNT
 };
 enum { FADE_PLAIN, FADE_PIXELS, FADE_WIPE, FADE_CURTAIN, FADE_BOX };

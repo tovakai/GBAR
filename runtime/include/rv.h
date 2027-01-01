@@ -173,16 +173,21 @@ void world_save(void);
 void world_load_state(u32 map_key);
 
 /* audio.c */
+void audio_init(void);
 void audio_reset(void);
 void audio_update(void);
 void audio_music(u16 song, u16 fade);
 void audio_volume(u8 percent, u16 frames);
 void audio_sound(u16 sound, u8 volume, u8 pan);
+void audio_ambient(u8 layer, u16 sound, u8 volume, u8 pan, u16 fade);
+void audio_letter(u16 speaker, u8 *quiet);
+void audio_ambient_save(void);
+void audio_ambient_load(void);
 void audio_save(void);
 void audio_load(void);
 
 /* save.c */
-enum { KEY_VAR, KEY_MAP, KEY_PICTURE, KEY_SPRITE, KEY_CHARACTER, KEY_SONG };
+enum { KEY_VAR, KEY_MAP, KEY_PICTURE, KEY_SPRITE, KEY_CHARACTER, KEY_SONG, KEY_AMBIENT };
 extern u8 persist_dirty;
 void sv_put(u32 v);
 u32 sv_get(void);

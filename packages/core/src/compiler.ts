@@ -12,7 +12,7 @@ import { ANIMATION, blockAnimations } from './animation.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
 import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Character, type Command, type Expr, type Expression, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
-import { convertMusic, convertSound, soundStep, type Sample8 } from './sound.ts'
+import { convertMusic, convertBackground, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
 export interface Location { kind: 'project' | 'scene' | 'map' | 'character' | 'asset' | 'variable' | 'ui' | 'language' | 'palette'; id: string; object?: string; page?: string; command?: string }
@@ -134,6 +134,15 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     const list = used[kind]
     if (!list.includes(a.id)) list.push(a.id)
     return list.indexOf(a.id)
+  }
+
+  /** Background sounds are stored apart, as they are made to go on and on. */
+  const background: string[] = []
+  const useBackground = (id: unknown): number => {
+    const a = assets.get(String(id))
+    if (a?.kind !== 'sound') return useAsset('sound', id) // says what is wrong
+    if (!background.includes(a.id)) background.push(a.id)
+    return background.indexOf(a.id)
   }
 
   /** Expressions drawn in layers become sprites of their own, named after the character and the expression. */
@@ -275,6 +284,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         return Number(n) - 1
       },
       ref(kind, id) {
+        if (kind === 'background') return useBackground(id)
         if (kind === 'picture' || kind === 'music' || kind === 'sound') return useAsset(kind, id)
         const i = { character: chars, scene: scenes, map: maps, variable: vars }[kind].get(String(id))
         if (i === undefined) { report('error', id ? `Unknown ${kind} "${id}"` : `No ${kind} selected`); return 0 }
@@ -504,7 +514,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
   const galleryIds = gallery.map((id) => { at = { kind: 'ui', id: 'gallery' }; const i = useAsset('picture', id); at = { kind: 'project', id: p.meta.id }; return i })
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
-  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + 2 + 1 + 4 * 3 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
+  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + 2 + 1 + 4 * 3 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
 
   // --- Start point
@@ -616,7 +626,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     offs.vars = table(varInit)
     const hiddenNames = [...hidden.keys()].map((n) => key(`hidden ${n}`))
     const spriteKeys = used.sprite.map((id) => key(`${faces.has(id) ? 'expression' : 'asset'} ${id}`)), names = (kind: string, l: { id: string }[]) => l.map((x) => key(`${kind} ${x.id}`))
-    const groups = [[...names('variable', p.variables), ...hiddenNames], names('map', p.maps), used.picture.map((id) => key(`asset ${id}`)), spriteKeys, names('character', p.characters), used.music.map((id) => key(`asset ${id}`))]
+    const groups = [[...names('variable', p.variables), ...hiddenNames], names('map', p.maps), used.picture.map((id) => key(`asset ${id}`)), spriteKeys, names('character', p.characters), used.music.map((id) => key(`asset ${id}`)), background.map((id) => key(`asset ${id}`))]
     if (save) for (const g of [...groups, sites.map((s) => s[1])]) if (new Set(g).size !== g.length) report('error', 'Two ids get the same save key. Give one of the newest items another id')
     extra.keys = table(groups.flat())
     extra.sites = w.align(); sites.forEach(([l, k]) => { w.u32(l.offset); w.u32(k) })
@@ -867,10 +877,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     return r.use
   })()
 
-  const audio = { songs: 0, sounds: 0, samples: 0 }
+  const audio = { songs: 0, sounds: 0, samples: 0, ambient: 0, voices: 0 }
   await section('Music and sounds', async () => {
     const samples: { at: number; length: number; loop: number }[] = []
-    const addSample = (s: Sample8) => { const a = w.len; w.bytes(new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.length)); samples.push({ at: a, length: s.data.length, loop: s.loop < 0 ? NONE32 : s.loop }); return samples.length - 1 }
+    const addSample = (s: Sample8) => { const a = w.blob(new Uint8Array(s.data.buffer, s.data.byteOffset, s.data.length)); samples.push({ at: a, length: s.data.length, loop: s.loop < 0 ? NONE32 : s.loop }); return samples.length - 1 }
     const load = async <T>(id: string, settings: unknown[], make: (b: Uint8Array, a: Asset) => T): Promise<T | null> => {
       const a = assets.get(id)!; cacheFile = a.file
       try { const b = await opt.readAsset(a.file); return cached([a.kind, ...settings], () => make(b, a)) }
@@ -897,14 +907,39 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       if (!s) continue
       fx.push([addSample(s.sample), s.step, Math.round((a.volume / 100) * 64)]); done(id, a.kind, from)
     }
+    const bg: number[][] = []
+    for (const id of background) {
+      const a = assets.get(id)!, from = w.len
+      if (a.kind !== 'sound') continue
+      const blend = a.blend ?? 0; if (!Number.isInteger(blend) || blend < 0 || blend > 5000) { report('error', `${a.name}: the end can go over into the beginning in 0 to 5000 milliseconds`, { kind: 'asset', id }); continue }
+      const s = await load(id, ['background', blend], (b) => ({ ...convertBackground(b, blend), step: soundStep(b) }))
+      if (!s) continue
+      if (!s.sample.data.length) { report('error', `${a.name}: the recording is empty`, { kind: 'asset', id }); continue }
+      bg.push([addSample(s.sample), s.step, Math.round((a.volume / 100) * 64)])
+      const size = w.len - from, there = assetReport.find((x) => x.id === id); if (there) there.bytes += size; else done(id, a.kind, from)
+    }
+    // What is heard while text appears: for every character, and last for narration.
+    const say: number[][] = []
+    for (const [v, name, where] of [...p.characters.map((c) => [c.textSound, c.name, { kind: 'character', id: c.id }] as const), [p.meta.text.sound, 'Narration', { kind: 'ui', id: 'reading' }] as const]) {
+      const a = v && assets.get(v.sound), none = [NONE16, 0, 0, 0, 0], bad = (m: string) => { report('error', `${name}: ${m}`, where); say.push(none) }, within = (x: number, lo: number, hi: number) => Number.isInteger(x) && x >= lo && x <= hi
+      if (!v) { say.push(none); continue }
+      if (!a) { bad(v.sound ? `the text sound "${v.sound}" is missing` : 'no text sound is chosen'); continue }
+      if (a.kind !== 'sound') { bad(`"${a.name}" is a ${KIND_NAMES[a.kind]}, but the text needs a sound`); continue }
+      if (!within(v.volume, 0, 100) || !within(v.pitch, 25, 400) || !within(v.every, 1, 20) || !within(v.vary, 0, 50)) { bad('the text sound needs a volume of 0 to 100, a pitch of 25 to 400 and a change of 0 to 50 percent, and one sound for 1 to 20 letters'); continue }
+      const from = w.len, s = await load(a.id, [], (b) => ({ ...convertSound(b), step: soundStep(b) })); if (!s) { say.push(none); continue }
+      if (s.seconds > 1) report('warning', `${name}: the text sound ${a.name} takes ${s.seconds.toFixed(1)} seconds, so each one cuts off the one before. A short one, under 0.2 seconds, works best`, where)
+      say.push([addSample(s.sample), Math.max(1, Math.min(0xffff, Math.round((s.step * v.pitch) / 100))), Math.round((((a.volume / 100) * v.volume) / 100) * 64), v.every, Math.round(v.vary * 2.56)]); if (!assetReport.some((x) => x.id === a.id)) done(a.id, a.kind, from)
+    }
     audio.songs = table(so)
+    audio.ambient = w.align(); bg.forEach(([s, step, v]) => { w.u16(s!); w.u16(step!); w.bytes([v!, 0, 0, 0]) })
+    audio.voices = w.align(); say.forEach(([s, step, v, every, vary]) => { w.u16(s!); w.u16(step!); w.bytes([v!, every!, vary!, 0]) })
     audio.sounds = w.align(); fx.forEach(([s, step, v]) => { w.u16(s!); w.u16(step!); w.bytes([v!, 0, 0, 0]) })
     audio.samples = w.align(); samples.forEach((s) => { w.u32(s.at); w.u32(s.length); w.u32(s.loop) })
   })
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(17); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(18); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -912,6 +947,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   h.u16(persistent.length); h.u16(menu); h.u32(key(`game ${p.meta.id}`)); h.bytes([slots, 0]); h.u16(p.variables.length)
   h.u16(used.music.length); h.u16(used.sound.length); for (const v of [audio.songs, audio.sounds, audio.samples, offs.languages]) h.u32(v)
   h.bytes([names.length, opt.language ?? 255]); h.u16(galleryIds.length); h.u32(extra.gallery)
+  h.u16(background.length); h.u16(0); h.u32(audio.ambient); h.u32(audio.voices)
   if (h.len > HEADER) throw new Error('header size')
   w.buf.set(h.buf.subarray(0, h.len), 0)
 

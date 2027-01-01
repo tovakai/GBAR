@@ -159,5 +159,12 @@ export function convertSound(file: Uint8Array): Effect {
   const w = parseWav(file), data = w.rate > MIX_RATE ? resample(w.data, w.rate, MIX_RATE) : w.data
   return { sample: to8({ data, loop: -1 }).sample, seconds: w.data.length / w.rate }
 }
+/** A sound that goes on and on. In the last `blend` milliseconds its end goes over into its beginning. */
+export function convertBackground(file: Uint8Array, blend = 0): Effect {
+  const w = parseWav(file), rate = Math.min(w.rate, MIX_RATE), all = w.rate > MIX_RATE ? resample(w.data, w.rate, MIX_RATE) : w.data
+  const k = Math.min(Math.round((blend / 1000) * rate), all.length >> 1), n = all.length - k, data = all.slice(0, n)
+  for (let i = 0; i < k; i++) data[i] = all[i]! * Math.sqrt(i / k) + all[n + i]! * Math.sqrt(1 - i / k) // noise keeps its loudness
+  return { sample: to8({ data, loop: 0 }).sample, seconds: n / rate }
+}
 /** Playback step of a sound effect relative to the mixing rate, 4096 = same. */
 export const soundStep = (file: Uint8Array) => Math.max(1, Math.round((Math.min(MIX_RATE, parseWav(file).rate) / MIX_RATE) * 4096))

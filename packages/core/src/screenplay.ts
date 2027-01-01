@@ -1,7 +1,7 @@
 /** Scenes as plain text and back. Dialogue, narration, comments and choices are
  *  written out; every other command is one [[line #id]] that stands for the original.
  *
- *    Mira (worried): You're still awake?     a line, optionally with an expression
+ *    Ada (worried): You're still awake?     a line, optionally with an expression
  *    The clock had stopped.                  narration; blank lines separate entries
  *    + And then it started.                  continues the previous text
  *    & Quick.                                does not wait for A

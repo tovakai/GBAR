@@ -74,7 +74,7 @@ export function takePiece(p: Project, from: PieceSource, name: string): GamePiec
   }
   out.variables = structuredClone(p.variables.filter((v) => need.variable.has(v.id)))
   out.characters = structuredClone(p.characters.filter((c) => need.character.has(c.id)))
-  for (const c of out.characters) for (const x of c.expressions) for (const id of artOf(x)) need.asset.add(id)
+  for (const c of out.characters) { for (const x of c.expressions) for (const id of artOf(x)) need.asset.add(id); if (c.textSound) need.asset.add(c.textSound.sound) }
   out.assets = structuredClone(p.assets.filter((a) => need.asset.has(a.id)))
   out.meta.palettes = structuredClone(p.meta.palettes.filter((x) => out.assets.some((a) => 'palette' in a && a.palette === x.id)))
   const ids = new Set<string>(); for (const l of listsOf({ kind: from.kind, project: out, outside: [] })) walkCommands(l, (c) => { ids.add(c.id) })
@@ -131,7 +131,7 @@ export async function preparePiece(piece: GamePiece, p: Project, links: Link[], 
   // Characters the game has already get only the expressions they lack.
   const wanted = new Set<string>(), used = usedExpressions(lists), characters: Character[] = [], more: [string, Character['expressions']][] = []
   for (const c of q.characters) {
-    if (isNew('character', c.id)) { characters.push(c); for (const x of c.expressions) for (const id of artOf(x)) wanted.add(id); continue }
+    if (isNew('character', c.id)) { characters.push(c); for (const x of c.expressions) for (const id of artOf(x)) wanted.add(id); if (c.textSound) wanted.add(c.textSound.sound); continue }
     const there = p.characters.find((x) => x.id === to.character.get(c.id)), add = c.expressions.filter((x) => used.get(c.id)?.has(x.id) && !there?.expressions.some((y) => y.id === x.id))
     if (there && add.length) { more.push([there.id, add]); for (const x of add) for (const id of artOf(x)) wanted.add(id); notes.push(`${there.name} gets ${add.map((x) => x.name).join(', ')}`) }
   }
@@ -166,7 +166,7 @@ export async function preparePiece(piece: GamePiece, p: Project, links: Link[], 
   const swap: Visit = (k, id) => to[k].get(id) ?? id, commandIds = new Map<string, string>()
   for (const l of lists) { mapCommands(l, swap); walkCommands(l, (c) => { const n = newId(); commandIds.set(c.id, n); c.id = n; if (c.type === 'changeTile') notes.push('It changes tiles of a map: check that they are the right ones in your tileset') }) }
   const swapArt = (x: Expression): Expression => ({ ...x, asset: swap('asset', x.asset), ...(x.layers && { layers: x.layers.map((l) => ({ ...l, asset: l.asset && swap('asset', l.asset), others: l.others.map((id) => swap('asset', id)) })) }) })
-  for (const c of characters) { c.expressions = c.expressions.map(swapArt); c.name = unique(p.characters, c.name); c.id = swap('character', c.id) }
+  for (const c of characters) { c.expressions = c.expressions.map(swapArt); if (c.textSound) c.textSound.sound = swap('asset', c.textSound.sound); c.name = unique(p.characters, c.name); c.id = swap('character', c.id) }
   for (const [, l] of more) l.splice(0, l.length, ...l.map(swapArt))
   const variables = q.variables.filter((v) => isNew('variable', v.id)).map((v) => ({ ...v, id: swap('variable', v.id), name: unique(p.variables, v.name) }))
   for (const s of scenes) { s.id = swap('scene', s.id); s.name = unique(p.scenes, s.name) }

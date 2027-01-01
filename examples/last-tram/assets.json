@@ -215,5 +215,20 @@
     "file": "assets/bell.wav",
     "kind": "sound",
     "volume": 80
+  },
+  {
+    "id": "wind",
+    "name": "Wind",
+    "file": "assets/wind.wav",
+    "kind": "sound",
+    "volume": 80,
+    "blend": 500
+  },
+  {
+    "id": "letter",
+    "name": "Letter",
+    "file": "assets/letter.wav",
+    "kind": "sound",
+    "volume": 80
   }
 ]

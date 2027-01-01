@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 19
+export const PROJECT_VERSION = 20
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -18,7 +18,8 @@ export interface ProjectMeta {
   id: string; name: string; romTitle: string; gameCode: string
   startScene: string
   player: { sheet: string | null; speed: number }
-  text: { framesPerChar: number }
+  /** `sound`: for narration. */
+  text: { framesPerChar: number; sound?: TextSound }
   theme: Theme
   ui: UiLayout
   /** Font asset; null is the built-in font. */
@@ -100,7 +101,11 @@ export interface Variable { id: string; name: string; kind: 'flag' | 'number' | 
  *  moment now and then; `talks`: while letters of this character appear. An empty `asset` shows nothing at rest. */
 export interface ExpressionLayer { asset: string; x: number; y: number; moves: 'no' | 'blinks' | 'talks'; others: string[] }
 export interface Expression { id: string; name: string; asset: string; layers?: ExpressionLayer[] }
-export interface Character { id: string; name: string; displayName: string; color: string; expressions: Expression[] }
+/** Heard while text appears. `volume`, `pitch` and `vary`, how much the pitch changes up or down, are percentages. `every`:
+ *  letters from one sound to the next. */
+export interface TextSound { sound: string; volume: number; pitch: number; every: number; vary: number }
+export const DEFAULT_TEXT_SOUND = { volume: 60, pitch: 100, every: 2, vary: 4 }
+export interface Character { id: string; name: string; displayName: string; color: string; expressions: Expression[]; textSound?: TextSound }
 export interface Scene { id: string; name: string; commands: Command[] }
 
 export type LayerName = 'ground' | 'detail' | 'foreground'
@@ -152,8 +157,8 @@ export interface FontAsset extends AssetBase {
 export interface FrameAsset extends AssetBase { kind: 'frame' }
 /** MOD, XM, WAV or a song file (songfile.ts). Volumes are percentages. */
 export interface MusicAsset extends AssetBase { kind: 'music'; loop: boolean; volume: number }
-/** WAV. */
-export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number }
+/** WAV. `blend`: milliseconds in which its end goes over into its beginning when it is a background sound. */
+export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number; blend?: number }
 export type Asset = PictureAsset | SpriteAsset | SheetAsset | TilesetAsset | FontAsset | FrameAsset | MusicAsset | SoundAsset
 export type AssetKind = Asset['kind']
 

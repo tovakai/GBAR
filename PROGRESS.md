@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 ## Done and verified
 
@@ -165,6 +165,13 @@ from one of them, found for all of them (each counting the same) or put together
 changes in all of them; one of them can still differ. If a character needs more than 15 colours of it, those missed least are
 left out. Pieces bring their palette along. Tested in the editor and against mGBA, also for faces.
 
+**Background and text sounds (project format 20).** *Background sound* repeats a recording without a gap on one of two layers,
+across scenes and maps, until *Stop background sound*; another sound on the same layer crosses over, and the end of a recording
+can be blended into its beginning. Saved games bring them back. Each character and the narration can have a sound that is heard
+while text appears, with its own pitch, volume and rhythm. Tested in the editor and against mGBA: with all 20 voices busy the
+ROM plays what the preview plays and no frame is dropped. The demo has wind at the tram stop and a voice for each character;
+its playthrough drops one frame, when the menu at the tram stop opens (none before).
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -183,8 +190,12 @@ back with a second *Change map*, since the previous place is not remembered.
 - The demo with continued text and animated tiles (pack format 15) runs well on the flash cartridge (author's report,
   2027-01-01), and so does the one with blinking and talking faces (pack format 16) and, on 2027-01-02, the one
   with compressed pictures (pack format 17). Only the demo was looked at, not the limits.
+- Background and text sounds have not been heard on a console yet.
+- Text that is shown at once (instant, or hurried with a button) is silent. Text sounds follow the player's sound volume and
+  share one voice, so a long recording is cut off by the next letter; the compiler warns from one second on.
 - Unfinished screenplay text is lost if the editor is closed. Map events have no screenplay view.
-- Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
+- Music is limited to 12 channels; recordings take about 1 MiB per minute. Sound effects are not resumed from
+  saves; background sounds begin from the start of the recording.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
   choice options always. The screenplay view has no stage.
 - The built-in font covers Western European languages; others need an imported font. Scripts that join letters or run from
@@ -202,7 +213,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 19 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 20 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -237,7 +248,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Compare the original specification with what is there, and choose from what is missing. The roadmap is done apart from
-   what is postponed.
+1. Listen to the background and text sounds on the flash cartridge.
+2. Still missing from the original specification: set paths for figures on maps, diagonal or free walking, IT and S3M import.
 
 Postponed: packaging (AUR), author guide.

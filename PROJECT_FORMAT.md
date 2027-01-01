@@ -119,6 +119,8 @@ The desktop editor keeps them in `~/.local/share/org.reverie.engine/library`, th
 - 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 - 11: asset kind `frame`; frame `picture` and `framePicture` in `ui`.
 - 12: commands `filter` and `weather`; `style` in `fade`; transitions `fade white`, `pixels`, `wipe`, `curtain`, `box`.
+- 20: commands `backgroundSound` and `stopBackgroundSound`; optional `textSound` in characters and `text.sound` in `project.json`,
+  both like `{ "sound": "blip", "volume": 60, "pitch": 100, "every": 2, "vary": 4 }`; optional `blend` (milliseconds) in sounds.
 - 19: `palettes` in `project.json`, a list of `{ "id": "cast", "name": "The cast", "colors": ["#f8d8b0"], "recolor": [] }`, and optional
   `palette` with such an id in pictures, sprites, sheets and tilesets. `recolor` is optional and replaces some of `colors`.
 - 18: optional `recolor` in pictures, sprites, sheets and tilesets, a list of `{ "from": "#f8d8b0", "to": "#b0d8f8" }`. `from` is

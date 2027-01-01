@@ -38,7 +38,7 @@ export interface Emitter {
   hiddenVar(name: string): number
   saveSlot(n: unknown): number
   counter(): number
-  ref(kind: 'character' | 'scene' | 'map' | 'variable' | 'picture' | 'music' | 'sound', id: unknown): number
+  ref(kind: 'character' | 'scene' | 'map' | 'variable' | 'picture' | 'music' | 'sound' | 'background', id: unknown): number
   expression(character: unknown, expression: unknown): number
   /** Names of all languages, the original first. */
   languages: string[]
@@ -87,6 +87,7 @@ const NONE = 0xffff
 const f = (key: string, label: string, kind: FieldKind, def: unknown, extra: Partial<Field> = {}): Field => ({ key, label, kind, default: def, ...extra })
 /** Ways to cover the screen and show it again; the order of FADE_* in rv_format.h. */
 const STYLES = ['plain', 'pixels', 'wipe', 'curtain', 'box'] as const
+const SIDES_OF = ['left', 'center', 'right'], panOf = (s: unknown) => ({ left: 16, center: 64, right: 112 })[s as string] ?? 64
 const styleOf = (s: unknown) => Math.max(0, STYLES.indexOf(s as (typeof STYLES)[number])) << 4
 const TRANSITIONS = ['cut', 'fade', 'fade white', 'pixels', 'wipe', 'curtain', 'box'] as const
 const transition = () => f('transition', 'Transition', 'enum', 'fade', { options: TRANSITIONS })
@@ -493,8 +494,15 @@ const DEFS: CommandDef[] = [
     fields: [f('volume', 'Volume (percent)', 'number', 50, { min: 0, max: 100 }), frames(30)],
     summary: (c) => `Music volume ${c.volume}%`, compile: (c, e) => e.op('MUSIC_VOLUME', c.volume, c.frames) },
   { type: 'playSound', label: 'Play sound', group: 'Audio',
-    fields: [f('sound', 'Sound', 'sound', ''), f('volume', 'Volume (percent)', 'number', 100, { min: 0, max: 100 }), f('side', 'Side', 'enum', 'center', { options: ['left', 'center', 'right'] })],
-    summary: (c) => `Sound ${c.sound || '?'}`, compile: (c, e) => e.op('SOUND', e.ref('sound', c.sound), c.volume, { left: 16, center: 64, right: 112 }[c.side as string] ?? 64) },
+    fields: [f('sound', 'Sound', 'sound', ''), f('volume', 'Volume (percent)', 'number', 100, { min: 0, max: 100 }), f('side', 'Side', 'enum', 'center', { options: SIDES_OF })],
+    summary: (c) => `Sound ${c.sound || '?'}`, compile: (c, e) => e.op('SOUND', e.ref('sound', c.sound), c.volume, panOf(c.side)) },
+  { type: 'backgroundSound', label: 'Background sound', group: 'Audio',
+    fields: [f('sound', 'Sound', 'sound', ''), f('layer', 'Layer', 'enum', '1', { options: ['1', '2'] }), f('volume', 'Volume (percent)', 'number', 60, { min: 0, max: 100 }), f('side', 'Side', 'enum', 'center', { options: SIDES_OF }), frames(60, 'Fade (frames)')],
+    summary: (c) => `Background sound ${c.sound || '?'}, layer ${c.layer}, ${c.volume}%`, compile: (c, e) => e.op('AMBIENT', c.layer === '2' ? 1 : 0, e.ref('background', c.sound), c.volume, panOf(c.side), c.frames) },
+  { type: 'stopBackgroundSound', label: 'Stop background sound', group: 'Audio',
+    fields: [f('layer', 'Layer', 'enum', 'both', { options: ['1', '2', 'both'] }), frames(60, 'Fade out (frames)')],
+    summary: (c) => `Stop the background sound${c.layer === 'both' ? 's' : ` of layer ${c.layer}`} (${c.frames})`,
+    compile(c, e) { for (const k of [0, 1]) if (c.layer === 'both' || c.layer === String(k + 1)) e.op('AMBIENT', k, NONE, 0, 64, c.frames) } },
   { type: 'saveGame', label: 'Save game', group: 'Saving',
     fields: [slot, f('saved', 'After saving', 'commands', []), f('failed', 'If saving failed', 'commands', [])],
     summary: (c) => `Save to slot ${c.slot}`,

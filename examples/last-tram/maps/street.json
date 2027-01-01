@@ -233,7 +233,7 @@
       "height": 1,
       "pages": [
         {
-          "id": "p0201",
+          "id": "p0204",
           "condition": null,
           "sheet": null,
           "direction": "down",
@@ -244,7 +244,7 @@
           "speed": 1,
           "commands": [
             {
-              "id": "d0188",
+              "id": "d0191",
               "type": "changeTile",
               "map": "",
               "x": 16,
@@ -254,12 +254,12 @@
               "wall": "keep"
             },
             {
-              "id": "d0189",
+              "id": "d0192",
               "type": "wait",
               "frames": 5
             },
             {
-              "id": "d0190",
+              "id": "d0193",
               "type": "changeTile",
               "map": "",
               "x": 16,
@@ -269,12 +269,12 @@
               "wall": "keep"
             },
             {
-              "id": "d0191",
+              "id": "d0194",
               "type": "wait",
               "frames": 9
             },
             {
-              "id": "d0192",
+              "id": "d0195",
               "type": "changeTile",
               "map": "",
               "x": 16,
@@ -284,12 +284,12 @@
               "wall": "keep"
             },
             {
-              "id": "d0193",
+              "id": "d0196",
               "type": "wait",
               "frames": 4
             },
             {
-              "id": "d0194",
+              "id": "d0197",
               "type": "changeTile",
               "map": "",
               "x": 16,
@@ -299,19 +299,19 @@
               "wall": "keep"
             },
             {
-              "id": "d0195",
+              "id": "d0198",
               "type": "wait",
               "frames": 90
             },
             {
-              "id": "d0200",
+              "id": "d0203",
               "type": "random",
               "branches": [
                 {
                   "weight": 2,
                   "commands": [
                     {
-                      "id": "d0196",
+                      "id": "d0199",
                       "type": "wait",
                       "frames": 70
                     }
@@ -321,7 +321,7 @@
                   "weight": 1,
                   "commands": [
                     {
-                      "id": "d0197",
+                      "id": "d0200",
                       "type": "changeTile",
                       "map": "",
                       "x": 16,
@@ -331,12 +331,12 @@
                       "wall": "keep"
                     },
                     {
-                      "id": "d0198",
+                      "id": "d0201",
                       "type": "wait",
                       "frames": 40
                     },
                     {
-                      "id": "d0199",
+                      "id": "d0202",
                       "type": "changeTile",
                       "map": "",
                       "x": 16,
@@ -369,7 +369,16 @@
       "frames": 40
     },
     {
-      "id": "d0090",
+      "id": "d0087",
+      "type": "backgroundSound",
+      "sound": "wind",
+      "layer": "1",
+      "volume": 70,
+      "side": "center",
+      "frames": 60
+    },
+    {
+      "id": "d0091",
       "type": "if",
       "condition": {
         "op": "not",
@@ -381,19 +390,19 @@
       },
       "then": [
         {
-          "id": "d0087",
+          "id": "d0088",
           "type": "setVariable",
           "variable": "saw_street",
           "operation": "set",
           "value": 1
         },
         {
-          "id": "d0088",
+          "id": "d0089",
           "type": "wait",
           "frames": 30
         },
         {
-          "id": "d0089",
+          "id": "d0090",
           "type": "narration",
           "text": "Outside. The cold feels like someone else's.",
           "append": false,

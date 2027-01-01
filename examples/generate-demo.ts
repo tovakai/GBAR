@@ -259,7 +259,7 @@ street.objects = [
   obj('bench', 'Bench', 10, 5, [page({ commands: [tell('Somebody has carved two names here. Snow covers one of them.')] })], 2, 1),
   obj('edge', 'Edge of the platform', 0, 6, [page({ condition: not(v('saw_rails')), trigger: 'enter', commands: [set('saw_rails'), tell('The rails are singing. Something is close.')] })], 24, 1),
 ]
-street.onEnter = [c('weather', { kind: 'snow', amount: 'light' }), c('playMusic', { music: 'stop', frames: 40 }), cond(not(v('saw_street')), [set('saw_street'), c('wait', { frames: 30 }), tell('Outside. The cold feels like someone else\'s.')])]
+street.onEnter = [c('weather', { kind: 'snow', amount: 'light' }), c('playMusic', { music: 'stop', frames: 40 }), c('backgroundSound', { sound: 'wind', volume: 70, frames: 60 }), cond(not(v('saw_street')), [set('saw_street'), c('wait', { frames: 30 }), tell('Outside. The cold feels like someone else\'s.')])]
 
 // ---------------------------------------------------------------- scenes
 const scenes = [
@@ -312,11 +312,11 @@ const scenes = [
   ] },
   { id: 'ending_tram', name: 'Ending: Line Zero', commands: [
     say('ake', 'Mind the step.'), c('hideBox'), c('characterFlicker', { character: 'ake', frames: 50 }), c('wait', { frames: 50 }), c('hideCharacter'), c('glitch', { strength: 'light', frames: 50 }), c('wait', { frames: 60 }), c('playSound', { sound: 'bell' }), c('shake', { strength: 1, frames: 90 }), c('wait', { frames: 90 }), c('background', { picture: 'empty_street' }),
-    tell('In the morning there were no tracks in the snow, and no one to look for them.'), c('stopMusic', { frames: 60 }), c('fade', { frames: 60 }), set('been_here'), tell('{color accent}ENDING 1 – Line Zero'), c('endGame'),
+    tell('In the morning there were no tracks in the snow, and no one to look for them.'), c('stopMusic', { frames: 60 }), c('stopBackgroundSound', { frames: 60 }), c('fade', { frames: 60 }), set('been_here'), tell('{color accent}ENDING 1 – Line Zero'), c('endGame'),
   ] },
   { id: 'ending_morning', name: 'Ending: Five Past Seven', commands: [
     say('ake', 'Hm. Two passengers in this one.{pause 30} Then you already trav–{cut 30}elled.', 'smile'), c('fade', { color: 'white', frames: 60 }), c('hideCharacter'), c('background', { picture: 'empty_street', transition: 'cut' }), c('wait', { frames: 30 }), c('fade', { direction: 'in', color: 'white', frames: 60 }),
-    tell('Footprints. Two pairs, leading away from the stop.'), tell('Upstairs a clock begins to strike seven.'), c('stopMusic', { frames: 60 }), c('fade', { frames: 60 }), set('been_here'), tell('{color accent}ENDING 2 – Five Past Seven'), c('endGame'),
+    tell('Footprints. Two pairs, leading away from the stop.'), tell('Upstairs a clock begins to strike seven.'), c('stopMusic', { frames: 60 }), c('stopBackgroundSound', { frames: 60 }), c('fade', { frames: 60 }), set('been_here'), tell('{color accent}ENDING 2 – Five Past Seven'), c('endGame'),
   ] },
 ]
 
@@ -334,8 +334,8 @@ const project: Project = {
     { ...flag('been_here', 'Has finished the game before'), persistent: true },
   ],
   characters: [
-    { id: 'mira', name: 'Mira', displayName: 'Mira', color: '#f09080', expressions: ['neutral', 'worried', 'smile'].map((e) => face('mira', e)) },
-    { id: 'ake', name: 'Åke', displayName: 'Åke', color: '#80b0f0', expressions: ['neutral', 'smile'].map((e) => face('ake', e)) },
+    { id: 'mira', name: 'Mira', displayName: 'Mira', color: '#f09080', expressions: ['neutral', 'worried', 'smile'].map((e) => face('mira', e)), textSound: { sound: 'letter', volume: 45, pitch: 130, every: 2, vary: 5 } },
+    { id: 'ake', name: 'Åke', displayName: 'Åke', color: '#80b0f0', expressions: ['neutral', 'smile'].map((e) => face('ake', e)), textSound: { sound: 'letter', volume: 55, pitch: 70, every: 3, vary: 3 } },
   ],
   tests: [
     { id: 'photograph', name: 'Talking to Mira with the photograph', place: { kind: 'scene', id: 'mira_talk' }, values: { kept_photo: 1 }, emptySaves: false },
@@ -349,7 +349,7 @@ const project: Project = {
     { id: 'tiles', name: 'Demo tiles', file: 'assets/tiles.png', kind: 'tileset', animations: [
       { blocks: [T.clock!, T.clock_left!, T.clock!, T.clock_right!], frames: 15, width: 1, height: 1 }, { blocks: [T.window!, T.window_2!, T.window!, T.window_3!], frames: 34, width: 1, height: 1 }] },
     ...Object.entries(MUSIC).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.xm`, kind: 'music' as const, loop: true, volume: 80 })),
-    ...Object.entries(SOUNDS).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.wav`, kind: 'sound' as const, volume: 80 })),
+    ...Object.entries(SOUNDS).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.wav`, kind: 'sound' as const, volume: 80, ...(id === 'wind' && { blend: 500 }) })),
   ],
 }
 const swedish = project.languages[0]!

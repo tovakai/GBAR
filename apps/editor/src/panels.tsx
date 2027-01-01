@@ -8,6 +8,7 @@ import { Check, Num, Pick, Row, Text } from './fields.tsx'
 import { TemplateForm } from './pieces.tsx'
 import { UsedIn, UseList, useUses } from './uses.tsx'
 import { Face as FaceView, Layers } from './faces.tsx'
+import { TextSoundFields } from './audio.tsx'
 import { BackupList } from './backups.tsx'
 import { buildGame, edit, errorsOf, findAsset, goTo, guard, notify, play, playSetup, readAsset, reloadAsset, select, set, setAssetFile, takenNames, useProject, useStore } from './store.ts'
 
@@ -48,6 +49,7 @@ export function CharactersTab() {
       <Row label="Name in the editor"><Text value={c.name} onChange={(v) => edit((d) => { d.characters[i]!.name = v }, `char.${c.id}`)} /></Row>
       <Row label="Name shown in the game"><Text value={c.displayName} onChange={(v) => edit((d) => { d.characters[i]!.displayName = v }, `char.${c.id}.dn`)} /></Row>
       <Row label="Name colour"><input type="color" value={c.color} onChange={(e) => { const v = e.target.value; edit((d) => { d.characters[i]!.color = v }, `char.${c.id}.col`) }} /></Row>
+      <TextSoundFields key={c.id} name="Text sound" value={c.textSound} change={(fn, k) => edit((d) => { const x = d.characters[i]!, at = { ...(x.textSound && { sound: x.textSound }) }; fn(at); if (at.sound) x.textSound = at.sound; else delete x.textSound }, k && `char.${c.id}.ts.${k}`)} />
       <h3>Expressions</h3>
       <div className="cards">{c.expressions.map((x, k) => <div className="card" key={x.id}>
         {x.layers?.length ? <div className="thumb"><FaceView x={x} max={110} /></div> : <Thumb asset={findAsset(p, x.asset)} />}

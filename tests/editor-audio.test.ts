@@ -29,15 +29,26 @@ test('audio in the editor', { skip: present ? false : 'Chromium not installed', 
     })
     for (let i = 0; ; i++) { try { await p.goto(`http://127.0.0.1:${port}`); break } catch (e) { if (i > 200) throw e; await new Promise((r) => setTimeout(r, 100)) } }
     await p.click('button:text-is("tram")'); await p.click('role=tab[name=/^Audio/]')
-    assert.equal(await p.locator('.side li').count(), 6)
+    assert.equal(await p.locator('.side li').count(), 8)
     await p.click('.side li:has-text("Five past three")'); await p.locator('[data-testid=audio-info]', { hasText: 'XM song, 6 of 12 channels' }).waitFor()
     const loud = () => p.waitForFunction(() => (window as any).played.filter((x: number[]) => x[2]! > 0.05).length > 20)
     await p.click('text=▶ Listen'); await loud(); await p.screenshot({ path: join(repo, 'build/audio.png') }); await p.click('text=■ Stop')
     const joins = await p.evaluate(() => { const l = (window as any).played as number[][]; return l.slice(1).map((x, i) => Math.abs(x[0]! - l[i]![0]! - l[i]![1]!)) })
     assert.ok(joins.filter((x) => x > 1e-4).length <= joins.length * 0.1, `${joins.filter((x) => x > 1e-4).length} of ${joins.length} buffers do not join`)
+    // Background sounds go on, and the seam can be blended; characters and the narration get a sound for their text.
+    const saved = async (f: string) => JSON.parse(await readFile(join(dir, 'tram', f), 'utf8')), fresh = () => p.evaluate(() => { (window as any).played = [] })
+    await p.click('.side li:has-text("Switch")'); await fresh(); await p.click('text=▶ As background sound'); await p.waitForFunction(() => { const l = (window as any).played as number[][]; return l.length > 120 && l.slice(-30).some((x) => x[2]! > 0.05) }); await p.click('text=■ Stop')
+    await p.getByLabel('Blend (milliseconds)').fill('20'); await p.getByLabel('Blend (milliseconds)').blur()
+    await p.click('role=tab[name=/^Characters/]'); await p.click('.side li:has-text("Mira")'); assert.equal(await p.getByLabel('Text sound', { exact: true }).inputValue(), 'letter')
+    await p.getByLabel('Text sound', { exact: true }).selectOption('switch'); await p.getByLabel('Pitch (percent, 200 = an octave higher)').fill('150'); await p.getByLabel('Pitch (percent, 200 = an octave higher)').blur(); await fresh(); await p.click('text=▶ Listen'); await loud(); await p.screenshot({ path: join(repo, 'build/text-sound.png') })
+    await p.click('.side li:has-text("Åke")'); await p.getByLabel('Text sound', { exact: true }).selectOption(''); assert.equal(await p.getByLabel('Volume (percent)').count(), 0)
+    await p.click('role=tab[name=/^Interface/]'); await p.getByLabel('Text sound of the narration').selectOption('letter'); await p.getByLabel('Letters from one sound to the next').fill('4'); await p.getByLabel('Letters from one sound to the next').blur(); await p.screenshot({ path: join(repo, 'build/narration-sound.png') })
+    await p.waitForTimeout(1000); const who = (await Promise.all(['mira', 'ake'].map((c) => saved(`characters/${c}.json`)))) as { textSound?: object }[]
+    assert.deepEqual(who.map((c) => c.textSound), [{ sound: 'switch', volume: 45, pitch: 150, every: 2, vary: 5 }, undefined]); assert.deepEqual((await saved('project.json')).text.sound, { sound: 'letter', volume: 60, pitch: 100, every: 4, vary: 4 }); assert.equal((await saved('assets.json')).find((a: { id: string }) => a.id === 'switch').blend, 20)
+    await p.click('role=tab[name=/^Audio/]')
     // Sounds end by themselves; imports are recognised and written; unsupported files explain themselves.
     await p.click('.side li:has-text("Switch")'); await p.click('text=▶ Listen'); await p.locator('text=▶ Listen').waitFor({ timeout: 9000 })
-    await p.setInputFiles('input[type=file]', [join(demoDir, 'assets/stop.xm'), join(demoDir, 'assets/bell.wav')]); await p.locator('.side li').nth(7).waitFor()
+    await p.setInputFiles('input[type=file]', [join(demoDir, 'assets/stop.xm'), join(demoDir, 'assets/bell.wav')]); await p.locator('.side li').nth(9).waitFor()
     await writeFile(join(dir, 'made.rvsong'), writeSong(perform(parseModule(await readFile(join(demoDir, 'assets/stop.xm'))))))
     await p.setInputFiles('input[type=file]', join(dir, 'made.rvsong')); await p.locator('[data-testid=audio-info]', { hasText: 'Reverie song, 6 of 12 channels' }).waitFor()
     await p.evaluate(() => { (window as any).played = [] }); await p.click('text=▶ Listen'); await loud(); await p.click('text=■ Stop')

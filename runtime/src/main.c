@@ -42,6 +42,7 @@ void game_init(void) {
     rv_debug.max_ops = 0;
     rv_debug.vars = vars;
     keys = keys_new = 0;
+    audio_init();
     rng = 0x2F6E2B1;
     if (hdr->magic != RV_MAGIC || hdr->version != RV_FORMAT_VERSION || hdr->n_vars > MAX_VARS
         || hdr->n_persist > MAX_PERSIST || hdr->n_gallery > 64 || hdr->save_slots < 1 || hdr->save_slots > 6) {

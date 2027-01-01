@@ -17,7 +17,7 @@ export const OPS = {
   LAYER: 'hb', VISIBLE: 'bb', TILE: 'hbhh', CAMERA: 'bhhhb', INTERACT: 'b', SKIP_ENTER: '',
   CAPTION: 'hbb', MENU_AT: 'bb', LANGUAGE: '', HAS_LANGUAGE: '',
   PREF: 'b', SET_PREF: 'b', MENU_TURN: 'bb', SEEN: 'b', BROWSE: '', FILTER: 'bbbhh', WEATHER: 'bb', WAVE: 'bbbbh', CYCLE: 'b',
-  FLICKER: 'bbbbh', BLACKOUT: 'bh', BLINK: 'hhbh', SLIDE: 'bbhh', GLITCH: 'bbbh', PREPARE: 'hb',
+  FLICKER: 'bbbbh', BLACKOUT: 'bh', BLINK: 'hhbh', SLIDE: 'bbhh', GLITCH: 'bbbh', PREPARE: 'hb', AMBIENT: 'bhbbh',
 } as const
 export type OpName = keyof typeof OPS
 const NAMES = Object.keys(OPS) as OpName[]

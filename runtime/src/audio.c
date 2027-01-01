@@ -1,4 +1,5 @@
-/* Software mixer: 12 music voices and 3 sound effects, 18157 Hz, 8-bit stereo.
+/* Software mixer: 12 music voices, 3 sound effects, 2 layers of background sound
+ * (4 voices, so that both can change into others), 1 for text; 18157 Hz, 8-bit stereo.
  *
  * Music arrives as a stream of voice changes per tick that the compiler worked
  * out from the tracker file, so all effects of all formats cost nothing here.
@@ -8,7 +9,10 @@
 
 #define MUSIC_VOICES 12
 #define SOUND_VOICES 3
-#define VOICES (MUSIC_VOICES + SOUND_VOICES)
+#define AMBIENT_VOICES 4
+#define FIRST_AMBIENT (MUSIC_VOICES + SOUND_VOICES)
+#define TEXT_VOICE (FIRST_AMBIENT + AMBIENT_VOICES)
+#define VOICES (TEXT_VOICE + 1)
 #define AHEAD 2
 #define FRAC 14
 
@@ -156,25 +160,88 @@ static void fade_step(void) {
 }
 
 /* --- Sound effects --------------------------------------------------------- */
+static void pan_set(Voice *v, u32 a, u8 pan) { /* a 0..64, pan 0..128 */
+    v->l = pan > 64 ? a * (128 - pan) >> 6 : a;
+    v->r = pan < 64 ? a * pan >> 6 : a;
+}
+static void sound_start(Voice *v, const RvSound *s, u32 a, u8 pan) {
+    voice_start(v, s->sample, 0);
+    v->step = (u32)s->step << (FRAC - 12);
+    pan_set(v, a, pan);
+}
 void audio_sound(u16 id, u8 vol, u8 pan) {
     if (id >= hdr->n_sounds) { rv_debug.error = ERR_BAD_REF; return; }
     const RvSound *s = (const RvSound *)at(hdr->o_sounds) + id;
     Voice *v = &voice[MUSIC_VOICES];
-    for (u32 i = MUSIC_VOICES; i < VOICES; i++) { /* a free voice, else the oldest */
+    for (u32 i = MUSIC_VOICES; i < FIRST_AMBIENT; i++) { /* a free voice, else the oldest */
         if (!voice[i].p) { v = &voice[i]; break; }
         if (voice[i].born < v->born) v = &voice[i];
     }
+    sound_start(v, s, s->volume * vol / 100, pan);
+}
+
+/* --- Background sounds ------------------------------------------------------ */
+/* Each layer has one sound; those it had before fade out on voices of their own. */
+enum { LAYERS = 2, LEAVING = LAYERS };
+static struct { u16 id; u8 layer, pan; s32 vol, from, target; u16 t, n; } amb[AMBIENT_VOICES]; /* vol 0..256 */
+
+static void ambient_fade(u32 i, s32 target, u16 frames) {
+    amb[i].from = amb[i].vol; amb[i].target = target; amb[i].t = 0; amb[i].n = frames;
+    if (frames) return;
+    amb[i].vol = target;
+    if (amb[i].layer == LEAVING) voice[FIRST_AMBIENT + i].p = NULL;
+}
+/* A sound that the layer has already goes on, so every map can name its own. */
+void audio_ambient(u8 layer, u16 id, u8 vol, u8 pan, u16 fade) {
+    if (id != RV_NONE16 && id >= hdr->n_ambient) { rv_debug.error = ERR_BAD_REF; return; }
+    const RvSound *s = (const RvSound *)at(hdr->o_ambient) + id;
+    u32 to = 0, least = 0xFFFF;
+    for (u32 i = 0; i < AMBIENT_VOICES; i++) {
+        Voice *v = &voice[FIRST_AMBIENT + i];
+        if (!v->p || amb[i].layer != layer) continue;
+        if (id == amb[i].id) { amb[i].pan = pan; pan_set(v, s->volume, pan); ambient_fade(i, vol * 256 / 100, fade); return; }
+        amb[i].layer = LEAVING;
+        ambient_fade(i, 0, fade);
+    }
+    if (id == RV_NONE16) return;
+    for (u32 i = 0; i < AMBIENT_VOICES; i++) { /* a free voice, else the quietest of those that leave */
+        u32 k = !voice[FIRST_AMBIENT + i].p ? 0 : amb[i].layer == LEAVING ? 1 + (u32)amb[i].vol : 0xFFFF;
+        if (k < least) { least = k; to = i; }
+    }
+    sound_start(&voice[FIRST_AMBIENT + to], s, s->volume, pan);
+    amb[to].id = id; amb[to].layer = layer; amb[to].pan = pan; amb[to].vol = 0;
+    ambient_fade(to, vol * 256 / 100, fade);
+}
+static void ambient_step(void) {
+    for (u32 i = 0; i < AMBIENT_VOICES; i++) {
+        if (amb[i].t >= amb[i].n) continue;
+        amb[i].t++;
+        amb[i].vol = amb[i].from + (amb[i].target - amb[i].from) * amb[i].t / amb[i].n;
+        if (amb[i].t == amb[i].n && amb[i].layer == LEAVING) voice[FIRST_AMBIENT + i].p = NULL;
+    }
+}
+
+/* --- Text ------------------------------------------------------------------- */
+#define LETTER_GAP 3 /* frames between two sounds at least; more would be a buzz */
+static u32 letter_at, letter_seed;
+/* A letter has appeared. `quiet` counts those since the last sound. */
+void audio_letter(u16 speaker, u8 *quiet) {
+    const RvVoice *s = (const RvVoice *)at(hdr->o_voices) + (speaker < hdr->n_speakers ? speaker : hdr->n_speakers);
+    if (*quiet < 0xFF) ++*quiet;
+    if (s->sample == RV_NONE16 || *quiet < s->every || rv_debug.frame - letter_at < LETTER_GAP) return;
+    *quiet = 0; letter_at = rv_debug.frame;
+    letter_seed = letter_seed * 1103515245u + 12345u; /* its own, so that the game's luck stays the same */
+    Voice *v = &voice[TEXT_VOICE];
     voice_start(v, s->sample, 0);
-    v->step = (u32)s->step << (FRAC - 12);
-    u32 a = s->volume * vol / 100; /* 0..64, pan 0..128 */
-    v->l = pan > 64 ? a * (128 - pan) >> 6 : a;
-    v->r = pan < 64 ? a * pan >> 6 : a;
+    v->step = ((u32)s->step * (256u - s->vary + (letter_seed >> 16) % (2u * s->vary + 1)) >> 8) << (FRAC - 12);
+    v->l = v->r = s->volume;
 }
 
 /* --- Frame ------------------------------------------------------------------ */
 static void mix_frame(void) {
     hw_fill(acc, 0, sizeof acc);
     fade_step();
+    ambient_step();
     for (u32 at_ = 0; at_ < AUDIO_FRAME;) {
         u32 n = AUDIO_FRAME - at_;
         if (song.p) {
@@ -185,7 +252,10 @@ static void mix_frame(void) {
         }
         at_ += n;
     }
-    for (u32 i = MUSIC_VOICES; i < VOICES; i++) if (voice[i].p) voice_mix(&voice[i], acc, AUDIO_FRAME, 64 * pref[PREF_SOUND]);
+    for (u32 i = MUSIC_VOICES; i < VOICES; i++) {
+        u32 k = i - FIRST_AMBIENT; /* beyond the end for the others */
+        if (voice[i].p) voice_mix(&voice[i], acc, AUDIO_FRAME, (k < AMBIENT_VOICES ? amb[k].vol : 256) * pref[PREF_SOUND] >> 2);
+    }
     u32 slot = audio_mixed % AUDIO_FRAMES;
     mix_out(audio_ring[0] + slot * AUDIO_FRAME, audio_ring[1] + slot * AUDIO_FRAME, acc);
     /* If the interrupt that rewinds the DMA is late, it plays on into a copy. */
@@ -193,7 +263,14 @@ static void mix_frame(void) {
     audio_mixed++;
 }
 
+/* Sound begins with the second update. The first one starts anywhere in a frame and has all the loading to do; if it crossed
+ * into the next frame, every sound would come a frame late for the music. The ring is silent until then, and counting that
+ * as mixed leaves exactly one block for each update. */
+static u8 begun;
+void audio_init(void) { begun = 0; }
 void audio_update(void) {
+    if (!begun) { begun = 1; return; }
+    if (begun == 1) { begun = 2; audio_mixed = hw_audio_frame() + AHEAD; }
     u32 now = hw_audio_frame();
     if ((s32)(audio_mixed - now) < 1) audio_mixed = now + 1; /* fell behind */
     while (audio_mixed - now <= AHEAD) mix_frame();
@@ -203,6 +280,8 @@ void audio_reset(void) {
     for (u32 i = 0; i < VOICES; i++) voice[i].p = NULL;
     music_halt();
     song.switching = 0; song.vol = song.target = 256; song.t = song.n = 0;
+    for (u32 i = 0; i < AMBIENT_VOICES; i++) { amb[i].layer = LEAVING; amb[i].t = amb[i].n = 0; }
+    letter_seed = 1; letter_at = rv_debug.frame - LETTER_GAP;
 }
 
 void audio_save(void) {
@@ -216,4 +295,23 @@ void audio_load(void) {
     u32 vol = sv_get();
     song_start(id);
     if (id != RV_NONE16) song.vol = song.target = vol > 256 ? 256 : vol;
+}
+
+/* Last in a saved game: older ones read as zeros, which means no background sound. */
+void audio_ambient_save(void) {
+    for (u32 k = 0; k < LAYERS; k++) {
+        u32 key = 0, how = 0;
+        for (u32 i = 0; i < AMBIENT_VOICES; i++)
+            if (voice[FIRST_AMBIENT + i].p && amb[i].layer == k) { key = key_of(KEY_AMBIENT, amb[i].id); how = (u32)amb[i].target | (u32)amb[i].pan << 16; }
+        sv_put(key); sv_put(how);
+    }
+}
+void audio_ambient_load(void) {
+    for (u32 k = 0; k < LAYERS; k++) {
+        u16 id = key_find(KEY_AMBIENT, sv_get());
+        u32 how = sv_get(), vol = how & 0xFFFF;
+        if (id == RV_NONE16) continue;
+        audio_ambient((u8)k, id, 100, how >> 16 & 0xFF, 0);
+        for (u32 i = 0; i < AMBIENT_VOICES; i++) if (amb[i].layer == k) amb[i].vol = amb[i].target = vol > 256 ? 256 : vol;
+    }
 }

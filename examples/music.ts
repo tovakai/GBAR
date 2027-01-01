@@ -45,4 +45,6 @@ export const SOUNDS: Record<string, { name: string; data: Uint8Array }> = {
   switch: { name: 'Switch', data: encodeWav(wave(1300, (i) => noise() * 0.7 * Math.exp(-i / 60) + Math.sin(i / 2.4) * 0.5 * Math.exp(-i / 140)), RATE) },
   power: { name: 'Power returns', data: encodeWav(wave(17000, (i) => { const up = Math.min(1, i / 9000); return Math.sin(i * 0.02 + Math.min(i, 9000) ** 2 * 1e-6) * 0.6 * up * Math.exp(-Math.max(0, i - 9000) / 2600) + (i < 500 ? noise() * 0.5 * Math.exp(-i / 90) : 0) }), RATE) },
   bell: { name: 'Tram bell', data: encodeWav(wave(16000, (i) => [0, 5200].reduce((s, at) => (i < at ? s : s + (Math.sin((i - at) * 0.62) * 0.4 + Math.sin((i - at) * 0.93) * 0.25 + Math.sin((i - at) * 1.48) * 0.15) * Math.exp(-(i - at) / 2100)), 0)), RATE) },
+  wind: { name: 'Wind', data: encodeWav((() => { let a = 0, b = 0; return wave(36000, (i) => { a += (noise() - a) * 0.09; b += (a - b) * 0.12; return b * (4.2 + 1.9 * Math.sin((i / 36000) * 2 * TAU) + 0.9 * Math.sin((i / 36000) * 5 * TAU + 1)) }) })(), 8000) },
+  letter: { name: 'Letter', data: encodeWav(wave(700, (i) => (Math.sin(i * 0.17) * 0.7 + Math.sin(i * 0.34) * 0.2) * Math.min(1, i / 30) * Math.exp(-i / 190)), RATE) },
 }

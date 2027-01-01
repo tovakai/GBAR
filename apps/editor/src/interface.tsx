@@ -4,6 +4,7 @@ import { useMemo, useState, type PointerEvent } from 'react'
 import { MAX_ACTORS, menuSize, newTitle, stagePicture, stageProject, textArea, titlePicture, titleProject, type Button, type Command, type Project, type ProjectMeta, type Side, type Stage, convertFrame, encodePng, frameTemplate, slug, newGallery, titleRows, type SettingsMenu } from '@reverie/core'
 import { useFace, useImage } from './art.ts'
 import { Check, Num, Pick, Row, Text } from './fields.tsx'
+import { TextSoundFields } from './audio.tsx'
 import { loadWasm } from './preview.tsx'
 import { useDrawing } from './stage.tsx'
 import { compileOther, edit, endMerge, guard, notify, play, setAssetFile, takenNames, useProject, useStore } from './store.ts'
@@ -72,6 +73,7 @@ export function InterfaceTab() {
         {art?.problems.map((m) => <p key={m} className="note">{m}</p>)}
         <p className="hint">24×24 pixels: three by three blocks of 8. Besides the colours below it can have four of its own. Import it under Assets.</p></>}
       <Row label="Frames per character (0 = instant)"><Num min={0} max={60} value={m.text.framesPerChar} onChange={(v) => change((x) => { x.text.framesPerChar = clamp(v, 0, 60) }, 'fpc')} /></Row>
+      <TextSoundFields name="Text sound of the narration" value={m.text.sound} change={(fn, k) => change((x) => fn(x.text), k && `text.${k}`)} />
       <h3>Colours</h3>
       {colour('box', 'Box')}{colour('text', 'Text')}{colour('shadow', 'Text shadow')}{colour('border', 'Border')}{colour('outline', 'Outline')}{colour('accent', 'Accent')}{colour('selection', 'Selected choice')}
       <h3>Reading</h3>

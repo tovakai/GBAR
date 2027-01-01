@@ -1,7 +1,9 @@
 /** Form controls shared by all inspectors, including the visual expression editor. */
-import { useRef, type ReactNode } from 'react'
-import { type Expr, type ExprOp, type Field, type Command, type Project } from '@reverie/core'
-import { endMerge, findMap, get, useProject } from './store.ts'
+import { useMemo, useRef, type ReactNode } from 'react'
+import { type Expr, type ExprOp, type Field, type Command, type GameMap, type Project } from '@reverie/core'
+import { toCanvas, useImage } from './art.ts'
+import { TilePicker } from './maps.tsx'
+import { endMerge, findAsset, findMap, get, useProject } from './store.ts'
 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => <label className="row"><span>{label}</span>{children}</label>
 export function Text({ value, onChange, ...rest }: { value: string; onChange(v: string): void; placeholder?: string; maxLength?: number; 'aria-label'?: string }) {
@@ -82,6 +84,12 @@ function LongText({ value, onChange, onNext }: { value: string; onChange(v: stri
     onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && onNext) { e.preventDefault(); onNext() } }} />
 }
 
+function TileField({ value, map, onChange }: { value: number; map: GameMap | undefined; onChange(v: number): void }) {
+  const p = useProject(), img = useImage(findAsset(p, map?.tileset)?.file), sheet = useMemo(() => (img ? toCanvas(img) : null), [img])
+  if (!img || !sheet) return <span className="hint">{map ? 'This map has no tileset.' : 'Choose the map first.'}</span>
+  return <div><button type="button" className={value < 0 ? 'on' : ''} onClick={() => onChange(-1)}>Empty</button><TilePicker sheet={sheet} cols={Math.floor(img.width / 16)} rows={Math.floor(img.height / 16)} tile={value} onPick={onChange} /></div>
+}
+
 /** Renders the control for a registry field. Structural kinds are drawn by the event list. */
 export function FieldInput({ field, command, onChange, onNext }: { field: Field; command: Command; onChange(v: unknown): void; onNext?(): void }) {
   const p = useProject(), v = command[field.key]
@@ -97,7 +105,8 @@ export function FieldInput({ field, command, onChange, onNext }: { field: Field;
     case 'music': case 'sound': return <Pick value={v as string} none={none} options={p.assets.filter((a) => a.kind === field.kind)} onChange={onChange} />
     case 'picture': return <Pick value={v as string} none={none} options={p.assets.filter((a) => a.kind === 'picture')} onChange={onChange} />
     case 'scene': return <Pick value={v as string} options={p.scenes} onChange={onChange} />
-    case 'map': return <Pick value={v as string} options={p.maps} onChange={onChange} />
+    case 'tile': return <TileField value={Number(v)} map={findMap(p, (command.map as string) || (get().tab === 'maps' ? get().sel.map : undefined))} onChange={onChange} />
+    case 'map': return <Pick value={v as string} none={field.optional ? (get().tab === 'maps' ? '– this map –' : '– choose –') : undefined} options={p.maps} onChange={onChange} />
     case 'variable': return <Pick value={v as string} options={p.variables} onChange={onChange} />
     case 'object': {
       const s = get(), here = s.tab === 'maps' ? findMap(p, s.sel.map) : undefined

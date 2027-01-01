@@ -1,7 +1,7 @@
 /** What is on screen at one command of a scene, worked out without playing, and which
  *  command is responsible for each part of it. The scene composer draws the result with
  *  the real runtime and edits the responsible commands. */
-import { COMMANDS, POSITIONS, childLists } from './commands.ts'
+import { COMMANDS, POSITIONS, childLists, walkCommands } from './commands.ts'
 import { emptyProject, type Command, type Project } from './model.ts'
 import type { CompileResult } from './compiler.ts'
 import { KEY, Simulator, commandAt } from './sim.ts'
@@ -21,7 +21,8 @@ export interface Stage {
   choice: Command | null
   /** Faded out, which the composer ignores so that there is something to see. */
   dark: boolean
-  /** Earlier commands whose branches leave different things on screen; the first was assumed. */
+  /** Earlier commands whose branches leave different things on screen, or labels that are jumped to;
+   *  the first way was assumed. */
   unsure: Ref[]
   /** Characters that found no free slot. */
   tooMany: string[]
@@ -39,6 +40,8 @@ interface Ends { next: Stage[]; broke: Stage[]; returned: Stage[] }
 export function stageAt(p: Project, scene: string, target?: string): Stage {
   const root = p.scenes.find((s) => s.id === scene)?.commands ?? []
   let found: Stage | null = null
+  const jumps = new Set<string>()
+  walkCommands(root, (c) => { if (c.type === 'jump') jumps.add(String(c.name)) })
   const holds = (list: Command[]): boolean => !!target && list.some((c) => c.id === target || childLists(c).some((k) => holds(k.commands)))
   const merge = (all: Stage[], at: Ref): Stage | null => {
     const first = all[0]; if (!first) return null
@@ -75,6 +78,8 @@ export function stageAt(p: Project, scene: string, target?: string): Stage {
       }
       case 'hideCharacter': if (!c.character) s.slots.fill(null); else if (a) s.slots[i] = null; break
       case 'expression': if (a) { a.expression = c.expression as string; a.look = at } break
+      case 'characterLayer': if (a) { a.layer = Number(c.layer); a.enter = at } break
+      case 'label': if (jumps.has(String(c.name))) s.unsure.push(at); break
       case 'moveCharacter': if (a) { [a.x, a.y] = placeOf(c); a.place = at } break
     }
   }
@@ -92,7 +97,7 @@ export function stageAt(p: Project, scene: string, target?: string): Stage {
       let after: Stage[] | null = null
       if (c.type === 'break') { ends.broke.push(s); after = [] }
       else if (c.type === 'return') { ends.returned.push(s); after = [] }
-      else if (c.type === 'gotoScene' || c.type === 'endGame') after = []
+      else if (c.type === 'gotoScene' || c.type === 'endGame' || c.type === 'jump') after = []
       else if (c.type === 'callScene') {
         const callee = p.scenes.find((x) => x.id === c.scene)
         if (callee && calls.length < 4 && !calls.includes(callee.id) && callee.id !== scene) { const e = run(callee.commands, clone(s), callee.id, [...calls, callee.id]); after = [...e.next, ...e.returned] }

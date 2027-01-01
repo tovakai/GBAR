@@ -14,6 +14,7 @@ export const OPS = {
   WALK: 'bbbb', FACE: 'bb', TELEPORT: 'bhh', END_GAME: '',
   SAVE: 'b', HAS_SAVE: 'b', RESTORE: 'b',
   MUSIC: 'hh', MUSIC_VOLUME: 'bh', SOUND: 'hbb',
+  LAYER: 'hb', VISIBLE: 'bb', TILE: 'hbhh', CAMERA: 'bhhhb', INTERACT: 'b', SKIP_ENTER: '',
 } as const
 export type OpName = keyof typeof OPS
 const NAMES = Object.keys(OPS) as OpName[]

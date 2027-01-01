@@ -1,4 +1,4 @@
-# Project format, version 3
+# Project format, version 4
 
 A project is a folder of JSON, PNG, XM, MOD and WAV files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
@@ -51,6 +51,8 @@ are variations: cells replaced while their condition holds, later ones on top.
 - 1: first version.
 - 2: `saves.slots` and `menuScene` in `project.json`, optional `persistent` on variables, `story-graph.json`.
 - 3: asset kinds `music` (`loop`, `volume`) and `sound` (`volume`).
+- 4: commands `label`, `jump`, `characterLayer`, `showObject`, `runObject`, `changeTile`, `panCamera`, `followCamera`;
+  optional `hidePlayer` on `changeMap`.
 
 `project.json` stores `version`. Older projects are upgraded in memory by `migrations` in `project-io.ts` and written
 back on the next save. Newer versions are refused. Any change to stored data needs a version step.

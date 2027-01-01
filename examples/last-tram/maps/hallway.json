@@ -65,7 +65,8 @@
               "x": 11,
               "y": 3,
               "direction": "down",
-              "transition": "fade"
+              "transition": "fade",
+              "hidePlayer": false
             }
           ]
         }
@@ -386,7 +387,8 @@
               "x": 4,
               "y": 4,
               "direction": "down",
-              "transition": "fade"
+              "transition": "fade",
+              "hidePlayer": false
             }
           ]
         }

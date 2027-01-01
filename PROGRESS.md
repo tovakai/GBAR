@@ -33,6 +33,10 @@ unchanged; typed in Chromium. Unfinished text is marked, kept while the editor i
 nudged, added, moved, hidden and given expressions, and backgrounds chosen. Its picture is identical to the running
 game at all 13 comparable lines of the demo and 211 lines of random scenes. Used in Chromium by a test.
 
+**Map commands (milestone 3).** Show or hide object, Run object events, Change tile (with walls), Move camera, Camera
+follows, Change layer, Label and Jump, Change map without the player. All replayed in mGBA with identical pictures; the
+results are kept in saves. A save made with the previous version loads (tried once by hand with the demo).
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -42,8 +46,8 @@ and the demo "The Last Tram" (three maps, two characters, puzzle, changing room,
 Node editor, UI designer, effects beyond fade, flash
 and shake, localisation, backups, templates. The editor shows no controls for these.
 
-Commands from the specification still missing: change character layer, jump to event, change
-collision, replace tile, change map without the player, pan camera, follow character, trigger interaction, show/hide object. Several can be approximated with flags plus object states or map variations.
+Every command in the specification now exists. *Change map* without the player hides the player; the author moves
+back with a second *Change map*, since the previous place is not remembered. Parallel events are missing.
 
 ## Known issues
 
@@ -52,9 +56,12 @@ collision, replace tile, change map without the player, pan camera, follow chara
 - Music is limited to 12 channels; recordings take about 1 MiB per minute. Sounds are not resumed from saves.
 - The stage does not draw maps, does not know what was on screen before the scene began, and shows conditional
   choice options always. The screenplay view has no stage.
-- A scene that returns to a map stops with “Missing resource reference” when played alone with *Play scene*.
+- *Play scene* starts on the first map that leads to the scene, beside the object that runs it. Another place cannot be chosen.
+- *Show or hide object*, *Change tile* and camera changes last until the map is left. Use object states and map
+  variations for lasting changes.
+- In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 3 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 4 on their next save; older copies of the editor then refuse to open them.
 - The desktop window has not been checked by eye, only by the smoke test.
 - Sprites per scanline are not analysed (HARDWARE.md).
 - A fifth simultaneous character is shown as a mistake on the stage and is a runtime error, but not a build error.
@@ -71,5 +78,6 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Remaining commands (list above), test presets and execution history.
+1. Test presets and execution history.
 2. Test the demo, including saving and sound, on a flash cartridge.
+3. Node editor for logic; localisation; UI designer.

@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 3
+#define RV_FORMAT_VERSION 4
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -101,6 +101,7 @@ typedef struct {
     u32 o_collision; /* u8[w*h] */
     u32 o_objects;   /* RvObject[n] */
     u32 o_patches;   /* RvPatch[n] */
+    u32 o_tile_ids;  /* u16[n_meta]: number of each block in the tileset image */
 } RvMap;
 
 typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;
@@ -167,6 +168,12 @@ enum {
     OP_MUSIC,        /* u16 song (NONE = stop), u16 fade frames */
     OP_MUSIC_VOLUME, /* u8 percent, u16 frames */
     OP_SOUND,        /* u16 sound, u8 volume percent, u8 pan 0..128 */
+    OP_LAYER,        /* u16 character, u8 layer */
+    OP_VISIBLE,      /* u8 object, u8 visible */
+    OP_TILE,         /* u16 map, u8 layer (3 = collision), u16 cell, u16 block or 0/1; NONE = empty */
+    OP_CAMERA,       /* u8 object to follow or 0xFF, s16 x, s16 y (pixels, centre), u16 frames, u8 wait */
+    OP_INTERACT,     /* u8 object: runs its active page like a call */
+    OP_SKIP_ENTER,   /* the map just loaded does not run its arrival events */
     OP_COUNT
 };
 enum { SAY_APPEND = 1, SAY_NO_WAIT = 2 };

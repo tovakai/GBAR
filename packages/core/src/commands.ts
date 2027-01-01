@@ -1,17 +1,19 @@
 /** Command registry. A command is defined once, here: its form fields drive the
  *  editor and reference checking, and `compile` lowers it to IR. Adding a command
  *  that uses existing opcodes needs no change to the editor or the compiler. */
-import { DIRECTIONS, type Command, type Direction, type Expr } from './model.ts'
+import { DIRECTIONS, LAYERS, type LayerName, type Command, type Direction, type Expr } from './model.ts'
 import type { Label, OpName } from './ir.ts'
 
 export type FieldKind =
   | 'text' | 'longtext' | 'number' | 'bool' | 'enum' | 'character' | 'expression' | 'picture' | 'scene' | 'map'
-  | 'variable' | 'expr' | 'condition' | 'object' | 'music' | 'sound' | 'commands' | 'options' | 'cases' | 'branches'
+  | 'variable' | 'expr' | 'condition' | 'object' | 'tile' | 'music' | 'sound' | 'commands' | 'options' | 'cases' | 'branches'
 export interface Field {
   key: string; label: string; kind: FieldKind; default: unknown
   options?: readonly string[]; min?: number; max?: number; optional?: boolean
   /** The command changes this variable without reading it. */
   writes?: boolean
+  /** Names a map or scene without leading there. */
+  passive?: boolean
   /** Hide the field unless this returns true. */
   when?: (c: Command) => boolean
 }
@@ -34,6 +36,11 @@ export interface Emitter {
   dialogue(text: unknown, append: boolean): number
   line(text: unknown): number
   object(id: unknown): number
+  /** Declares or jumps to a named place in the same script. */
+  mark(name: unknown): void
+  jump(name: unknown): void
+  /** Changes a map cell; `map` empty means the map this script belongs to. */
+  cell(map: unknown, x: number, y: number, layer: LayerName | 'collision', value: number): void
   spawnCheck(map: unknown, x: number, y: number): void
   error(message: string): void
   warn(message: string): void
@@ -156,6 +163,9 @@ const DEFS: CommandDef[] = [
     fields: [f('character', 'Character', 'character', ''), f('expression', 'Expression', 'expression', '')],
     summary: (c) => `${c.character || '?'} looks ${c.expression}`,
     compile: (c, e) => e.op('EXPRESSION', e.ref('character', c.character), e.expression(c.character, c.expression)) },
+  { type: 'characterLayer', label: 'Change layer', group: 'Scene',
+    fields: [f('character', 'Character', 'character', ''), f('layer', 'Layer (0 = front)', 'number', 0, { min: 0, max: 3 })],
+    summary: (c) => `${c.character || '?'} to layer ${c.layer}`, compile: (c, e) => e.op('LAYER', e.ref('character', c.character), c.layer) },
   { type: 'moveCharacter', label: 'Move character', group: 'Scene',
     fields: [f('character', 'Character', 'character', ''), ...position, frames(30), f('wait', 'Wait until done', 'bool', true)],
     summary: (c) => `Move ${c.character || '?'} to ${c.position}`,
@@ -237,6 +247,8 @@ const DEFS: CommandDef[] = [
     } },
   { type: 'break', label: 'Break', group: 'Logic', fields: [], summary: () => 'Break out of loop',
     compile(_, e) { const l = e.breakTarget(); if (l) e.op('JMP', l); else e.error('Break is not inside a Repeat') } },
+  { type: 'label', label: 'Label', group: 'Logic', fields: [f('name', 'Name', 'text', 'here')], summary: (c) => c.name || '?', compile: (c, e) => e.mark(c.name) },
+  { type: 'jump', label: 'Jump to label', group: 'Logic', fields: [f('name', 'Label (in the same scene or event)', 'text', 'here')], summary: (c) => `Jump to ${c.name || '?'}`, compile: (c, e) => e.jump(c.name) },
   { type: 'callScene', label: 'Call scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Call ${c.scene || '?'}`, compile: (c, e) => e.op('CALL', e.ref('scene', c.scene)) },
   { type: 'gotoScene', label: 'Go to scene', group: 'Logic', fields: [f('scene', 'Scene', 'scene', '')], summary: (c) => `Go to ${c.scene || '?'}`, compile: (c, e) => e.op('GOTO', e.ref('scene', c.scene)) },
   { type: 'return', label: 'Return', group: 'Logic', fields: [], summary: () => 'Return', compile: (_, e) => e.op('RET') },
@@ -245,13 +257,14 @@ const DEFS: CommandDef[] = [
 
   { type: 'changeMap', label: 'Change map', group: 'Exploration',
     fields: [f('map', 'Map', 'map', ''), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 }),
-      f('direction', 'Facing', 'enum', 'keep', { options: ['keep', ...DIRECTIONS] }), f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] })],
-    summary: (c) => `Go to map ${c.map || '?'} (${c.x}, ${c.y})`,
+      f('direction', 'Facing', 'enum', 'keep', { options: ['keep', ...DIRECTIONS] }), f('transition', 'Transition', 'enum', 'fade', { options: ['cut', 'fade'] }), f('hidePlayer', 'Without the player', 'bool', false)],
+    summary: (c) => `Go to map ${c.map || '?'} (${c.x}, ${c.y})${c.hidePlayer ? ', player hidden' : ''}`,
     compile(c, e) {
       const m = e.ref('map', c.map)
       e.spawnCheck(c.map, c.x, c.y)
       if (c.transition === 'fade') { e.op('HIDE_BOX'); e.op('FADE', 0, 0, 12) }
       e.op('MAP', m, c.x, c.y, c.direction === 'keep' ? 255 : dirIndex(c.direction))
+      if (c.hidePlayer) e.op('VISIBLE', 0, 0)
       if (c.transition === 'fade') { e.op('WAIT', 3); e.op('FADE', 1, 0, 12) }
     } },
   { type: 'enterExploration', label: 'Enter exploration mode', group: 'Exploration',
@@ -273,6 +286,29 @@ const DEFS: CommandDef[] = [
   { type: 'teleport', label: 'Teleport', group: 'Exploration',
     fields: [f('object', 'Who', 'object', 'player'), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 })],
     summary: (c) => `${c.object} jumps to (${c.x}, ${c.y})`, compile: (c, e) => e.op('TELEPORT', e.object(c.object), c.x, c.y) },
+  { type: 'showObject', label: 'Show or hide object', group: 'Exploration',
+    fields: [f('object', 'Who', 'object', 'self'), f('visible', 'Visible', 'bool', false)],
+    summary: (c) => `${c.visible ? 'Show' : 'Hide'} ${c.object}`, compile: (c, e) => e.op('VISIBLE', e.object(c.object), c.visible ? 1 : 0) },
+  { type: 'runObject', label: 'Run object events', group: 'Exploration',
+    fields: [f('object', 'Object', 'object', '')],
+    summary: (c) => `Run the events of ${c.object || '?'}`,
+    compile(c, e) { if (c.object === 'player') e.error('The player has no events to run'); e.op('INTERACT', e.object(c.object)) } },
+  { type: 'changeTile', label: 'Change tile', group: 'Exploration',
+    fields: [f('map', 'Map', 'map', '', { optional: true, passive: true }), f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 }),
+      f('layer', 'Layer', 'enum', 'ground', { options: [...LAYERS, 'none'] }), f('tile', 'New tile', 'tile', -1, { when: (c) => c.layer !== 'none' }),
+      f('wall', 'Wall', 'enum', 'keep', { options: ['keep', 'solid', 'free'] })],
+    summary: (c) => `${c.map ? `${c.map} ` : ''}(${c.x}, ${c.y})${c.layer === 'none' ? '' : ` ${c.layer}: ${c.tile < 0 ? 'empty' : `tile ${c.tile}`}`}${c.wall === 'keep' ? '' : `, ${c.wall}`}`,
+    compile(c, e) {
+      if (c.layer !== 'none') e.cell(c.map, c.x, c.y, c.layer, c.tile)
+      if (c.wall !== 'keep') e.cell(c.map, c.x, c.y, 'collision', c.wall === 'solid' ? 1 : 0)
+      if (c.layer === 'none' && c.wall === 'keep') e.warn('This command changes nothing')
+    } },
+  { type: 'panCamera', label: 'Move camera', group: 'Exploration',
+    fields: [f('x', 'X (cell)', 'number', 0, { min: 0, max: 511 }), f('y', 'Y (cell)', 'number', 0, { min: 0, max: 511 }), frames(60), f('wait', 'Wait until done', 'bool', true)],
+    summary: (c) => `Camera to (${c.x}, ${c.y}) in ${c.frames}`, compile: (c, e) => e.op('CAMERA', 255, c.x * 16 + 8, c.y * 16 + 8, c.frames, c.wait ? 1 : 0) },
+  { type: 'followCamera', label: 'Camera follows', group: 'Exploration',
+    fields: [f('object', 'Who', 'object', 'player'), frames(30), f('wait', 'Wait until there', 'bool', true)],
+    summary: (c) => `Camera follows ${c.object}`, compile: (c, e) => e.op('CAMERA', e.object(c.object), 0, 0, c.frames, c.wait ? 1 : 0) },
   { type: 'playMusic', label: 'Play music', group: 'Audio',
     fields: [f('music', 'Music', 'music', ''), f('frames', 'Fade out the old music (frames)', 'number', 30, { min: 0, max: 3600 })],
     summary: (c) => `Play ${c.music || '?'}`, compile: (c, e) => e.op('MUSIC', e.ref('music', c.music), c.frames) },
@@ -311,7 +347,7 @@ const DEFS: CommandDef[] = [
   { type: 'comment', label: 'Comment', group: 'Comment', fields: [f('text', 'Text', 'longtext', '')], summary: (c) => `// ${c.text}`, compile() {} },
 ]
 
-const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame'])
+const YIELDS = new Set(['say', 'narration', 'choice', 'wait', 'fade', 'background', 'changeMap', 'walk', 'moveCharacter', 'enterExploration', 'gotoScene', 'callScene', 'return', 'break', 'endGame', 'jump', 'runObject', 'panCamera', 'followCamera'])
 function yields(cmds: unknown): boolean {
   return ((cmds as Command[]) ?? []).some((c) => YIELDS.has(c.type) || childLists(c).some((l) => yields(l.commands)))
 }

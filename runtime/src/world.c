@@ -11,7 +11,7 @@ typedef struct {
     const RvPage *page;
     u8 dir, w, h, speed;
     u8 anim, moving, steps, walk_dir;
-    u8 slot, pal, idle, script_ctl;
+    u8 slot, pal, idle, hidden;
     u16 drawn;         /* sheet frame currently in VRAM, NONE = reload */
 } Actor;
 
@@ -26,9 +26,13 @@ static u8 vram_ready, enter_pending, menu_pressed;
 static s16 view_tx, view_ty;
 static u8 view_valid;
 static const RvSheet *pal_sheet[12];
+static EWRAM_BSS struct { u16 cell, value, block; u8 layer; } edits[MAX_EDITS];
+static u32 n_edits;
+/* What the camera looks at: an object, or a fixed point (obj = NONE). */
+static struct { u8 obj; s16 x, y, x0, y0; u16 t, n; } cam;
 static s8 leave_from; /* object whose region the player is standing in, -1 none */
 
-void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = 0; leave_from = -1; rv_debug.map = RV_NONE16; }
+void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = 0; leave_from = -1; n_edits = 0; cam.obj = 0; cam.n = 0; rv_debug.map = RV_NONE16; }
 
 static u32 cell_at(s32 x, s32 y) { return (u32)y * map->w + (u32)x; }
 static int inside(s32 x, s32 y) { return x >= 0 && y >= 0 && x < map->w && y < map->h; }
@@ -72,6 +76,10 @@ static void apply_patches(int force) {
             else solid[c[k].cell] = c[k].value;
         }
     }
+    for (u32 i = 0; i < n_edits; i++) { /* changes made by commands stay on top */
+        if (edits[i].layer < 3) layers[edits[i].layer][edits[i].cell] = edits[i].value;
+        else solid[edits[i].cell] = edits[i].value;
+    }
     view_valid = 0;
 }
 
@@ -82,7 +90,7 @@ static void refresh(int reset) {
     u32 slot = 0, pals = 0;
     for (u32 i = 0; i < n_act; i++) {
         Actor *a = &act[i];
-        if (!a->sheet) continue;
+        if (!a->sheet || a->hidden) continue;
         if (slot >= MAX_ACTORS) { rv_debug.error = ERR_NO_SLOT; a->sheet = NULL; continue; }
         if (a->slot != slot) { a->slot = slot; a->drawn = RV_NONE16; }
         slot++;
@@ -101,12 +109,18 @@ static void refresh(int reset) {
 
 /* --- Map loading ---------------------------------------------------------- */
 static void camera(void) {
-    s32 mw = map->w * 16, mh = map->h * 16;
-    s32 x = act[0].px + 8 - 120, y = act[0].py + 8 - 80;
+    s32 mw = map->w * 16, mh = map->h * 16, x = cam.x, y = cam.y;
+    if (cam.obj < n_act) { x = act[cam.obj].px + 8; y = act[cam.obj].py + 8; }
+    x -= 120; y -= 80;
     if (x > mw - 240) x = mw - 240;
     if (x < 0) x = mw < 240 ? (mw - 240) / 2 : 0;
     if (y > mh - 160) y = mh - 160;
     if (y < 0) y = mh < 160 ? (mh - 160) / 2 : 0;
+    if (cam.n) { /* ease in and out */
+        s32 u = ++cam.t * 256 / cam.n, e = (u * u * (768 - 2 * u)) >> 16;
+        if (cam.t >= cam.n) { cam.n = 0; e = 256; }
+        x = cam.x0 + (((x - cam.x0) * e) >> 8); y = cam.y0 + (((y - cam.y0) * e) >> 8);
+    }
     cam_x = x; cam_y = y;
 }
 
@@ -118,7 +132,7 @@ static void place(Actor *a, s32 x, s32 y) {
 static int region_at(s32 x, s32 y, u8 trigger) {
     for (u32 i = 1; i < n_act; i++) {
         const Actor *a = &act[i];
-        if (a->page && a->page->trigger == trigger && x >= a->cx && y >= a->cy && x < a->cx + a->w && y < a->cy + a->h) return (int)i;
+        if (a->page && !a->hidden && a->page->trigger == trigger && x >= a->cx && y >= a->cy && x < a->cx + a->w && y < a->cy + a->h) return (int)i;
     }
     return -1;
 }
@@ -140,11 +154,13 @@ void world_load(u16 id, u16 x, u16 y, u8 dir) {
         act[i].w = objs[i - 1].w; act[i].h = objs[i - 1].h;
     }
     enter_pending = 0;
+    n_edits = 0; cam.obj = 0; cam.n = 0;
     refresh(1);
     if (map->enter_script != RV_NONE16) enter_pending = 1;
     vars_dirty = 0;
     vram_ready = 0;
     leave_from = region_at(x, y, TRIG_LEAVE);
+    camera(); /* a camera movement may start from here in this very frame */
     world_show();
 }
 
@@ -201,7 +217,7 @@ static int blocked(u32 self, s32 x, s32 y) {
     for (u32 i = 0; i < n_act; i++) {
         if (i == self) continue;
         const Actor *a = &act[i];
-        if (i && !(a->page && (a->page->flags & PAGE_SOLID))) continue;
+        if (i && (a->hidden || !a->page || !(a->page->flags & PAGE_SOLID))) continue;
         if (x >= a->cx && y >= a->cy && x < a->cx + a->w && y < a->cy + a->h) return 1;
     }
     return 0;
@@ -278,7 +294,7 @@ static void player_input(void) {
 
 static void wander(u32 i) {
     Actor *a = &act[i];
-    if (a->moving || !a->page || a->page->move != MOVE_WANDER) return;
+    if (a->moving || a->hidden || !a->page || a->page->move != MOVE_WANDER) return;
     if (a->idle) { a->idle--; return; }
     u32 r = rng_next();
     a->idle = 40 + (r >> 8 & 63);
@@ -296,6 +312,7 @@ void world_walk(u8 o, u8 dir, u8 cells) {
     act[o].steps = cells;
 }
 int world_walking(void) {
+    if (video_mode != MODE_EXPLORE) return 0; /* nobody moves while the map is away */
     for (u32 i = 0; i < n_act; i++) if (act[i].steps || act[i].moving) return 1;
     return 0;
 }
@@ -309,6 +326,39 @@ void world_face(u8 o, u8 dir) {
     act[o].dir = dir & 3;
 }
 void world_teleport(u8 o, u16 x, u16 y) { if (o < n_act) place(&act[o], x, y); }
+
+void world_visible(u8 o, u8 visible) {
+    if (o >= n_act) return;
+    act[o].hidden = !visible;
+    vars_dirty = 1; /* sprite slots are handed out again */
+}
+
+/* Lasts until the map is loaded again. The compiler keeps the number of cells in bounds. */
+void world_tile(u16 m, u8 layer, u16 cell, u16 block) {
+    if (!map || rv_debug.map != m || cell >= (u32)map->w * map->h || layer > 3) return;
+    u32 v = layer == 3 ? block != 0 : 0;
+    if (layer < 3 && block != RV_NONE16) {
+        const u16 *ids = at(map->o_tile_ids);
+        for (u32 i = 0; i < map->n_meta; i++) if (ids[i] == block) { v = i; break; }
+    }
+    u32 i = 0;
+    while (i < n_edits && (edits[i].cell != cell || edits[i].layer != layer)) i++;
+    if (i == MAX_EDITS) { rv_debug.error = ERR_NO_SLOT; return; }
+    if (i == n_edits) n_edits++;
+    edits[i].cell = cell; edits[i].layer = layer; edits[i].value = v; edits[i].block = block;
+    if (layer < 3) layers[layer][cell] = v; else solid[cell] = v;
+    view_valid = 0;
+}
+
+void world_camera(u8 obj, s16 x, s16 y, u16 frames) {
+    cam.obj = obj; cam.x = x; cam.y = y;
+    cam.x0 = cam_x; cam.y0 = cam_y;
+    cam.t = 0; cam.n = frames;
+}
+int world_panning(void) { return cam.n && map && video_mode == MODE_EXPLORE; }
+
+u32 world_script(u8 o) { return o && o < n_act && act[o].page ? act[o].page->script : RV_NONE32; }
+void world_skip_enter(void) { enter_pending = 0; }
 
 void world_update(void) {
     if (!map) return;
@@ -361,7 +411,7 @@ void world_draw(void) {
     /* Lower OAM index draws in front: emit actors from bottom to top. */
     u8 order[MAX_ACTORS]; u32 n = 0;
     for (u32 i = 0; i < n_act; i++) {
-        if (!act[i].sheet || n >= MAX_ACTORS) continue;
+        if (!act[i].sheet || act[i].hidden || n >= MAX_ACTORS) continue;
         u32 k = n++;
         while (k && act[order[k - 1]].py < act[i].py) { order[k] = order[k - 1]; k--; }
         order[k] = i;
@@ -406,4 +456,33 @@ void world_load_state(u32 map_key) {
             act[i].dir = q >> 28 & 3;
         }
     }
+}
+
+/* Visibility, changed cells and the camera. A camera movement is stored as finished. */
+void world_save_extra(void) {
+    if (!map) return;
+    u32 n = 0;
+    for (u32 i = 1; i < n_act; i++) n += act[i].hidden;
+    sv_put(act[0].hidden | (cam.obj == 0xFF ? 2u : 0) | n << 8 | n_edits << 16);
+    sv_put(cam.obj && cam.obj < n_act ? objs[cam.obj - 1].key : 0);
+    sv_put((u16)cam.x | (u32)(u16)cam.y << 16);
+    for (u32 i = 1; i < n_act; i++) if (act[i].hidden) sv_put(objs[i - 1].key);
+    for (u32 i = 0; i < n_edits; i++) { sv_put(edits[i].cell | (u32)edits[i].layer << 16 | (u32)map->w << 18); sv_put(edits[i].block); }
+}
+static u32 object_by_key(u32 key) {
+    for (u32 i = 1; key && i < n_act; i++) if (objs[i - 1].key == key) return i;
+    return 0;
+}
+void world_load_extra(void) {
+    if (!map) return;
+    u32 f = sv_get(), follow = sv_get(), xy = sv_get();
+    act[0].hidden = f & 1;
+    cam.obj = f & 2 ? 0xFF : object_by_key(follow);
+    cam.x = (s16)xy; cam.y = (s16)(xy >> 16);
+    for (u32 n = f >> 8 & 0xFF; n; n--) { u32 i = object_by_key(sv_get()); if (i) act[i].hidden = 1; }
+    for (u32 n = f >> 16; n; n--) {
+        u32 c = sv_get(), block = sv_get(), w = c >> 18, x = (c & 0xFFFF) % (w ? w : 1), y = (c & 0xFFFF) / (w ? w : 1);
+        if (x < map->w && y < map->h) world_tile(rv_debug.map, c >> 16 & 3, y * map->w + x, block); /* the map may have been resized */
+    }
+    refresh(0);
 }

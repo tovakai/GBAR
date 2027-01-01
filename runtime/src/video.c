@@ -96,6 +96,11 @@ void chars_expression(u16 id, u16 sprite) {
     if (i >= 0) char_art(i, sprite);
 }
 
+void chars_layer(u16 id, u8 layer) {
+    int i = char_find(id);
+    if (i >= 0) chars[i].layer = layer;
+}
+
 void chars_move(u16 id, s16 x, s16 y, u16 frames) {
     int i = char_find(id);
     if (i < 0) return;

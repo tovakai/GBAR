@@ -166,7 +166,8 @@
       "x": 6,
       "y": 6,
       "direction": "up",
-      "transition": "fade"
+      "transition": "fade",
+      "hidePlayer": false
     }
   ]
 }

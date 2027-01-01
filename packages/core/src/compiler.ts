@@ -29,7 +29,7 @@ export interface CompileOptions { readAsset(file: string): Promise<Uint8Array>; 
   cache?: Map<string, unknown> }
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
-export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, variables: 2048, persistent: 120, romBytes: 32 * 1024 * 1024 }
 
 class Writer {
   buf = new Uint8Array(1 << 16); len = 0
@@ -45,6 +45,29 @@ class Writer {
   patch32(at: number, v: number) { for (let k = 0; k < 4; k++) this.buf[at + k] = (v >>> (8 * k)) & 255 }
   colors(p: number[]) { const at = this.align(); for (let i = 0; i < Math.ceil(p.length / 16) * 16; i++) this.u16(p[i] ?? 0); return at }
   blob(b: Uint8Array) { const at = this.align(); this.bytes(b); this.align(); return at }
+}
+
+const WAITS = new Set<string>(['WAIT', 'SAY', 'CHOICE_SHOW', 'FADE', 'MOVE', 'WALK', 'CAMERA', 'CALL', 'INTERACT', 'SHOW'])
+/** A map from which the game gets to this scene, and a free cell next to what runs it. */
+export function mapBefore(p: Project, scene: string): { map: string; x: number; y: number } | null {
+  const leads = (list: Command[], seen: Set<string>): boolean => {
+    let hit = false
+    walkCommands(list, (c) => {
+      if (hit || (c.type !== 'callScene' && c.type !== 'gotoScene')) return
+      const id = String(c.scene); if (id === scene) { hit = true; return }
+      if (seen.has(id)) return
+      seen.add(id); hit = leads(p.scenes.find((s) => s.id === id)?.commands ?? [], seen)
+    })
+    return hit
+  }
+  const near = (m: GameMap, x: number, y: number) => {
+    const free = (a: number, b: number) => m.collision[b]?.[a] === 0 && !m.objects.some((o) => a >= o.x && b >= o.y && a < o.x + o.width && b < o.y + o.height)
+    for (let d = 1; d < Math.max(m.width, m.height); d++) for (const [a, b] of [[x, y + d], [x - d, y], [x + d, y], [x, y - d]] as const) if (free(a, b)) return { map: m.id, x: a, y: b }
+    return { map: m.id, x, y }
+  }
+  for (const m of p.maps) for (const o of m.objects) if (o.pages.some((g) => leads(g.commands, new Set()))) return near(m, o.x, o.y)
+  const m = p.maps.find((k) => leads(k.onEnter, new Set()))
+  return m ? near(m, m.width >> 1, m.height >> 1) : p.meta.menuScene === scene && p.maps[0] ? near(p.maps[0], p.maps[0].width >> 1, p.maps[0].height >> 1) : null
 }
 
 export async function compile(p: Project, opt: CompileOptions): Promise<CompileResult> {
@@ -98,9 +121,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   const code = new Code()
   const sceneRefs = new Set<string>(), mapRefs = new Set<string>()
   let currentMap: GameMap | null = null, currentObject = -1
+  /** Cells that commands change, per map, and the blocks they need. */
+  const edited = new Map<string, { cells: Set<string>; blocks: Set<number> }>()
 
   function lower(commands: Command[], tail: 'END' | 'RET'): IrItem[] {
-    const ir: IrItem[] = [], breaks: Label[] = []
+    const ir: IrItem[] = [], breaks: Label[] = [], marks = new Map<string, { label: Label; at: number }>(), jumps: { name: string; label: Label; at: Location }[] = []
     let source: string | undefined, textEnd: { x: number; line: number } | null = null
     let nextEnd = null as { x: number; line: number } | null
     const base = at
@@ -109,7 +134,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (op === 'SAVE') saves = true
         // A save can resume behind calls and saves, and at text interrupted by the START
         // menu. Command ids keep the place when the scene is edited.
-        const behind = op === 'SAVE' || op === 'CALL', before = !!p.meta.menuScene && (op === 'SAY' || op === 'CHOICE_BEGIN')
+        const behind = op === 'SAVE' || op === 'CALL' || op === 'INTERACT', before = !!p.meta.menuScene && (op === 'SAY' || op === 'CHOICE_BEGIN')
         const l: Label = { offset: -1 }
         if (before) ir.push({ label: l })
         ir.push({ op, args, source })
@@ -170,6 +195,27 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (i < 0) { report('error', `Unknown map object "${id}"`); return 0 }
         return i + 1
       },
+      mark(name) {
+        const n = String(name ?? '').trim()
+        if (!n) { report('error', 'The label has no name'); return }
+        if (marks.has(n)) { report('error', `There are two labels called "${n}" here`); return }
+        const label = { offset: -1 }; ir.push({ label }); marks.set(n, { label, at: ir.length })
+      },
+      jump(name) {
+        const n = String(name ?? '').trim(), back = marks.get(n), label = { offset: -1 }
+        if (back && !ir.slice(back.at).some((i) => 'op' in i && WAITS.has(i.op))) report('warning', 'This jump goes back without ever waiting for time or input; the game will appear frozen while it repeats')
+        jumps.push({ name: n, label, at: { ...at } }); ir.push({ op: 'JMP', args: [label], source })
+      },
+      cell(id, x, y, layer, value) {
+        const m = id ? p.maps[maps.get(String(id)) ?? -1] : currentMap
+        if (!m) { report('error', id ? `Unknown map "${id}"` : 'Choose the map this tile belongs to'); return }
+        if (x >= m.width || y >= m.height) { report('error', `Position (${x}, ${y}) is outside map ${m.name}`); return }
+        const e = edited.get(m.id) ?? { cells: new Set<string>(), blocks: new Set<number>() }; edited.set(m.id, e)
+        e.cells.add(`${layer}/${x}/${y}`)
+        if (e.cells.size === LIMITS.mapEdits + 1) report('error', `Commands change more than ${LIMITS.mapEdits} different cells of ${m.name}. Use a map variation for large changes`)
+        if (layer !== 'collision' && value >= 0) e.blocks.add(value)
+        ir.push({ op: 'TILE', args: [maps.get(m.id)!, layer === 'collision' ? 3 : LAYERS.indexOf(layer), y * m.width + x, value < 0 ? NONE16 : value], source })
+      },
       spawnCheck(id, x, y) {
         const m = p.maps[maps.get(String(id)) ?? -1]
         if (!m) return
@@ -199,6 +245,11 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       }
     }
     run(commands)
+    for (const j of jumps) {
+      const m = marks.get(j.name)
+      if (!m) { report('error', `There is no label called "${j.name}" in this scene or event`, j.at); ir.push({ label: j.label }); continue }
+      for (const i of ir) if ('op' in i) i.args = i.args.map((a) => (a === j.label ? m.label : a))
+    }
     at = base
     ir.push({ op: tail, args: [] })
     return ir
@@ -283,12 +334,18 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   if (persistent.length > LIMITS.persistent) report('error', `${persistent.length} variables are kept between games; the limit is ${LIMITS.persistent}`)
   if (!Number.isInteger(slots) || slots < 1 || slots > 6) report('error', 'The number of save slots must be 1 to 6')
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
-  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length)) * 2), room: Math.floor((32768 - 2048) / (slots + 1) / 4) * 4 } : null
+  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - 2048) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
 
   // --- Start point
   let start = scenes.get(opt.startScene ?? p.meta.startScene)
   if (start === undefined) { report('error', `Start scene "${opt.startScene ?? p.meta.startScene}" does not exist`); start = 0 }
+  // A scene played alone that the game runs from a map needs that map to return to.
+  const from = opt.startScene !== undefined && opt.startScene !== p.meta.startScene ? mapBefore(p, opt.startScene) : null
+  if (from) {
+    const into = start; start = scriptOffsets.length
+    scriptOffsets.push(code.encode([{ op: 'MAP', args: [maps.get(from.map)!, from.x, from.y, 0] }, { op: 'SKIP_ENTER', args: [] }, { op: 'GOTO', args: [into] }]))
+  }
   if (opt.startMap) {
     start = scriptOffsets.length
     scriptOffsets.push(code.encode(lower([{ id: '', type: 'changeMap', map: opt.startMap.map, x: opt.startMap.x, y: opt.startMap.y, direction: 'down', transition: 'cut' }], 'RET')))
@@ -299,6 +356,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     const seenS = new Set<string>(), seenM = new Set<string>()
     const visit = (cmds: Command[]) => walkCommands(cmds, (c) => {
       for (const fd of COMMANDS.get(c.type)?.fields ?? []) {
+        if (fd.passive) continue
         if (fd.kind === 'scene') scene(String(c[fd.key]))
         if (fd.kind === 'map') map(String(c[fd.key]))
       }
@@ -427,7 +485,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
     for (const { map: m, pages, patches, enter } of compiledMaps) {
       at = { kind: 'map', id: m.id }
       if (useAsset('tileset', m.tileset) === NONE16) continue
-      const blocks = [...new Set([...LAYERS.flatMap((l) => m.layers[l].flat()), ...m.patches.flatMap((q) => q.cells.filter((c) => c.layer !== 'collision').map((c) => c.tile))])].filter((t) => t >= 0).sort((a, b) => a - b)
+      const blocks = [...new Set([...LAYERS.flatMap((l) => m.layers[l].flat()), ...m.patches.flatMap((q) => q.cells.filter((c) => c.layer !== 'collision').map((c) => c.tile)), ...(edited.get(m.id)?.blocks ?? [])])].filter((t) => t >= 0).sort((a, b) => a - b)
       const conv = await art(m.tileset, (img) => {
         const count = Math.floor(img.width / 16) * Math.floor(img.height / 16)
         if (blocks.some((b) => b >= count)) throw new Error(`the image has ${count} blocks but map ${m.name} uses block ${blocks.at(-1)}`)
@@ -452,9 +510,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         return a
       })
       const patchAt = w.align(); m.patches.forEach((q, i) => { w.u32(patches[i]!); w.u32(q.cells.length); w.u32(cellAt[i]!) })
+      const idsAt = w.align(); w.u16(NONE16); blocks.forEach((b) => w.u16(b))
       o.push(w.align())
       w.u16(m.width); w.u16(m.height); w.u16(conv.nTiles); w.u16(conv.meta.length); w.u8(Math.max(1, conv.palettes.length)); w.u8(0); w.u16(m.objects.length); w.u16(m.patches.length); w.u16(enter)
-      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt]) w.u32(v)
+      for (const v of [pal, tiles, metaAt, layersAt, collAt, objAt, patchAt, idsAt]) w.u32(v)
       mapReport.push({ map: m.id, tiles: conv.nTiles, palettes: conv.palettes.length, objects: m.objects.length, sprites: m.objects.filter((q) => q.pages.some((g) => g.sheet)).length + 1, ram: m.width * m.height * 7 })
     }
     offs.maps = table(o)
@@ -497,7 +556,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(3); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(4); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
@@ -522,7 +581,7 @@ const LOGO = '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce2010
 export function buildRom(runtime: Uint8Array, pack: Uint8Array, title: string, gameCode: string): Uint8Array {
   const dv = new DataView(runtime.buffer, runtime.byteOffset, runtime.byteLength)
   if (dv.getUint32(0xd0, true) !== 0x54525652) throw new Error('runtime.bin has no Reverie marker')
-  if (dv.getUint32(0xd4, true) !== 3) throw new Error('runtime.bin was built for a different data format')
+  if (dv.getUint32(0xd4, true) !== 4) throw new Error('runtime.bin was built for a different data format')
   const at = dv.getUint32(0xd8, true)
   const size = at + pack.length
   if (at < runtime.length) throw new Error('runtime.bin overlaps the data pack')

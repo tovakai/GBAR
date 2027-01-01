@@ -85,7 +85,8 @@
               "x": 16,
               "y": 2,
               "direction": "down",
-              "transition": "fade"
+              "transition": "fade",
+              "hidePlayer": false
             }
           ]
         }

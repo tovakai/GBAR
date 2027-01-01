@@ -24,6 +24,10 @@ export function createCommand(def: CommandDef): Command {
   if (def.type === 'choice') c.options = [{ text: 'Yes', condition: null, commands: [] }, { text: 'No', condition: null, commands: [] }]
   if (def.type === 'switch') c.cases = [{ value: 0, commands: [] }, { value: 1, commands: [] }]
   if (def.type === 'random') c.branches = [{ weight: 1, commands: [] }, { weight: 1, commands: [] }]
+  if (get().tab !== 'maps') { // scenes belong to no map
+    if (def.fields.some((f) => f.kind === 'object') && c.object === 'self') c.object = 'player'
+    if (def.type === 'changeTile') c.map = p.maps[0]?.id ?? ''
+  }
   for (const f of def.fields) {
     if (f.optional || c[f.key] !== '') continue
     if (f.kind === 'character') c[f.key] = p.characters[0]?.id ?? ''
@@ -160,7 +164,7 @@ function Inspector({ list, mutate, onNext }: { list: Command[]; mutate: Mutate; 
     {result?.diagnostics.filter((d) => d.at.command === c.id).map((d, i) => <p key={i} className={`note ${d.severity}`}>{d.message}</p>)}
     {def.fields.filter((f) => !f.when || f.when(c)).map((f) => STRUCTURAL.has(f.kind)
       ? f.kind !== 'commands' && <Branches key={f.key} field={f} value={(c[f.key] as any[]) ?? []} onChange={(v) => change(f.key, v)} />
-      : f.kind === 'condition' || f.kind === 'expr' ? <div className="stack" key={f.key}><span>{f.label}</span><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} /></div>
+      : f.kind === 'condition' || f.kind === 'expr' || f.kind === 'tile' ? <div className="stack" key={f.key}><span>{f.label}</span><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} /></div>
       : <Row key={f.key} label={f.label}><FieldInput field={f} command={c} onChange={(v) => change(f.key, v)} onNext={onNext} /></Row>)}
     {lay && <>
       <div className="pages" aria-label="Line breaks on screen">{lay.pages.map((pg, i) => <pre key={i}>{pg.join('\n') || ' '}</pre>)}</div>

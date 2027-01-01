@@ -156,7 +156,7 @@ function MapEditor({ m }: { m: GameMap }) {
 }
 type Change = (fn: (m: GameMap, p: Project) => void, merge?: string) => void
 
-function TilePicker({ sheet, cols, rows, tile, onPick }: { sheet: HTMLCanvasElement; cols: number; rows: number; tile: number; onPick(t: number): void }) {
+export function TilePicker({ sheet, cols, rows, tile, onPick }: { sheet: HTMLCanvasElement; cols: number; rows: number; tile: number; onPick(t: number): void }) {
   const ref = useRef<HTMLCanvasElement>(null), Z = 2
   useEffect(() => { const c = ref.current!, g = c.getContext('2d')!; c.width = cols * 16; c.height = rows * 16; g.drawImage(sheet, 0, 0); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect((tile % cols) * 16 + 1, Math.floor(tile / cols) * 16 + 1, 14, 14) }, [sheet, tile, cols, rows])
   return <div className="picker"><canvas data-testid="tiles" ref={ref} style={{ width: cols * 16 * Z }} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), s = r.width / cols; const x = Math.floor((e.clientX - r.left) / s), y = Math.floor((e.clientY - r.top) / s); if (x < cols && y < rows) onPick(y * cols + x) }} /></div>

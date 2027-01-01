@@ -37,6 +37,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   1(files) { files.set('story-graph.json', {}); Object.assign(files.get('project.json')!, { saves: { slots: 3 }, menuScene: null }) },
   // 3: music and sound assets; nothing existing changes
   2() {},
+  // 4: commands for labels, map objects, tiles and the camera; `hidePlayer` on changeMap is optional
+  3() {},
 }
 
 const SAFE_ID = /^[a-z0-9_]+$/

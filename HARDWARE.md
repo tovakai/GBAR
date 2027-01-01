@@ -44,6 +44,7 @@ The mixer works two frames ahead, so one long frame does not interrupt the sound
 | Music | 12 channels; MOD, XM or WAV | mixing time |
 | Map | 8192 cells, 1024 unique tiles, 15 palettes of 15 colours | EWRAM and VRAM budget |
 | Map objects | 64, of which 16 visible including the player | VRAM slots |
+| Cells changed by *Change tile* | 64 per map | memory, and room in saves |
 | Map variations | 32 | bit mask |
 | Choice options | 6 | canvas size |
 | Variables | 2048 | 8 KiB EWRAM |

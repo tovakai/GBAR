@@ -18,8 +18,7 @@ async function play(p: Project, scene: string, skipUnsure: boolean): Promise<num
   const sim = await Simulator.create(wasm, r.pack), seen = new Set<string>(); let compared = 0
   for (let steps = 0, quiet = 0; steps < 6000; steps++) {
     sim.step(quiet > 90 ? KEY.A : 0); if (quiet > 90) { sim.step(); quiet = 0 }
-    const d = sim.debug(); if (d.error === 6 && p.maps.length) break // the scene returns to a map, but was started without one
-    assert.equal(d.error, 0); if (!d.scriptActive && steps > 5) break
+    const d = sim.debug(); assert.equal(d.error, 0); if (!d.scriptActive && steps > 5) break
     const id = commandAt(r.sourceMap, d.pc), c = id ? own.get(id) : undefined
     if (!c || !['say', 'narration', 'choice'].includes(c.type)) { quiet = id && !c ? quiet + 1 : 0; continue }
     if (seen.has(id!)) { quiet++; continue }

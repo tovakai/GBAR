@@ -6,7 +6,7 @@
 #define CALLS 16
 #define OPS_PER_FRAME 2000
 
-enum { W_NONE, W_FRAMES, W_TEXT, W_CHOICE, W_FADE, W_MOVE, W_WALK, W_LOAD };
+enum { W_NONE, W_FRAMES, W_TEXT, W_CHOICE, W_FADE, W_MOVE, W_WALK, W_LOAD, W_PAN };
 
 static struct {
     u32 pc;
@@ -101,6 +101,7 @@ static int waiting(void) {
     case W_FADE: if (video_fading()) return 1; break;
     case W_MOVE: if (chars_moving()) return 1; break;
     case W_WALK: if (world_walking()) return 1; break;
+    case W_PAN: if (world_panning()) return 1; break;
     case W_LOAD: if (video_loading()) return 1; break;
     }
     t.wait = W_NONE;
@@ -227,6 +228,24 @@ void vm_update(void) {
         }
         case OP_FACE: { u8 o = code[t.pc++]; world_face(o, code[t.pc++]); break; }
         case OP_TELEPORT: { u8 o = code[t.pc++]; u16 x = rd16(pc); world_teleport(o, x, rd16(pc)); break; }
+        case OP_LAYER: { u16 ch = rd16(pc); chars_layer(ch, code[t.pc++] & 3); break; }
+        case OP_VISIBLE: { u8 o = code[t.pc++]; world_visible(o, code[t.pc++]); break; }
+        case OP_TILE: { u16 m = rd16(pc); u8 l = code[t.pc++]; u16 c = rd16(pc); world_tile(m, l, c, rd16(pc)); break; }
+        case OP_CAMERA: {
+            u8 o = code[t.pc++]; s16 x = rd16(pc), y = rd16(pc);
+            world_camera(o, x, y, rd16(pc));
+            if (code[t.pc++]) t.wait = W_PAN;
+            break;
+        }
+        case OP_INTERACT: {
+            u32 to = world_script(code[t.pc++]);
+            if (to == RV_NONE32) break;
+            if (t.depth >= CALLS) { fail(ERR_CALL_DEPTH); break; }
+            t.calls[t.depth++] = t.pc;
+            t.pc = to;
+            break;
+        }
+        case OP_SKIP_ENTER: world_skip_enter(); break;
         case OP_END_GAME: game_reset(); return;
         case OP_MUSIC: { u16 s = rd16(pc); audio_music(s, rd16(pc)); break; }
         case OP_MUSIC_VOLUME: { u8 v = code[t.pc++]; audio_volume(v, rd16(pc)); break; }

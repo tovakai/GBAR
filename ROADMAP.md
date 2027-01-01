@@ -16,7 +16,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 2. ~~Screenplay view~~ done for scenes; not for map objects
 3. ~~Scene composer~~ done for scenes; not over maps
 4. Node editor for logic, producing the same IR
-5. Remaining commands: replace tile, pan camera, show/hide object, jump, parallel events
+5. ~~Remaining commands~~ done, except parallel events
 6. Debugging: named test presets, execution history, visited branches, list of variable uses
 7. Localisation: string ids, CSV export and import
 

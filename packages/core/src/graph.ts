@@ -22,7 +22,7 @@ export function storyGraph(p: Project): StoryGraph {
       if (c.type === 'choice') node.choices++
       if (c.type === 'endGame') node.ends = true
       for (const f of def?.fields ?? []) {
-        if (f.kind !== 'scene' && f.kind !== 'map') continue
+        if (f.passive || (f.kind !== 'scene' && f.kind !== 'map')) continue
         const to = `${f.kind}/${c[f.key]}`
         if (!nodes.has(to)) continue // the compiler reports broken references
         const k = `${node.key} ${to}`, e = edges.get(k) ?? { from: node.key, to, links: [] }

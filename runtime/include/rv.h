@@ -11,6 +11,7 @@
 #define MAX_CHARS 4
 #define MAX_CHOICES 6
 #define MAX_PERSIST 120
+#define MAX_EDITS 64      /* cells changed by commands while a map is loaded */
 
 /* Fixed-address block at the start of IWRAM, read by test tools & the editor. */
 typedef struct {
@@ -96,6 +97,7 @@ void chars_reset(void);
 void chars_show(u16 ch, u16 sprite, s16 x, s16 y, u8 layer, u16 frames, s16 dx);
 void chars_hide(u16 ch);
 void chars_expression(u16 ch, u16 sprite);
+void chars_layer(u16 ch, u8 layer);
 void chars_move(u16 ch, s16 x, s16 y, u16 frames);
 int chars_moving(void);
 
@@ -110,6 +112,14 @@ void world_walk(u8 obj, u8 dir, u8 cells);
 int world_walking(void);
 void world_face(u8 obj, u8 dir);
 void world_teleport(u8 obj, u16 x, u16 y);
+void world_visible(u8 obj, u8 visible);
+void world_tile(u16 map, u8 layer, u16 cell, u16 block);
+void world_camera(u8 obj, s16 x, s16 y, u16 frames);
+int world_panning(void);
+u32 world_script(u8 obj); /* NONE32 if the object has nothing to run now */
+void world_skip_enter(void);
+void world_save_extra(void);
+void world_load_extra(void);
 int world_check(void);
 void world_save_ref(void);
 void world_save(void);

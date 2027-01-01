@@ -13,10 +13,10 @@ const time = (s: number) => (s < 10 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60
 
 async function load(f: File): Promise<{ data: Uint8Array; ext: string; seconds: number }> {
   const data = new Uint8Array(await f.arrayBuffer()), ext = f.name.split('.').pop()!.toLowerCase()
-  if (ext === 'mod' || ext === 'xm') return { data, ext, seconds: convertMusic(data, false, 100).seconds }
+  if (ext === 'mod' || ext === 'xm' || ext === 'rvsong') return { data, ext, seconds: convertMusic(data, false, 100).seconds }
   if (ext === 'wav') try { return { data, ext, seconds: convertSound(data).seconds } } catch { /* an unusual WAV: let the browser try */ }
   if (['it', 's3m'].includes(ext)) convertMusic(data, false, 100) // explains what to do
-  const c = new OfflineAudioContext(1, 1, 44100), b = await c.decodeAudioData(data.slice().buffer).catch(() => { throw new Error(`${f.name} is not a sound this computer can read. MOD, XM and WAV always work`) })
+  const c = new OfflineAudioContext(1, 1, 44100), b = await c.decodeAudioData(data.slice().buffer).catch(() => { throw new Error(`${f.name} is not a sound this computer can read. MOD, XM, WAV and rvsong files always work`) })
   const mono = new Float32Array(b.length); for (let k = 0; k < b.numberOfChannels; k++) b.getChannelData(k).forEach((v, i) => { mono[i]! += v / b.numberOfChannels })
   return { data: encodeWav(mono, b.sampleRate), ext: 'wav', seconds: b.duration }
 }
@@ -73,7 +73,7 @@ export function AudioTab() {
   const wav = a?.file.endsWith('.wav')
   return <div className="cols" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]) }}>
     <SideList title="Audio" items={list} selected={a?.id} onSelect={(x) => select({ asset: x })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)} extra={<button type="button" onClick={() => input.current!.click()}>Import…</button>} />
-    <input ref={input} type="file" accept=".mod,.xm,.it,.s3m,audio/*" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
+    <input ref={input} type="file" accept=".mod,.xm,.rvsong,.it,.s3m,audio/*" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
     {a ? <main className="form" key={a.id}>
       <div className="toolbar"><Listen a={a} /></div>
       {info && <p data-testid="audio-info" className={info.bad ? 'note error' : 'hint'}>{info.text}</p>}{info?.notes.map((n) => <p key={n} className="note warning">{n}</p>)}
@@ -81,6 +81,6 @@ export function AudioTab() {
       <Row label="Volume (percent)"><Num min={0} max={100} value={a.volume} onChange={(v) => change((x) => { x.volume = Math.max(0, Math.min(100, v)) }, 'volume')} /></Row>
       {a.kind === 'music' && <Row label="Start over at the end"><Check value={a.loop} onChange={(v) => change((x) => { x.loop = v })} /></Row>}
       <p className="hint">{a.kind === 'music' ? wav ? 'Recordings take about 1 MiB per minute. Tracker songs are much smaller.' : 'All music is brought to the same loudness; lower the volume here if a song should be quieter.' : 'Up to three sounds play at once; a fourth replaces the oldest.'} Start it with the command {a.kind === 'music' ? 'Play music' : 'Play sound'}.</p>
-    </main> : <main className="blank"><p>Drop music (MOD, XM) or recordings (WAV, and other formats this computer can play) here, or press Import. ▶ Listen plays them as the console will.</p></main>}
+    </main> : <main className="blank"><p>Drop music (MOD, XM, rvsong) or recordings (WAV, and other formats this computer can play) here, or press Import. ▶ Listen plays them as the console will.</p></main>}
   </div>
 }

@@ -74,5 +74,5 @@ test('songs: loop points, length and useful errors', () => {
   const wide: Tune = { channels: 14, orders: [0], patterns: [[Array.from({ length: 14 }, () => ({ note: 49, ins: 1 }))]], voices: V }
   assert.throws(() => convertMusic(writeXm(wide), true, 100), /14 channels/)
   assert.throws(() => convertMusic(Uint8Array.from([...Buffer.from('IMPM'), ...Array(100).fill(0)]), true, 100), /save it as XM/)
-  assert.throws(() => convertMusic(new Uint8Array(2000), true, 100), /not a MOD, XM or WAV/)
+  assert.throws(() => convertMusic(new Uint8Array(2000), true, 100), /not a MOD, XM, WAV or song file/)
 })

@@ -49,7 +49,8 @@ In the preview: arrows move, Z is A, X is B (hold to skip text), Enter is START.
    to add a command. Dashed arrows are jumps: click one and press Delete to remove it.
 7. **Screenplay** in the Story tab shows a scene as plain text: `Mira: Hello.` is dialogue, `- Go in` a choice. Other
    commands appear as `[[…]]` lines that can be moved or deleted.
-8. **Audio:** import music (MOD, XM) and recordings (WAV, and what your browser can decode). *Play music* and *Play
+8. **Audio:** import music (MOD, XM, and `.rvsong` files from composing tools that export them) and
+   recordings (WAV, and what your browser can decode). *Play music* and *Play
    sound* start them.
 9. **Graph** in the Story tab shows how scenes and maps lead to each other; drag between boxes to connect them.
 10. **Interface** sets the place, size, frame and colours of the dialogue box, where names and menus go, and the title

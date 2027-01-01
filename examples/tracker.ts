@@ -1,4 +1,6 @@
-/** Writes XM and MOD files. Used for the demo's music and for player tests. */
+/** Writes XM, MOD and song files. Used for the demo's music and for player tests. */
+import type { Performance } from '../packages/core/src/tracker.ts'
+
 export interface Note { /** 1 = C-0, 49 = C-4, 97 = key off */ note?: number; ins?: number; vol?: number; fx?: number; arg?: number }
 export interface Voice { name?: string; data: Float32Array; loop?: [number, number]; pingpong?: boolean; volume?: number; pan?: number; relative?: number; fine?: number; wide?: boolean; env?: [number, number][]; sustain?: number; envLoop?: [number, number]; fade?: number; vib?: [number, number, number, number] }
 export interface Tune { name?: string; channels: number; speed?: number; bpm?: number; linear?: boolean; restart?: number; orders: number[]; /** [pattern][row][channel] */ patterns: (Note | undefined)[][][]; voices: Voice[] }
@@ -40,5 +42,32 @@ export function writeMod(t: Tune): Uint8Array {
   o.text(t.channels === 4 ? 'M.K.' : `${t.channels}CHN`, 4)
   for (const rows of t.patterns) for (let r = 0; r < 64; r++) for (let c = 0; c < t.channels; c++) { const n = rows[r]?.[c] ?? {}, p = n.note ? Math.round(428 / 2 ** ((n.note - 49) / 12)) : 0, i = n.ins ?? 0; o.u8((i & 0xf0) | (p >> 8), p, ((i & 15) << 4) | (n.fx ?? 0), n.arg ?? 0) }
   for (const v of t.voices) for (let i = 0; i < (v.data.length & ~1); i++) o.u8(Math.round(v.data[i]! * 127))
+  return Uint8Array.from(o.b)
+}
+
+/** A song file (PROJECT_FORMAT.md, "Song files") of a song that has been played already. */
+export function writeSong(p: Performance, name = ''): Uint8Array {
+  const title = new TextEncoder().encode(name), o = new Bytes().text('RVSG', 4).u16(1).u16(p.voices).u16(p.samples.length).u16(title.length).u32(p.ticks.length).u32(p.loop).u8(...title), f = new DataView(new ArrayBuffer(4))
+  const peaks = p.samples.map((s) => s.data.reduce((n, x) => Math.max(n, Math.abs(x)), 0) || 1)
+  p.samples.forEach((s, i) => { o.u32(s.data.length).u32(s.loop); for (const x of s.data) o.u8(Math.round((x / peaks[i]!) * 127)) })
+  const last = Array.from({ length: p.voices }, () => ({ on: false, rate: 0, vol: '', peak: 1 })); let length = 0
+  p.ticks.forEach((t, n) => {
+    if (n === p.loop) for (const l of last) { l.rate = 0; l.vol = ''; l.on = true }
+    const d = new Bytes(), ns = Math.round(t.seconds * 1e9); let mask = ns !== length ? 0x80000000 : 0
+    if (mask) d.u32((length = ns))
+    t.voices.forEach((v, i) => {
+      const l = last[i]!, e = new Bytes(); let k = 0
+      if (!v.on) { if (l.on) k = 16; l.on = false }
+      else {
+        if (v.start >= 0) { k = 1; e.u16(v.start); l.peak = peaks[v.start]!; if (v.offset) { k |= 2; e.u32(v.offset) } }
+        if (v.rate !== l.rate) { k |= 4; f.setFloat32(0, (l.rate = v.rate), true); e.u32(f.getUint32(0, true)) }
+        const [a, b] = [v.left, v.right].map((x) => Math.min(65535, Math.round(x * l.peak * 65535))) as [number, number]
+        if (l.vol !== `${a},${b}`) { k |= 8; e.u16(a).u16(b); l.vol = `${a},${b}` }
+        l.on = true
+      }
+      if (k) { mask |= 1 << i; d.u8(k, ...e.b) }
+    })
+    o.u32(mask >>> 0); for (const x of d.b) o.b.push(x)
+  })
   return Uint8Array.from(o.b)
 }

@@ -1,6 +1,6 @@
 # Project format, version 12
 
-A project is a folder of JSON, PNG, BDF, XM, MOD and WAV files, made for Git. All TypeScript types are in
+A project is a folder of JSON, PNG, BDF, XM, MOD, WAV and song files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
 
 ```
@@ -12,7 +12,7 @@ languages/<id>.json   translations: text key -> original it was made from, and t
 story-graph.json      positions of graph boxes that were moved
 assets/*.png          source images, also of fonts
 assets/*.bdf          fonts
-assets/*.xm|mod|wav   music and sounds; source files are never modified by the engine
+assets/*.xm|mod|wav|rvsong  music and sounds; source files are never modified by the engine
 characters/<id>.json
 scenes/<id>.json
 maps/<id>.json        layers, walls, objects with states, variations
@@ -48,6 +48,42 @@ or eq ne lt le gt ge rand`. `and` and `or` take any number of arguments.
 Layer cells number the 16×16 blocks of the tileset image from the top left; -1 is empty. `collision` is 0
 or 1. An object's `pages` are its states: the last whose `condition` holds is active, `null` always holds. `patches`
 are variations: cells replaced while their condition holds, later ones on top.
+
+## Song files
+
+A `.rvsong` file holds a song that another tool has already played: short samples and, step by step, what each voice
+does. It is for tools whose sounds or effects XM cannot hold. All numbers are little endian; `-1` is `0xffffffff`.
+
+| Header | |
+| --- | --- |
+| 4 bytes | `RVSG` |
+| u16 | version, 1 |
+| u16 | voices, 1–31. A game can mix 12 that sound |
+| u16 | number of samples; a game holds 256 that are used |
+| u16 | length of the name in bytes |
+| u32 | number of steps |
+| u32 | step to go on with after the last one, or -1 if the song ends |
+| bytes | name, UTF-8 |
+
+Then each **sample**: u32 length, u32 position it repeats from until its end (or -1), and that many signed bytes. Use the
+full range from -127 to 127 and make up for it with the volumes. Short loops should be repeated to about 1000 samples.
+
+Then each **step**: a u32 whose lowest bits say which voices change (bit 0 = first voice). If bit 31 is set, a u32 follows
+with the length of this and the following steps in nanoseconds. Then for each voice that changes, one byte of flags and,
+in this order, the values of those that are set:
+
+| Flag | Value | |
+| --- | --- | --- |
+| 1 | u16 | start this sample |
+| 2 | u32 | start it at this position instead of 0 |
+| 4 | f32 | samples per second; up to 290000 can be played |
+| 8 | u16, u16 | volume left and right, 65535 = the sample at full amplitude |
+| 16 | | stop |
+
+What is not mentioned stays as it was. The step the song goes back to must set pitch and volume of every voice that
+sounds, stop the others, and start the sample of any voice that plays a different one at the end. Samples are mixed at
+18157 Hz without interpolation, so they should hold nothing above 9 kHz at the rate they are played. The song as a whole
+is brought to the usual loudness. A damaged file is an error, never a shorter song.
 
 ## Versions
 

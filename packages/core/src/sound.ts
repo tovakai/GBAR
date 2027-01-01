@@ -1,4 +1,5 @@
 /** Turns tracker files and WAVs into data for the console's mixer (audio.c). */
+import { isSongFile, readSongFile } from './songfile.ts'
 import { parseModule, perform, type Pcm, type Performance } from './tracker.ts'
 
 export const MIX_RATE = 18157, MUSIC_VOICES = 12
@@ -137,6 +138,12 @@ export function convertMusic(file: Uint8Array, loop: boolean, volume: number): S
     for (let i = 0; i < n; i++) s.push(0, 0)
     s.push(0, 0x80, ...(loop ? [idle, 0, 0, 0] : [255, 255, 255, 255]))
     return { samples: [q.sample], stream: Uint8Array.from(s), seconds, voices: 1, loops: loop, notes: [], kind: 'Recording' }
+  }
+  if (isSongFile(file)) {
+    const p = readSongFile(file)
+    if (!p.ticks.length) throw new Error('the song is empty')
+    // A song that ends starts over from the top when asked to.
+    return encodeSong(loop ? { ...p, loop: Math.max(0, p.loop) } : { ...p, loop: -1 }, volume, 'Reverie')
   }
   const m = parseModule(file), p = perform(m)
   if (!p.ticks.length) throw new Error('the song is empty')

@@ -135,7 +135,7 @@ export interface FontAsset extends AssetBase {
 }
 /** 24×24 pixels, see frame.ts. */
 export interface FrameAsset extends AssetBase { kind: 'frame' }
-/** MOD, XM or WAV. Volumes are percentages. */
+/** MOD, XM, WAV or a song file (songfile.ts). Volumes are percentages. */
 export interface MusicAsset extends AssetBase { kind: 'music'; loop: boolean; volume: number }
 /** WAV. */
 export interface SoundAsset extends AssetBase { kind: 'sound'; volume: number }

@@ -41,7 +41,7 @@ The mixer works two frames ahead, so one long frame does not interrupt the sound
 | Character sprite | 15 colours, 192 tiles, 48 objects | one palette bank, VRAM slot, 128 objects total |
 | Characters on screen | 4 | VRAM slots; a fifth raises a runtime error shown in the preview |
 | Walking sheet | 15 colours; frame up to 32×32 or 16×32 | 16-tile slot |
-| Music | 12 channels; MOD, XM or WAV | mixing time |
+| Music | 12 channels; MOD, XM, WAV or song file | mixing time |
 | Map | 8192 cells, 1024 unique tiles, 15 palettes of 15 colours | EWRAM and VRAM budget |
 | Map objects | 64, of which 16 visible including the player | VRAM slots |
 | Cells changed by *Change tile* | 64 per map | memory, and room in saves |

@@ -105,7 +105,7 @@ export function parseModule(b: Uint8Array): Module {
   if (text(b, 0, 17) === 'Extended Module: ') return parseXm(b)
   if (b.length > 1084 && /^(M\.K\.|M!K!|M&K!|FLT4|\dCHN|\d\dCH)$/.test(text(b, 1080, 4))) return parseMod(b)
   if (text(b, 0, 4) === 'IMPM' || text(b, 44, 4) === 'SCRM') throw new Error('IT and S3M files are not supported yet. Open the song in a tracker such as OpenMPT and save it as XM')
-  throw new Error('this is not a MOD, XM or WAV file')
+  throw new Error('this is not a MOD, XM, WAV or song file')
 }
 
 interface Chan {

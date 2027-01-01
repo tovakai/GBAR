@@ -35,6 +35,10 @@ compiler (`tracker.ts`) performs a MOD or XM in advance and stores voice changes
 console nothing and live in testable TypeScript. Price: larger song data than Maxmod's, no S3M or IT (save as XM).
 `tests/tracker.test.ts` compares each effect with openmpt123; `tests/audio.test.ts` compares mGBA's output with the preview's.
 
+**Song files.** Other composing tools can hand over a song as what their own player does (`songfile.ts`): samples and
+voice changes over time, the same model the compiler uses for MOD and XM. Reverie then needs no knowledge of the tool, and
+the console no new code.
+
 **Mode 0 for everything.** See HARDWARE.md.
 
 **TypeScript run directly by Node.** No build step for the core or CLI; Node ≥ 24 strips types.

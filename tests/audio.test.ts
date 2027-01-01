@@ -1,8 +1,9 @@
 /** What the ROM plays in mGBA is what the preview plays. */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COMMANDS, KEY, compile, convertMusic, emptyProject, encodeWav, parseWav, resample, type Command, type Project } from '../packages/core/src/index.ts'
-import { writeXm, type Note, type Tune } from '../examples/tracker.ts'
+import { COMMANDS, KEY, compile, convertMusic, emptyProject, encodeWav, parseWav, readSongFile, render, resample, type Command, type Project } from '../packages/core/src/index.ts'
+import { parseModule, perform } from '../packages/core/src/tracker.ts'
+import { writeSong, writeXm, type Note, type Tune } from '../examples/tracker.ts'
 import { Player, replay } from './harness.ts'
 
 let n = 0
@@ -55,6 +56,23 @@ test('music and sounds: the ROM in mGBA plays what the preview plays', async () 
   pl.shot('end'); const got = await replay(pl), d = same(out, pl.heard)
   console.log(`sound delay ${((d / 32768) * 1000).toFixed(0)} ms, ${got[0]!.lag} dropped frames`)
   assert.equal(got[0]!.lag, 0); assert.equal(got[0]!.error, 0)
+})
+
+test('song files: the same song as from a tracker, in the ROM too, and damage is explained', async () => {
+  const p = perform(parseModule(files.song!)), file = writeSong(p, 'Söng'), from = convertMusic(files.song!, true, 100), to = convertMusic(file, true, 100)
+  assert.equal(to.kind, 'Reverie'); assert.equal(to.voices, from.voices); assert.equal(to.loops, true); assert.ok(Math.abs(to.seconds - from.seconds) < 1e-3)
+  assert.deepEqual(to.samples.map((s) => s.loop), from.samples.map((s) => s.loop)); assert.deepEqual(to.samples.map((s) => [...s.data]), from.samples.map((s) => [...s.data]))
+  const [a] = render(p, 6), [b] = render(readSongFile(file), 6); let off = 0, all = 0; a.forEach((x, i) => { off += (x - b[i]!) ** 2; all += x * x })
+  assert.ok(off / all < 1e-3, `differs by ${(off / all).toFixed(5)}`)
+  files.file = file
+  const g = game([cmd('playMusic', { music: 'song' }), cmd('wait', { frames: 200 })]); g.assets = g.assets.map((x) => (x.id === 'song' ? { ...x, file: 'file' } : x))
+  const { pl, out } = await play(g, 200); pl.shot('end'); const got = await replay(pl); same(out, pl.heard); assert.equal(got[0]!.lag, 0)
+  // A song that ends can be asked to start over; asked not to, one that repeats ends.
+  const ends = writeSong({ ...p, loop: -1, ticks: p.ticks.slice(0, p.end) })
+  assert.deepEqual([convertMusic(ends, true, 100).loops, convertMusic(ends, false, 100).loops, convertMusic(file, false, 100).loops], [true, false, false])
+  for (let n = 4; n < file.length; n += Math.max(1, file.length >> 7)) assert.throws(() => convertMusic(file.subarray(0, n), true, 100), /song file is damaged/, `cut at ${n}`)
+  const change = (at: number, v: number) => { const c = file.slice(); c[at] = v; return () => convertMusic(c, true, 100) }
+  assert.throws(change(4, 2), /newer version/); assert.throws(change(6, 0), /no voices/); assert.throws(change(8, 0), /damaged/); assert.throws(change(19, 1), /goes on after its end/)
 })
 
 test('music: looping, fading, volume, stopping, and the same song goes on', async () => {

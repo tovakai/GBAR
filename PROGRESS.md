@@ -25,6 +25,9 @@ connect, arrows lead to their commands, stored positions. Tested in Chromium; la
 sound; Audio tab with import and listening; sound in the preview; music position in saves. 20 MOD and 32 XM effects are
 compared with openmpt123. Largest differences: tremolo and looping envelopes, up to 8% of the 25 ms windows.
 mGBA's recorded output matches the preview (similarity above 0.97 per quarter second). Checked by program, not by ear.
+Song files (`.rvsong`, PROJECT_FORMAT.md) bring in songs that another composing tool has played already. Tested: the same
+samples and sound as from the XM they were made of, in mGBA too; cut and damaged files are errors; import in Chromium; 14
+songs exported by a real tool, some of them random data, played without late frames. Not yet heard on a console.
 
 **Screenplay view (milestone 3).** Scenes as text and back. All demo scenes and events and 3000 random lists survive
 unchanged; typed in Chromium. Unfinished text is marked, kept while the editor is open, and not applied.

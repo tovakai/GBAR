@@ -23,7 +23,7 @@ Each milestone ends in something usable. Details and open issues: [PROGRESS.md](
 ## 4. Production features
 
 1. ~~Saving to SRAM~~ done
-2. ~~Audio~~ done: MOD, XM, WAV, song files of other tools, own mixer, background sounds, text sounds
+2. ~~Audio~~ done: MOD, XM, S3M, IT, WAV, song files of other tools, own mixer, background sounds, text sounds
 3. UI designer: ~~title screen, layout of box, name and menus, frames, large text, dialogue history,
    skipping read text, auto-advance~~ done; ~~custom fonts~~ done; ~~settings menu, gallery, frame pictures~~ done
 4. Effects: ~~colour filters, weather, transitions, palette cycling, scanline waves, text shake and corruption, with conflict checks~~ done; ~~flickering, blackout, glitches, sliding apart, interrupted dialogue~~ done

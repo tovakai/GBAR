@@ -31,12 +31,12 @@ The runtime needs about 20 KiB of code and Arch's `arm-none-eabi-gcc`; devkitARM
 
 **Own audio mixer instead of Maxmod.** Maxmod is ARM assembly and could not play in the WebAssembly preview, which
 would then need a second player that sounds different. `runtime/src/audio.c` is one C mixer used by both. The
-compiler (`tracker.ts`) performs a MOD or XM in advance and stores voice changes per tick, so effects cost the
-console nothing and live in testable TypeScript. Price: larger song data than Maxmod's, no S3M or IT (save as XM).
-`tests/tracker.test.ts` compares each effect with openmpt123; `tests/audio.test.ts` compares mGBA's output with the preview's.
+compiler (`tracker.ts` for MOD and XM, `impulse.ts` for S3M and IT) performs a song in advance and stores voice changes per tick, so effects cost the
+console nothing and live in testable TypeScript. Price: larger song data than Maxmod's.
+`tests/tracker.test.ts` and `tests/impulse.test.ts` compare each effect with openmpt123; `tests/audio.test.ts` compares mGBA's output with the preview's.
 
 **Song files.** Other composing tools can hand over a song as what their own player does (`songfile.ts`): samples and
-voice changes over time, the same model the compiler uses for MOD and XM. Reverie then needs no knowledge of the tool, and
+voice changes over time, the same model the compiler uses for tracker songs. Reverie then needs no knowledge of the tool, and
 the console no new code.
 
 **Mode 0 for everything.** See HARDWARE.md.

@@ -14,10 +14,9 @@ const time = (s: number) => (s < 10 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60
 
 async function load(f: File): Promise<{ data: Uint8Array; ext: string; seconds: number }> {
   const data = new Uint8Array(await f.arrayBuffer()), ext = f.name.split('.').pop()!.toLowerCase()
-  if (ext === 'mod' || ext === 'xm' || ext === 'rvsong') return { data, ext, seconds: convertMusic(data, false, 100).seconds }
+  if (['mod', 'xm', 's3m', 'it', 'rvsong'].includes(ext)) return { data, ext, seconds: convertMusic(data, false, 100).seconds }
   if (ext === 'wav') try { return { data, ext, seconds: convertSound(data).seconds } } catch { /* an unusual WAV: let the browser try */ }
-  if (['it', 's3m'].includes(ext)) convertMusic(data, false, 100) // explains what to do
-  const c = new OfflineAudioContext(1, 1, 44100), b = await c.decodeAudioData(data.slice().buffer).catch(() => { throw new Error(`${f.name} is not a sound this computer can read. MOD, XM, WAV and rvsong files always work`) })
+  const c = new OfflineAudioContext(1, 1, 44100), b = await c.decodeAudioData(data.slice().buffer).catch(() => { throw new Error(`${f.name} is not a sound this computer can read. MOD, XM, S3M, IT, WAV and rvsong files always work`) })
   const mono = new Float32Array(b.length); for (let k = 0; k < b.numberOfChannels; k++) b.getChannelData(k).forEach((v, i) => { mono[i]! += v / b.numberOfChannels })
   return { data: encodeWav(mono, b.sampleRate), ext: 'wav', seconds: b.duration }
 }
@@ -84,7 +83,7 @@ export function AudioTab() {
   const wav = a?.file.endsWith('.wav')
   return <div className="cols" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]) }}>
     <SideList title="Audio" items={list} selected={a?.id} onSelect={(x) => select({ asset: x })} onDelete={(x) => edit((d) => { d.assets = d.assets.filter((k) => k.id !== x) })} onRename={(x, name) => edit((d) => { findAsset(d, x)!.name = name }, `asset.${x}`)} extra={<button type="button" onClick={() => input.current!.click()}>Import…</button>} />
-    <input ref={input} type="file" accept=".mod,.xm,.rvsong,.it,.s3m,audio/*" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
+    <input ref={input} type="file" accept=".mod,.xm,.s3m,.it,.rvsong,audio/*" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = '' }} />
     {a ? <main className="form" key={a.id}>
       <div className="toolbar"><Listen a={a} />{a.kind === 'sound' && <Listen a={a} how="background" label="▶ As background sound" />}</div>
       <UsedIn kind="asset" id={a.id} none="Not used in the game, so it takes no space on the cartridge." />
@@ -94,6 +93,6 @@ export function AudioTab() {
       {a.kind === 'music' && <Row label="Start over at the end"><Check value={a.loop} onChange={(v) => change((x) => { x.loop = v })} /></Row>}
       {a.kind === 'sound' && <Row label="As background sound: blend the end into the beginning (milliseconds)"><Num aria-label="Blend (milliseconds)" min={0} max={5000} value={a.blend ?? 0} onChange={(v) => change((x) => { if (v > 0) x.blend = Math.min(5000, v); else delete x.blend }, 'blend')} /></Row>}
       <p className="hint">{a.kind === 'music' ? wav ? 'Recordings take about 1 MiB per minute. Tracker songs are much smaller.' : 'All music is brought to the same loudness; lower the volume here if a song should be quieter.' : 'Up to three sounds play at once; a fourth replaces the oldest. Background sounds have two layers of their own and go on until they are stopped.'} Start it with the command {a.kind === 'music' ? 'Play music' : 'Play sound or Background sound'}.</p>
-    </main> : <main className="blank"><p>Drop music (MOD, XM, rvsong) or recordings (WAV, and other formats this computer can play) here, or press Import. ▶ Listen plays them as the console will.</p></main>}
+    </main> : <main className="blank"><p>Drop music (MOD, XM, S3M, IT, rvsong) or recordings (WAV, and other formats this computer can play) here, or press Import. ▶ Listen plays them as the console will.</p></main>}
   </div>
 }

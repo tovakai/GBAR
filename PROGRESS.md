@@ -29,6 +29,12 @@ Song files (`.rvsong`, PROJECT_FORMAT.md) bring in songs that another composing 
 samples and sound as from the XM they were made of, in mGBA too; cut and damaged files are errors; import in Chromium; 14
 songs exported by a real tool, some of them random data, played without late frames. One of them played on a console: clean, and it repeats cleanly (author's report, 2027-01-01).
 
+**S3M and IT import (milestone 4).** Commands, instruments with envelopes, notes that go on under the next one, loops that end
+with the key, 8 and 16 bit, stereo and packed samples. 34 S3M and 117 IT songs, one per feature, are compared with
+openmpt123 in 25 ms windows: at most 3.3% differ, 6.2% where a song switches envelopes off and on; 54 more tick by tick in pitch and loudness. Two whole songs made by others
+(1:18 and 1:53) match too: spectra alike to 0.998 (median). One song of each format in mGBA sounds as in the preview,
+without late frames, and so do the first 28 seconds of the two whole songs. About 2000 cut or damaged files were either explained or played. Import in Chromium. Not yet heard on a console.
+
 **Screenplay view (milestone 3).** Scenes as text and back. All demo scenes and events and 3000 random lists survive
 unchanged; typed in Chromium. Unfinished text is marked, kept while the editor is open, and not applied.
 
@@ -252,6 +258,8 @@ back with a second *Change map*, since the previous place is not remembered.
   Two figures that meet on one path both wait. A figure never walks onto the player in a way that starts an event.
 - Objects that wander or follow a path stand still while a script runs; those moved by an event beside the story go on.
 - Events beside the story pass through walls if told to, like every *Walk*. They do not appear in the preview's history.
+- IT and S3M: filters, random variation, surround and AdLib instruments are not played; the Audio tab then says so. At most
+  12 notes sound at once, counting those that go on under others; beyond that the quietest end early, and a note says how often.
 - Potential endless loops are detected only for `while`/`forever` blocks, not for scenes that jump to each other.
 - With tens of thousands of lines, typing stalls for 0.1 to 0.2 s in Nodes and Screenplay (in a scene of 1,500 lines) and in
   Languages. No real project of that size has been made, and the desktop window was not measured.
@@ -265,7 +273,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 ## Next
 
 1. Listen to the background and text sounds on the flash cartridge, and look at the cat on its path.
-2. Try the three ways of walking on the flash cartridge and choose one for the demo.
-3. Still missing from the original specification: IT and S3M import.
+2. Try diagonal and free walking on the flash cartridge. The demo stays with the grid (decided 2027-01-02).
+3. Listen to an IT or S3M song on the flash cartridge.
 
 Postponed: packaging (AUR), author guide.

@@ -9,9 +9,11 @@ import { chromium } from 'playwright-core'
 import { writeSong } from '../examples/tracker.ts'
 import { parseModule, perform } from '../packages/core/src/tracker.ts'
 import { demoDir, repo } from './harness.ts'
+import { writeIt, writeS3m, type Song } from './impulse-files.ts'
 
 const CHROMIUM = process.env.CHROMIUM ?? '/usr/bin/chromium', port = 5314
 const present = await access(CHROMIUM).then(() => true, () => false)
+const small: Song = { channels: 2, orders: [0], patterns: [Array.from({ length: 64 }, (_, r) => (r % 8 ? [] : [{ n: 60 + r / 8, i: 1 }, { n: 48, i: 1, v: 40 }]))], samples: [{ data: Float32Array.from({ length: 64 }, (_, i) => Math.sin((i / 32) * Math.PI) * 0.8), loop: [0, 64] }] }
 
 test('audio in the editor', { skip: present ? false : 'Chromium not installed', timeout: 60000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'reverie-e2e-'))
@@ -52,10 +54,12 @@ test('audio in the editor', { skip: present ? false : 'Chromium not installed', 
     await writeFile(join(dir, 'made.rvsong'), writeSong(perform(parseModule(await readFile(join(demoDir, 'assets/stop.xm'))))))
     await p.setInputFiles('input[type=file]', join(dir, 'made.rvsong')); await p.locator('[data-testid=audio-info]', { hasText: 'Reverie song, 6 of 12 channels' }).waitFor()
     await p.evaluate(() => { (window as any).played = [] }); await p.click('text=▶ Listen'); await loud(); await p.click('text=■ Stop')
-    await p.setInputFiles('input[type=file]', join(dir, 'bad.it')); await p.locator('.toast', { hasText: 'save it as XM' }).waitFor()
+    await p.setInputFiles('input[type=file]', join(dir, 'bad.it')); await p.locator('.toast', { hasText: 'bad.it: the song is empty' }).waitFor()
+    await writeFile(join(dir, 'made.it'), writeIt(small)); await writeFile(join(dir, 'made.s3m'), writeS3m(small))
+    for (const kind of ['IT', 'S3M']) { await p.setInputFiles('input[type=file]', join(dir, `made.${kind.toLowerCase()}`)); await p.locator('[data-testid=audio-info]', { hasText: `${kind} song, 2 of 12 channels` }).waitFor(); await p.evaluate(() => { (window as any).played = [] }); await p.click('text=▶ Listen'); await loud(); await p.click('text=■ Stop') }
     await p.waitForTimeout(1000); const assets = JSON.parse(await readFile(join(dir, 'tram/assets.json'), 'utf8')) as { id: string; kind: string; file: string }[]
-    assert.deepEqual(assets.slice(-3).map((a) => a.kind), ['music', 'sound', 'music']); assert.match(assets.at(-1)!.file, /\.rvsong$/)
-    assert.deepEqual(await readFile(join(dir, 'tram', assets.at(-3)!.file)), await readFile(join(demoDir, 'assets/stop.xm')))
+    assert.deepEqual(assets.slice(-5).map((a) => a.kind), ['music', 'sound', 'music', 'music', 'music']); assert.deepEqual(assets.slice(-3).map((a) => a.file.split('.').pop()), ['rvsong', 'it', 's3m'])
+    assert.deepEqual(await readFile(join(dir, 'tram', assets.at(-5)!.file)), await readFile(join(demoDir, 'assets/stop.xm')))
     // The story preview is heard, and can be muted.
     await p.evaluate(() => { (window as any).played = [] }); await p.click('button:text-is("▶ Play")'); await p.getByTestId('screen').waitFor(); await p.waitForTimeout(900); await p.getByTestId('screen').press('KeyZ', { delay: 60 }); await loud(); await p.click('button:text-is("Mute")')
     await p.click('role=tab[name=/^Story/]'); await p.locator('.palette').getByRole('button', { name: 'Play music', exact: true }).click(); await p.locator('.inspector select').first().waitFor()

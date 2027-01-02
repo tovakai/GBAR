@@ -1,6 +1,6 @@
 # Project format, version 15
 
-A project is a folder of JSON, PNG, BDF, XM, MOD, WAV and song files, made for Git. All TypeScript types are in
+A project is a folder of JSON, PNG, BDF, MOD, XM, S3M, IT, WAV and song files, made for Git. All TypeScript types are in
 [`packages/core/src/model.ts`](packages/core/src/model.ts), which is authoritative.
 
 ```
@@ -12,7 +12,7 @@ languages/<id>.json   translations: text key -> original it was made from, and t
 story-graph.json      positions of graph boxes that were moved
 assets/*.png          source images, also of fonts
 assets/*.bdf          fonts
-assets/*.xm|mod|wav|rvsong  music and sounds; source files are never modified by the engine
+assets/*.xm|mod|s3m|it|wav|rvsong  music and sounds; source files are never modified by the engine
 characters/<id>.json
 scenes/<id>.json
 maps/<id>.json        layers, walls, objects with states, variations

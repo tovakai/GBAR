@@ -57,7 +57,7 @@ colour filters, so they work during fades and flashes, which use the one brightn
 | Characters on screen | 4 | VRAM slots; a certain fifth is a build error, a possible one a warning |
 | Sprites | 128 at once, 1210 pixels wide together in any line | object memory and drawing time; more gives a warning |
 | Walking sheet | 15 colours; frame up to 32×32 or 16×32 | 16-tile slot |
-| Music | 12 channels; MOD, XM, WAV or song file | mixing time |
+| Music | 12 channels; MOD, XM, S3M, IT, WAV or song file | mixing time |
 | Map | 8192 cells, 1024 unique tiles, 15 palettes of 15 colours | EWRAM and VRAM budget |
 | Map objects | 64, of which 16 visible including the player | VRAM slots |
 | Cells changed by *Change tile* | 64 per map | memory, and room in saves |

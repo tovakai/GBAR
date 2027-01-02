@@ -1,5 +1,6 @@
 /** Turns tracker files and WAVs into data for the console's mixer (audio.c). */
 import { isSongFile, readSongFile } from './songfile.ts'
+import { parseIt, parseS3m, performImpulse } from './impulse.ts'
 import { parseModule, perform, type Pcm, type Performance } from './tracker.ts'
 
 export const MIX_RATE = 18157, MUSIC_VOICES = 12
@@ -144,6 +145,13 @@ export function convertMusic(file: Uint8Array, loop: boolean, volume: number): S
     if (!p.ticks.length) throw new Error('the song is empty')
     // A song that ends starts over from the top when asked to.
     return encodeSong(loop ? { ...p, loop: Math.max(0, p.loop) } : { ...p, loop: -1 }, volume, 'Reverie')
+  }
+  const tag = String.fromCharCode(...file.subarray(0, 4)), s3m = String.fromCharCode(...file.subarray(44, 48)) === 'SCRM'
+  if (tag === 'IMPM' || s3m) {
+    let p: Performance
+    try { p = performImpulse((s3m ? parseS3m : parseIt)(file), MUSIC_VOICES) } catch (e) { throw e instanceof RangeError || e instanceof TypeError ? new Error('the file is cut off or damaged') : e }
+    if (!p.ticks.some((t) => t.voices.some((v) => v.on))) throw new Error('the song is empty')
+    return encodeSong(loop ? p : { ...p, ...once(p) }, volume, s3m ? 'S3M' : 'IT')
   }
   const m = parseModule(file), p = perform(m)
   if (!p.ticks.length) throw new Error('the song is empty')

@@ -57,7 +57,7 @@ complete little games with pictures to replace. To begin with nothing:
    to add a command. Dashed arrows are jumps: click one and press Delete to remove it.
 7. **Screenplay** in the Story tab shows a scene as plain text: `Mira: Hello.` is dialogue, `- Go in` a choice. Other
    commands appear as `[[…]]` lines that can be moved or deleted.
-8. **Audio:** import music (MOD, XM, and `.rvsong` files from composing tools that export them) and
+8. **Audio:** import music (MOD, XM, S3M, IT, and `.rvsong` files from composing tools that export them) and
    recordings (WAV, and what your browser can decode). *Play music* and *Play
    sound* start them; *Background sound* lets rain or a hum go on until it is stopped. Text can be heard too: choose a *Text
    sound* for each character, and one for the narration in the Interface tab.

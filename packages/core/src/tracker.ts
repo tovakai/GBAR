@@ -12,12 +12,12 @@ interface Sample { pcm: number; volume: number; panning: number; relative: numbe
 interface Instrument { samples: Sample[]; map: number[]; vol: Envelope | null; pan: Envelope | null; fade: number; vib: { type: number; sweep: number; depth: number; rate: number } }
 interface Module { kind: 'mod' | 'xm'; channels: number; orders: number[]; restart: number; patterns: Cell[][][]; instruments: Instrument[]; pcm: Pcm[]; linear: boolean; speed: number; bpm: number; pans: number[]; notes: string[] }
 
-const text = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n))
+export const text = (b: Uint8Array, at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n))
 const OFF = 97
 
 /** Cuts at the loop end, unfolds back-and-forth loops and makes short loops long
  *  enough that the mixer rarely has to wrap. */
-function looped(data: Float32Array, start: number, length: number, pingpong: boolean): Pcm {
+export function looped(data: Float32Array, start: number, length: number, pingpong: boolean): Pcm {
   const end = Math.min(data.length, start + length)
   if (length < 2 || start >= end - 1) return { data, loop: -1 }
   const body = data.subarray(start, end), unit = pingpong ? Float32Array.from([...body, ...body.slice().reverse()]) : body
@@ -104,8 +104,7 @@ function parseXm(b: Uint8Array): Module {
 export function parseModule(b: Uint8Array): Module {
   if (text(b, 0, 17) === 'Extended Module: ') return parseXm(b)
   if (b.length > 1084 && /^(M\.K\.|M!K!|M&K!|FLT4|\dCHN|\d\dCH)$/.test(text(b, 1080, 4))) return parseMod(b)
-  if (text(b, 0, 4) === 'IMPM' || text(b, 44, 4) === 'SCRM') throw new Error('IT and S3M files are not supported yet. Open the song in a tracker such as OpenMPT and save it as XM')
-  throw new Error('this is not a MOD, XM, WAV or song file')
+  throw new Error('this is not a MOD, XM, S3M, IT, WAV or song file')
 }
 
 interface Chan {
@@ -114,7 +113,7 @@ interface Chan {
   mem: Record<string, number>; loopRow: number; loopCount: number; note: number
   dPeriod: number; dVol: number; held: number; start: number; offset: number
 }
-const wave = (type: number, pos: number): number => { const p = pos & 63; switch (type & 3) { case 1: return 1 - ((p + 32) & 63) / 31.5; case 2: return p < 32 ? 1 : -1; default: return Math.sin((p / 32) * Math.PI) } }
+export const wave = (type: number, pos: number): number => { const p = pos & 63; switch (type & 3) { case 1: return 1 - ((p + 32) & 63) / 31.5; case 2: return p < 32 ? 1 : -1; default: return Math.sin((p / 32) * Math.PI) } }
 
 export function perform(m: Module, maxSeconds = 1200): Performance {
   const ticks: Performance['ticks'] = [], seen = new Map<string, number>(), visits = new Map<string, number>()

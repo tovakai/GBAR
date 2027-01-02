@@ -14,7 +14,10 @@ typedef struct {
     u8 go, beside;     /* direction of the steps; last moved by an event beside the story */
     u8 slot, pal, idle, hidden;
     u16 drawn;         /* sheet frame currently in VRAM, NONE = reload */
+    u16 pause;         /* frames still to wait at a point of the path */
+    u8 goal, back, there; /* point it walks to (NO_GOAL = look for it), towards the first point, has arrived */
 } Actor;
+#define NO_GOAL 0xFF
 
 static EWRAM_BSS Actor act[MAX_OBJECTS + 1]; /* 0 = player */
 static EWRAM_BSS u16 layers[3][MAX_CELLS];
@@ -53,6 +56,7 @@ static void select_page(u32 i, int reset) {
         if (p[k].cond == RV_NONE32 || vm_eval(p[k].cond)) best = &p[k];
     Actor *a = &act[i];
     if (best == a->page && !reset) return;
+    if (!a->page || !best || reset || best->o_path != a->page->o_path) { a->goal = NO_GOAL; a->back = a->there = 0; a->pause = 0; }
     a->page = best;
     if (a->beside) a->steps = 0;
     vm_beside(i, best && best->trigger == TRIG_BESIDE ? best->script : RV_NONE32);
@@ -132,6 +136,7 @@ static void camera(void) {
 static void place(Actor *a, s32 x, s32 y) {
     a->cx = x; a->cy = y; a->px = x * 16; a->py = y * 16;
     a->moving = a->steps = a->beside = 0;
+    a->goal = NO_GOAL; a->back = a->there = 0; a->pause = 0;
 }
 
 static int region_at(s32 x, s32 y, u8 trigger) {
@@ -327,6 +332,57 @@ static void wander(u32 i) {
     if (!blocked(i, a->cx + DX[d], a->cy + DY[d])) begin_step(a, d);
 }
 
+/* --- Paths. A figure that is on its path goes on from there, any other one walks to the first point. */
+static const RvPathPoint *path_points(const RvPath *w) { return (const RvPathPoint *)(w + 1); }
+static int between(s32 v, s32 a, s32 b) { return a < b ? v >= a && v <= b : v >= b && v <= a; }
+static u8 path_find(const Actor *a, const RvPath *w) {
+    const RvPathPoint *p = path_points(w);
+    for (u32 i = 0; i < w->n; i++) if (p[i].x == a->cx && p[i].y == a->cy) return i;
+    for (u32 i = 0; i < w->n; i++) {
+        u32 k = i + 1u < w->n ? i + 1u : 0;
+        if (!k && w->mode != PATH_CIRCLE) break;
+        if (between(a->cx, p[i].x, p[k].x) && between(a->cy, p[i].y, p[k].y)) return k;
+    }
+    return 0;
+}
+/* The point after this one; the same one if the path ends here. */
+static u8 path_next(Actor *a, const RvPath *w) {
+    u32 i = a->goal, last = w->n - 1u;
+    if (!last) return i;
+    if (w->mode == PATH_CIRCLE) return i < last ? i + 1 : 0;
+    if (w->mode == PATH_ONCE) return i < last ? i + 1 : i;
+    if (i == last) a->back = 1;
+    if (!i) a->back = 0;
+    return a->back ? i - 1 : i + 1;
+}
+/* Walls and whoever blocks the way are waited for. Somebody who does not block the way passes through others. */
+static int path_blocked(u32 i, u8 d) {
+    const Actor *a = &act[i];
+    s32 x = a->cx + DX[d], y = a->cy + DY[d];
+    return !inside(x, y) || solid[cell_at(x, y)] || (a->page->flags & PAGE_SOLID && occupied(i, x, y));
+}
+static void follow(u32 i) {
+    Actor *a = &act[i];
+    if (a->moving || a->steps || a->hidden || !a->page || a->page->move != MOVE_PATH || !a->page->o_path) return;
+    const RvPath *w = at(a->page->o_path);
+    const RvPathPoint *p = path_points(w);
+    if (a->goal >= w->n) a->goal = path_find(a, w);
+    if (a->cx == p[a->goal].x && a->cy == p[a->goal].y) {
+        if (!a->there) { a->there = 1; a->pause = p[a->goal].wait; }
+        if (p[a->goal].face < 4) a->dir = p[a->goal].face;
+        if (a->pause) { a->pause--; return; }
+        u8 next = path_next(a, w);
+        if (next == a->goal) return;
+        a->goal = next; a->there = 0;
+    }
+    s32 dx = p[a->goal].x - a->cx, dy = p[a->goal].y - a->cy;
+    if (!dx && !dy) return; /* two points in one place: that one is next */
+    u8 d = dx ? (dx < 0 ? DIR_LEFT : DIR_RIGHT) : dy < 0 ? DIR_UP : DIR_DOWN;
+    if (dx && dy && path_blocked(i, d)) d = dy < 0 ? DIR_UP : DIR_DOWN; /* only after it was moved away from its path */
+    a->there = 0; a->dir = d;
+    if (!path_blocked(i, d)) begin_step(a, d);
+}
+
 /* Scripted walking continues while a script runs and ignores collision, so a
  * cutscene can never stall on a badly placed object. Events beside the story go through
  * walls too, but wait for the player and for objects that are in the way. */
@@ -426,7 +482,7 @@ void world_update(void) {
     if (vm_active()) use_pressed = 0;
     else {
         if (!player_arrived || !arrived()) player_input();
-        for (u32 i = 1; i < n_act; i++) wander(i);
+        for (u32 i = 1; i < n_act; i++) { wander(i); follow(i); }
     }
     camera();
     rv_debug.player_x = act[0].cx; rv_debug.player_y = act[0].cy;
@@ -536,4 +592,26 @@ void world_load_extra(void) {
         if (x < map->w && y < map->h) world_tile(rv_debug.map, c >> 16 & 3, y * map->w + x, block); /* the map may have been resized */
     }
     refresh(0);
+}
+
+/* Where everybody is on their path. Without it, as in older saves, it is found from the place. */
+static int keeps_path(const Actor *a) { return a->page && a->page->o_path && a->goal != NO_GOAL && !a->beside; }
+void world_path_save(void) {
+    u32 n = 0;
+    if (map) for (u32 i = 1; i < n_act; i++) n += keeps_path(&act[i]);
+    sv_put(n);
+    if (n) for (u32 i = 1; i < n_act; i++) {
+        const Actor *a = &act[i];
+        if (!keeps_path(a)) continue;
+        sv_put(objs[i - 1].key); sv_put(a->pause | (u32)a->goal << 16 | (u32)a->back << 24 | (u32)a->there << 25);
+    }
+}
+void world_path_load(void) {
+    u32 n = sv_get();
+    if (!map) return;
+    for (; n && n <= MAX_OBJECTS; n--) {
+        u32 i = object_by_key(sv_get()), v = sv_get();
+        if (!i || !act[i].page || !act[i].page->o_path) continue;
+        act[i].pause = v; act[i].goal = v >> 16; act[i].back = v >> 24 & 1; act[i].there = v >> 25 & 1; /* `follow` checks the goal */
+    }
 }

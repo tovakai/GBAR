@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 20
+export const PROJECT_VERSION = 21
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -116,8 +116,12 @@ export const TRIGGERS: Trigger[] = ['action', 'enter', 'leave', 'auto', 'none', 
 
 export interface ObjectPage {
   id: string; condition: Expr | null; sheet: string | null; direction: Direction; trigger: Trigger
-  solid: boolean; facePlayer: boolean; movement: 'still' | 'wander'; speed: number; commands: Command[]
+  solid: boolean; facePlayer: boolean; movement: 'still' | 'wander' | 'path'; path?: ObjectPath; speed: number; commands: Command[]
 }
+/** `circle`: from the last point to the first again; `back`: there and back; `once`: stays at the last point. */
+export interface ObjectPath { mode: 'circle' | 'back' | 'once'; points: PathPoint[] }
+/** Cells from the place of the object. The figure waits `wait` frames and looks in direction `face`, if there is one. */
+export interface PathPoint { x: number; y: number; wait?: number; face?: Direction }
 export interface MapObject { id: string; name: string; x: number; y: number; width: number; height: number; pages: ObjectPage[] }
 export interface PatchCell { layer: LayerName | 'collision'; x: number; y: number; tile: number }
 export interface MapPatch { id: string; name: string; condition: Expr; cells: PatchCell[] }

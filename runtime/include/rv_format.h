@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 18
+#define RV_FORMAT_VERSION 19
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -151,13 +151,18 @@ typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;
 
 enum { TRIG_ACTION, TRIG_ENTER, TRIG_LEAVE, TRIG_AUTO, TRIG_NONE, TRIG_BESIDE };
 enum { PAGE_SOLID = 1, PAGE_FACE_PLAYER = 2, PAGE_FIXED_DIR = 4 };
-enum { MOVE_STILL, MOVE_WANDER };
+enum { MOVE_STILL, MOVE_WANDER, MOVE_PATH };
+enum { PATH_CIRCLE, PATH_BACK, PATH_ONCE };
+/* One point lies straight ahead of the last; `face`: direction while waiting, or 4. */
+typedef struct { s16 x, y; u16 wait; u8 face, pad; } RvPathPoint;
+typedef struct { u8 mode, n; u16 pad; /* then RvPathPoint[n] */ } RvPath;
 
 typedef struct {
     u32 cond;   /* offset into code, or RV_NONE32 = always */
     u32 script; /* offset into code, or RV_NONE32 */
     u16 sheet;
     u8 dir, trigger, flags, move, speed, pad;
+    u32 o_path; /* RvPath, or 0 */
 } RvPage;
 
 /* Conditional overlay of map cells: the "world state" mechanism. */

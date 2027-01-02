@@ -54,6 +54,8 @@ export const migrations: Record<number, (files: Map<string, Json>) => void> = {
   // 11: frame pictures
   10(files) { const m = files.get('project.json')!; m.ui = { ...m.ui, framePicture: null } },
   // 12: colour filters, weather, more ways to cover the screen
+  // 21: paths of objects on maps; nothing existing changes
+  20() {},
   // 20: background sounds and sounds for text; nothing existing changes
   19() {},
   // 19: palettes shared by several pictures

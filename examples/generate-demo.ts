@@ -72,6 +72,25 @@ const player: Look = { hair: '#584038', hairDark: '#38241c', skin: '#e8b898', to
 const mira = { hair: '#a04030', hairDark: '#702820', skin: '#f0c8a8', top: '#386858', topDark: '#244840', legs: '#282838', long: true, eye: '#508850' }
 const ake = { hair: '#b0b0b8', hairDark: '#787884', skin: '#d8a888', top: '#304878', topDark: '#203054', legs: '#181c30', long: false, cap: '#283c68', eye: '#5888b0' }
 
+/** A black cat: down, left, right, up; standing and two steps. */
+function catSheet(): Canvas {
+  const c = new Canvas(48, 64), fur = '#2c2838', light = '#4c465c', eye = '#e8d048'
+  for (let d = 0; d < 4; d++) for (let f = 0; f < 3; f++) c.cell(f * 16, d * 16, 16, 16, () => {
+    const side = d === 1 || d === 2, X = (x: number, w = 1) => (d === 2 ? 16 - x - w : x), r = (x: number, y: number, w: number, h: number, col: string) => c.rect(X(x, w), y, w, h, col)
+    if (side) { // facing left; mirrored for the right
+      const s = f === 0 ? [4, 6, 10, 12] : f === 1 ? [3, 7, 9, 13] : [5, 6, 11, 11]
+      for (const x of s) r(x, 12, 1, 3, fur)
+      r(4, 8, 9, 4, fur); r(5, 8, 7, 1, light); r(1, 5, 5, 5, fur); r(1, 4, 1, 1, fur); r(4, 4, 1, 1, fur); r(2, 7, 1, 1, eye); r(13, 6 - (f ? 1 : 0), 1, 3, fur); r(14, 3 - (f ? 1 : 0), 1, 4, fur)
+    } else {
+      const a = f === 1 ? 1 : 0, b = f === 2 ? 1 : 0
+      c.rect(5, 12, 2, 3 - a, fur); c.rect(9, 12, 2, 3 - b, fur); c.rect(5, 8, 6, 5, fur)
+      if (d === 0) { c.rect(12, 4, 1, 6, fur); c.rect(4, 4, 8, 6, fur); c.rect(4, 3, 2, 1, fur); c.rect(10, 3, 2, 1, fur); c.px(6, 6, eye); c.px(9, 6, eye); c.rect(7, 8, 2, 1, light) }
+      else { c.rect(4, 3, 8, 5, fur); c.rect(4, 2, 2, 1, fur); c.rect(10, 2, 2, 1, fur); c.rect(8, 6 - a, 1, 6, light) }
+    }
+  })
+  return c
+}
+
 // ---------------------------------------------------------------- illustrations
 /** Lamps of the sign above the tram's windows; they move along, see its colour cycle. */
 const SIGN = ['#ffd048', '#c88020', '#784010', '#402008']
@@ -110,7 +129,7 @@ function apartmentNight(): Canvas {
 
 const write = (n: string, c: Canvas) => fs.write(`assets/${n}.png`, encodePng(c))
 await write('tiles', tiles)
-await write('walk_player', sheet(player)); await write('walk_mira', sheet(mira)); await write('walk_ake', sheet(ake))
+await write('walk_player', sheet(player)); await write('walk_mira', sheet(mira)); await write('walk_ake', sheet(ake)); await write('walk_cat', catSheet())
 for (const m of ['neutral', 'worried', 'smile'] as const) await write(`mira_${m}`, bust(mira, m))
 for (const m of ['neutral', 'smile'] as const) await write(`ake_${m}`, bust(ake, m))
 const FACE_PARTS = ['eyes_half', 'eyes_closed', 'mouth_small', 'mouth_wide']
@@ -258,6 +277,8 @@ street.objects = [
   obj('sign', 'Tram sign', 15, 5, [page({ commands: [tell('Line 0. Last departure {garble 40}03:05{garble off}.')] })]),
   obj('bench', 'Bench', 10, 5, [page({ commands: [tell('Somebody has carved two names here. Snow covers one of them.')] })], 2, 1),
   obj('edge', 'Edge of the platform', 0, 6, [page({ condition: not(v('saw_rails')), trigger: 'enter', commands: [set('saw_rails'), tell('The rails are singing. Something is close.')] })], 24, 1),
+  obj('cat', 'Cat', 21, 6, [page({ sheet: 'walk_cat', solid: true, facePlayer: true, movement: 'path', commands: [tell('The cat looks past me, down the line. It is waiting too.')],
+    path: { mode: 'back', points: [{ x: 0, y: 0, wait: 150, face: 'down' }, { x: -4, y: 0 }, { x: -4, y: -2, wait: 90, face: 'left' }, { x: -2, y: -2, wait: 40 }] } })]),
 ]
 street.onEnter = [c('weather', { kind: 'snow', amount: 'light' }), c('playMusic', { music: 'stop', frames: 40 }), c('backgroundSound', { sound: 'wind', volume: 70, frames: 60 }), cond(not(v('saw_street')), [set('saw_street'), c('wait', { frames: 30 }), tell('Outside. The cold feels like someone else\'s.')])]
 
@@ -346,6 +367,7 @@ const project: Project = {
     ...([['apartment_night', 'Apartment at night'], ['tram_night', 'The tram'], ['empty_street', 'Empty street']] as const).map(([id, name]) => ({ id, name, file: `assets/${id}.png`, kind: 'picture' as const, dither: true, colors: 239, ...(id === 'tram_night' ? { cycles: [{ colors: SIGN, frames: 10 }] } : {}) })),
     ...['mira_neutral', 'mira_worried', 'mira_smile', 'ake_neutral', 'ake_smile', ...['mira', 'ake'].flatMap((w) => FACE_PARTS.map((x) => `${w}_${x}`))].map((id) => ({ id, name: id.replaceAll('_', ' '), file: `assets/${id}.png`, kind: 'sprite' as const, dither: false })),
     ...['walk_player', 'walk_mira', 'walk_ake'].map((id) => ({ id, name: id.replace('_', ' '), file: `assets/${id}.png`, kind: 'sheet' as const, frameWidth: 16, frameHeight: 32, stride: 8 })),
+    { id: 'walk_cat', name: 'walk cat', file: 'assets/walk_cat.png', kind: 'sheet' as const, frameWidth: 16, frameHeight: 16, stride: 6 },
     { id: 'tiles', name: 'Demo tiles', file: 'assets/tiles.png', kind: 'tileset', animations: [
       { blocks: [T.clock!, T.clock_left!, T.clock!, T.clock_right!], frames: 15, width: 1, height: 1 }, { blocks: [T.window!, T.window_2!, T.window!, T.window_3!], frames: 34, width: 1, height: 1 }] },
     ...Object.entries(MUSIC).map(([id, m]) => ({ id, name: m.name, file: `assets/${id}.xm`, kind: 'music' as const, loop: true, volume: 80 })),

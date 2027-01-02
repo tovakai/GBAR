@@ -153,6 +153,15 @@
     "stride": 8
   },
   {
+    "id": "walk_cat",
+    "name": "walk cat",
+    "file": "assets/walk_cat.png",
+    "kind": "sheet",
+    "frameWidth": 16,
+    "frameHeight": 16,
+    "stride": 6
+  },
+  {
     "id": "tiles",
     "name": "Demo tiles",
     "file": "assets/tiles.png",

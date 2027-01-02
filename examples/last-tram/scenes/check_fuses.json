@@ -3,7 +3,7 @@
   "name": "Fuse puzzle",
   "commands": [
     {
-      "id": "d0130",
+      "id": "d0132",
       "type": "if",
       "condition": {
         "op": "and",
@@ -26,47 +26,47 @@
       },
       "then": [
         {
-          "id": "d0118",
+          "id": "d0120",
           "type": "hideBox"
         },
         {
-          "id": "d0119",
+          "id": "d0121",
           "type": "wait",
           "frames": 20
         },
         {
-          "id": "d0120",
+          "id": "d0122",
           "type": "flash",
           "frames": 20
         },
         {
-          "id": "d0121",
+          "id": "d0123",
           "type": "playSound",
           "sound": "power",
           "volume": 100,
           "side": "center"
         },
         {
-          "id": "d0122",
+          "id": "d0124",
           "type": "shake",
           "strength": 3,
           "target": "picture",
           "frames": 40
         },
         {
-          "id": "d0123",
+          "id": "d0125",
           "type": "setVariable",
           "variable": "power_on",
           "operation": "set",
           "value": 1
         },
         {
-          "id": "d0124",
+          "id": "d0126",
           "type": "wait",
           "frames": 20
         },
         {
-          "id": "d0125",
+          "id": "d0127",
           "type": "flicker",
           "kind": "failing light",
           "strength": 70,
@@ -75,26 +75,26 @@
           "frames": 90
         },
         {
-          "id": "d0126",
+          "id": "d0128",
           "type": "wait",
           "frames": 90
         },
         {
-          "id": "d0127",
+          "id": "d0129",
           "type": "narration",
           "text": "Light. Far down the hall, a lock lets go.",
           "append": false,
           "noWait": false
         },
         {
-          "id": "d0129",
+          "id": "d0131",
           "type": "if",
           "condition": {
             "var": "talked_to_mira"
           },
           "then": [
             {
-              "id": "d0128",
+              "id": "d0130",
               "type": "narration",
               "text": "Mira is not in the hallway anymore.",
               "append": false,

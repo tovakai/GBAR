@@ -3,7 +3,7 @@
   "name": "Ending: Five Past Seven",
   "commands": [
     {
-      "id": "d0177",
+      "id": "d0179",
       "type": "say",
       "speaker": "ake",
       "expression": "smile",
@@ -12,7 +12,7 @@
       "noWait": false
     },
     {
-      "id": "d0178",
+      "id": "d0180",
       "type": "fade",
       "direction": "out",
       "color": "white",
@@ -20,24 +20,24 @@
       "frames": 60
     },
     {
-      "id": "d0179",
+      "id": "d0181",
       "type": "hideCharacter",
       "character": ""
     },
     {
-      "id": "d0180",
+      "id": "d0182",
       "type": "background",
       "picture": "empty_street",
       "transition": "cut",
       "keepCharacters": false
     },
     {
-      "id": "d0181",
+      "id": "d0183",
       "type": "wait",
       "frames": 30
     },
     {
-      "id": "d0182",
+      "id": "d0184",
       "type": "fade",
       "direction": "in",
       "color": "white",
@@ -45,32 +45,32 @@
       "frames": 60
     },
     {
-      "id": "d0183",
+      "id": "d0185",
       "type": "narration",
       "text": "Footprints. Two pairs, leading away from the stop.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0184",
+      "id": "d0186",
       "type": "narration",
       "text": "Upstairs a clock begins to strike seven.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0185",
+      "id": "d0187",
       "type": "stopMusic",
       "frames": 60
     },
     {
-      "id": "d0186",
+      "id": "d0188",
       "type": "stopBackgroundSound",
       "layer": "both",
       "frames": 60
     },
     {
-      "id": "d0187",
+      "id": "d0189",
       "type": "fade",
       "direction": "out",
       "color": "black",
@@ -78,21 +78,21 @@
       "frames": 60
     },
     {
-      "id": "d0188",
+      "id": "d0190",
       "type": "setVariable",
       "variable": "been_here",
       "operation": "set",
       "value": 1
     },
     {
-      "id": "d0189",
+      "id": "d0191",
       "type": "narration",
       "text": "{color accent}ENDING 2 – Five Past Seven",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0190",
+      "id": "d0192",
       "type": "endGame"
     }
   ]

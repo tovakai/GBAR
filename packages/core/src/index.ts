@@ -1,4 +1,5 @@
 export * from './model.ts'
+export * from './paths.ts'
 export * from './project-io.ts'
 export * from './commands.ts'
 export * from './compiler.ts'

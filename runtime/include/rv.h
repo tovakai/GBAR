@@ -167,6 +167,8 @@ u32 world_script(u8 obj); /* NONE32 if the object has nothing to run now */
 void world_skip_enter(void);
 void world_save_extra(void);
 void world_load_extra(void);
+void world_path_save(void);
+void world_path_load(void);
 int world_check(void);
 void world_save_ref(void);
 void world_save(void);

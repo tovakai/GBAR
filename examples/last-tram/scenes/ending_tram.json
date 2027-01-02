@@ -3,7 +3,7 @@
   "name": "Ending: Line Zero",
   "commands": [
     {
-      "id": "d0159",
+      "id": "d0161",
       "type": "say",
       "speaker": "ake",
       "expression": "",
@@ -12,11 +12,11 @@
       "noWait": false
     },
     {
-      "id": "d0160",
+      "id": "d0162",
       "type": "hideBox"
     },
     {
-      "id": "d0161",
+      "id": "d0163",
       "type": "characterFlicker",
       "character": "ake",
       "how": "in and out",
@@ -25,17 +25,17 @@
       "frames": 50
     },
     {
-      "id": "d0162",
+      "id": "d0164",
       "type": "wait",
       "frames": 50
     },
     {
-      "id": "d0163",
+      "id": "d0165",
       "type": "hideCharacter",
       "character": ""
     },
     {
-      "id": "d0164",
+      "id": "d0166",
       "type": "glitch",
       "kind": "mixed",
       "strength": "light",
@@ -43,56 +43,56 @@
       "frames": 50
     },
     {
-      "id": "d0165",
+      "id": "d0167",
       "type": "wait",
       "frames": 60
     },
     {
-      "id": "d0166",
+      "id": "d0168",
       "type": "playSound",
       "sound": "bell",
       "volume": 100,
       "side": "center"
     },
     {
-      "id": "d0167",
+      "id": "d0169",
       "type": "shake",
       "strength": 1,
       "target": "picture",
       "frames": 90
     },
     {
-      "id": "d0168",
+      "id": "d0170",
       "type": "wait",
       "frames": 90
     },
     {
-      "id": "d0169",
+      "id": "d0171",
       "type": "background",
       "picture": "empty_street",
       "transition": "fade",
       "keepCharacters": false
     },
     {
-      "id": "d0170",
+      "id": "d0172",
       "type": "narration",
       "text": "In the morning there were no tracks in the snow, and no one to look for them.",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0171",
+      "id": "d0173",
       "type": "stopMusic",
       "frames": 60
     },
     {
-      "id": "d0172",
+      "id": "d0174",
       "type": "stopBackgroundSound",
       "layer": "both",
       "frames": 60
     },
     {
-      "id": "d0173",
+      "id": "d0175",
       "type": "fade",
       "direction": "out",
       "color": "black",
@@ -100,21 +100,21 @@
       "frames": 60
     },
     {
-      "id": "d0174",
+      "id": "d0176",
       "type": "setVariable",
       "variable": "been_here",
       "operation": "set",
       "value": 1
     },
     {
-      "id": "d0175",
+      "id": "d0177",
       "type": "narration",
       "text": "{color accent}ENDING 1 – Line Zero",
       "append": false,
       "noWait": false
     },
     {
-      "id": "d0176",
+      "id": "d0178",
       "type": "endGame"
     }
   ]

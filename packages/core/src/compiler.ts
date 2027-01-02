@@ -1,4 +1,5 @@
 /** Project -> diagnostics, data pack, budget report and ROM image. */
+import { cellsOf, cornersOf } from './paths.ts'
 import { COMMANDS, besideProblem, effectClashes, walkCommands, type Emitter, type Line } from './commands.ts'
 import { BUILTIN, FONT_LIMITS, Face, type FontData } from './font.ts'
 import { convertFont } from './fontfile.ts'
@@ -11,7 +12,7 @@ import { FACE, convertFace, type ConvertedFace, type DrawnLayer } from './faces.
 import { ANIMATION, blockAnimations } from './animation.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
-import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Character, type Command, type Expr, type Expression, type GameMap, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
+import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Character, type Command, type Expr, type Expression, type GameMap, type PathPoint, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
 import { convertMusic, convertBackground, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
@@ -47,7 +48,7 @@ export const TITLE_ID = 'title_screen'
 export const LANGUAGE_ID = 'first_language'
 
 const NONE16 = 0xffff, NONE32 = 0xffffffff
-export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, cycles: 4, cycled: 96, beside: 8, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
+export const LIMITS = { spriteTiles: 192, spritePieces: 48, mapTiles: 1024, mapCells: 8192, mapObjects: 64, mapSprites: 16, mapSheets: 12, patches: 32, mapEdits: 64, pathPoints: 64, cycles: 4, cycled: 96, beside: 8, readTexts: 7968, historyValues: 8, variables: 2048, persistent: 120, gallery: 64, romBytes: 32 * 1024 * 1024 }
 
 class Writer {
   buf = new Uint8Array(1 << 16); len = 0
@@ -446,7 +447,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   for (const s of p.scenes) { at = { kind: 'scene', id: s.id }; scriptOffsets.push(keep(lower(s.commands, 'RET'))) }
 
   // --- Maps
-  type Page = { cond: number; script: number; sheet: number; dir: number; trigger: number; flags: number; move: number; speed: number }
+  type Page = { cond: number; script: number; sheet: number; dir: number; trigger: number; flags: number; move: number; speed: number; path: PathPoint[]; pathMode: number }
   const compiledMaps: { map: GameMap; pages: Page[][]; patches: number[]; enter: number }[] = []
   for (const m of p.maps) {
     at = { kind: 'map', id: m.id }; currentMap = m; currentObject = -1
@@ -469,8 +470,20 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
         if (g.trigger === 'beside' && !g.commands.length) report('warning', `${o.name} runs beside the story, but has no commands`)
         const script = g.commands.length ? keep(lower(g.commands, 'RET', g.trigger === 'beside' ? { key: `beside ${m.id}/${o.id}/${g.id}`, name: `${m.name}: ${o.name}${o.pages.length > 1 ? `, state ${o.pages.indexOf(g) + 1}` : ''}` } : undefined)) : NONE32
         at = here
-        return { cond, script, sheet: g.sheet ? useAsset('sheet', g.sheet) : NONE16, dir: DIRECTIONS.indexOf(g.direction), trigger: TRIGGERS.indexOf(g.trigger),
-          flags: (g.solid ? 1 : 0) | (g.facePlayer ? 2 : 0), move: g.movement === 'wander' ? 1 : 0, speed: g.speed }
+        let path: PathPoint[] = []
+        if (g.movement === 'path') {
+          const l = g.path?.points ?? []
+          if (!l.length) report('warning', `${o.name} should follow a path, but it has no points yet. Draw it on the map`)
+          else if (!l.every((q) => Number.isInteger(q.x) && Number.isInteger(q.y) && Number.isInteger(q.wait ?? 0) && (q.wait ?? 0) >= 0 && (q.wait ?? 0) <= 3600)) report('error', `The path of ${o.name} needs whole cells and waits of 0 to 3600 frames`)
+          else if (l.some((q) => o.x + q.x < 0 || o.y + q.y < 0 || o.x + q.x >= m.width || o.y + q.y >= m.height)) report('error', `The path of ${o.name} leaves the map. Move or remove the points outside`)
+          else if (cornersOf(g.path!).length > LIMITS.pathPoints) report('error', `The path of ${o.name} has ${cornersOf(g.path!).length} points and corners; the limit is ${LIMITS.pathPoints}`)
+          else {
+            path = cornersOf(g.path!); const wall = cellsOf(o, g.path!).find(([x, y]) => m.collision[y]?.[x])
+            if (wall) report('warning', `The path of ${o.name} leads through a wall at ${wall[0]}, ${wall[1]}, where the figure stops. Draw it around the wall, unless a variation or command opens the way`)
+          }
+        }
+        return { path: path.map((q) => ({ ...q, x: o.x + q.x, y: o.y + q.y })), pathMode: ['circle', 'back', 'once'].indexOf(g.path?.mode ?? 'circle'), cond, script, sheet: g.sheet ? useAsset('sheet', g.sheet) : NONE16, dir: DIRECTIONS.indexOf(g.direction), trigger: TRIGGERS.indexOf(g.trigger),
+          flags: (g.solid ? 1 : 0) | (g.facePlayer ? 2 : 0), move: g.movement === 'wander' ? 1 : path.length ? 2 : 0, speed: g.speed }
       })
     })
     at = { kind: 'map', id: m.id }
@@ -514,7 +527,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   }
   const galleryIds = gallery.map((id) => { at = { kind: 'ui', id: 'gallery' }; const i = useAsset('picture', id); at = { kind: 'project', id: p.meta.id }; return i })
   // Mirrors save.c: header, call stack, references, variables, characters, then the largest map.
-  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + 2 + 1 + 4 * 3 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 3 + 3 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
+  const save = saves ? { need: 4 * (6 + 18 + 3 + (varInit.length - persistent.length) * 2 + 3 + 16 + 1 + 4 + 2 + 1 + 4 * 3 + 4 + Math.max(0, ...p.maps.map((m) => m.objects.length * 5 + 4 + (edited.get(m.id)?.cells.size ?? 0) * 2))), room: Math.floor((32768 - (reading.skip === 'read' ? 4096 : 2048)) / (slots + 1) / 4) * 4 } : null
   if (save && save.need > save.room) report('error', `A saved game can need ${save.need} bytes, but a slot holds ${save.room}. Use fewer save slots or fewer variables`)
 
   // --- Start point
@@ -822,7 +835,14 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
       const metaAt = w.align(); conv.meta.flat().forEach((v) => w.u16(v))
       const layersAt = w.align(); for (const l of LAYERS) { m.layers[l].flat().forEach((t) => w.u16(meta(t))); w.align() }
       const collAt = w.align(); m.collision.flat().forEach((c) => w.u8(c ? 1 : 0))
-      const pageAt = pages.map((list) => { const a = w.align(); list.forEach((g) => { w.u32(g.cond); w.u32(g.script); w.u16(g.sheet); w.bytes([g.dir, g.trigger, g.flags, g.move, g.speed, 0]) }); w.align(); return a })
+      const pathAt = new Map<string, number>(), pathOf = (g: Page) => { // states with the same path share it, so that a change of state does not interrupt the walk
+        if (!g.path.length) return 0
+        const k = JSON.stringify([g.pathMode, g.path]), known = pathAt.get(k); if (known) return known
+        const a = w.align(); w.bytes([g.pathMode, g.path.length, 0, 0]); for (const q of g.path) { w.u16(q.x); w.u16(q.y); w.u16(q.wait ?? 0); w.bytes([q.face ? DIRECTIONS.indexOf(q.face) : 4, 0]) }
+        pathAt.set(k, a); return a
+      }
+      pages.flat().forEach(pathOf)
+      const pageAt = pages.map((list) => { const a = w.align(); list.forEach((g) => { w.u32(g.cond); w.u32(g.script); w.u16(g.sheet); w.bytes([g.dir, g.trigger, g.flags, g.move, g.speed, 0]); w.u32(pathOf(g)) }); w.align(); return a })
       const objAt = w.align(); m.objects.forEach((q, i) => { w.u16(q.x); w.u16(q.y); w.bytes([q.width, q.height, q.pages.length, 0]); w.u32(pageAt[i]!); w.u32(key(`object ${q.id}`)) })
       const cellAt = m.patches.map((q) => {
         const a = w.align()
@@ -939,7 +959,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(18); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(19); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
   h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)

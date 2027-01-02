@@ -172,6 +172,12 @@ while text appears, with its own pitch, volume and rhythm. Tested in the editor 
 ROM plays what the preview plays and no frame is dropped. The demo has wind at the tram stop and a voice for each character;
 its playthrough drops one frame, when the menu at the tram stop opens (none before).
 
+**Paths for figures on maps (project format 21).** The movement *Follows a path* walks from point to point: in a circle, there and
+back, or once. Points are clicked on the map and lead around walls; each can have a pause and a direction to look in. The path
+moves along with its object and comes along in pieces. Figures wait for whoever blocks the way and for walls that a variation
+may open, stand still during dialogue, and go on after loading a saved game in the same direction with the rest of their pause.
+Tested in the editor and against mGBA, also with 15 figures at once without dropped frames. The demo has a cat at the tram stop.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -213,7 +219,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 20 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 21 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -234,7 +240,9 @@ back with a second *Change map*, since the previous place is not remembered.
   fifth character can go unreported; the preview then shows the runtime error. The limit for one line has been compared
   with mGBA, not with a console.
 - Movement is grid based with four directions. No smooth or diagonal movement.
-- Objects that wander stand still while a script runs; those moved by an event beside the story go on.
+- A figure that a script moved off its path walks straight back to the first point, not around walls, and can get stuck there.
+  Two figures that meet on one path both wait. A figure never walks onto the player in a way that starts an event.
+- Objects that wander or follow a path stand still while a script runs; those moved by an event beside the story go on.
 - Events beside the story pass through walls if told to, like every *Walk*. They do not appear in the preview's history.
 - Potential endless loops are detected only for `while`/`forever` blocks, not for scenes that jump to each other.
 - With tens of thousands of lines, typing stalls for 0.1 to 0.2 s in Nodes and Screenplay (in a scene of 1,500 lines) and in
@@ -248,7 +256,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 
 ## Next
 
-1. Listen to the background and text sounds on the flash cartridge.
-2. Still missing from the original specification: set paths for figures on maps, diagonal or free walking, IT and S3M import.
+1. Listen to the background and text sounds on the flash cartridge, and look at the cat on its path.
+2. Still missing from the original specification: diagonal or free walking, IT and S3M import.
 
 Postponed: packaging (AUR), author guide.

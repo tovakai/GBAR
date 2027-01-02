@@ -37,6 +37,6 @@ export const SWEDISH: Record<string, string> = {
   'I have checked it {suitcase_looks} times. It gets lighter.': 'Jag har tittat {suitcase_looks} gånger. Den blir lättare.', 'Click. Up.': 'Klick. Upp.', 'Click. Down.': 'Klick. Ner.',
   'The switches hum. Better leave them alone.': 'Brytarna surrar. Bäst att låta dem vara.', 'The lock is electric, and the power is out.': 'Låset är elektriskt, och strömmen är borta.',
   'Left, middle, right. You always forget the middle one.': 'Vänster, mitten, höger. Du glömmer alltid den i mitten.', "Outside. The cold feels like someone else's.": 'Ute. Kylan känns som någon annans.',
-  'Line 0. Last departure {garble 40}03:05{garble off}.': 'Linje 0. Sista avgång {garble 40}03.05{garble off}.', 'Somebody has carved two names here. Snow covers one of them.': 'Någon har ristat in två namn här. Snö täcker det ena.',
+  'Line 0. Last departure {garble 40}03:05{garble off}.': 'Linje 0. Sista avgång {garble 40}03.05{garble off}.', 'The cat looks past me, down the line. It is waiting too.': 'Katten ser förbi mig, bort längs spåret. Den väntar också.', 'Somebody has carved two names here. Snow covers one of them.': 'Någon har ristat in två namn här. Snö täcker det ena.',
   'The rails are singing. Something is close.': 'Rälsen sjunger. Något är nära.', Åke: 'Åke', Mira: 'Mira',
 }

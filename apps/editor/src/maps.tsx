@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { DIRECTIONS, LAYERS, TRIGGERS, emptyMap, emptyPage, evalExpr, exprText, slug, type GameMap, type LayerName, type MapObject, type Project } from '@reverie/core'
+import { DIRECTIONS, LAYERS, TRIGGERS, cellsOf, wayBetween, emptyMap, emptyPage, evalExpr, exprText, slug, type GameMap, type LayerName, type MapObject, type ObjectPath, type Project } from '@reverie/core'
 import { toCanvas, useArt, useCanvases } from './art.ts'
 import { EventEditor } from './events.tsx'
 import { Check, ConditionEditor, Num, Pick, Row, Text } from './fields.tsx'
@@ -32,18 +32,23 @@ export function MapsTab() {
 function MapEditor({ m }: { m: GameMap }) {
   const p = useProject(), sel = useStore((s) => s.sel), overrides = useStore((s) => s.overrides)
   const [tool, setTool] = useState<Tool>(sel.object ? 'object' : 'paint' /* arriving from the list of problems */), [layer, setLayer] = useState<LayerName>('ground'), [tile, setTile] = useState(0), [zoom, setZoom] = useState(2)
+  const [drawing, setDrawing] = useState(false) // points of a path are set with the next clicks
   const [patch, setPatch] = useState<string | undefined>(), [hover, setHover] = useState<Cell | null>(null), [grid, setGrid] = useState(true)
-  const canvas = useRef<HTMLCanvasElement>(null), stroke = useRef<{ key: string; start: Cell; last: Cell; value: number; obj?: Cell } | null>(null), [box, setBox] = useState<[Cell, Cell] | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null), stroke = useRef<{ key: string; start: Cell; last: Cell; value: number; obj?: Cell; point?: number } | null>(null), [box, setBox] = useState<[Cell, Cell] | null>(null)
   const img = useArt(findAsset(p, m.tileset)), sheet = useMemo(() => (img ? toCanvas(img) : null), [img])
   const get = (v: string) => overrides[v] ?? p.variables.find((x) => x.id === v)?.initial ?? 0
   const sheets = p.assets.filter((a) => a.kind === 'sheet'), sprites = useCanvases(sheets)
   const set0 = findAsset(p, m.tileset), moving = useMemo(() => (set0?.kind === 'tileset' ? (set0.animations ?? []).flatMap((a) => a.blocks.slice(0, 1).flatMap((b) => Array.from({ length: a.width * a.height }, (_, i) => b + (i % a.width) + Math.floor(i / a.width) * (img ? Math.floor(img.width / 16) : 1)))) : []), [set0, img])
+  const chosen = tool === 'object' ? m.objects.find((o) => o.id === sel.object) : undefined, walking = chosen?.pages.find((x) => x.id === sel.page) ?? chosen?.pages[0]
+  const route = chosen && walking?.movement === 'path' ? { o: chosen, page: walking.id, path: walking.path ?? { mode: 'circle' as const, points: [] } } : null
+  useEffect(() => { setDrawing(false) }, [sel.object, sel.page, tool])
   const view = resolve(m, get, patch), cols = img ? Math.floor(img.width / 16) : 1
   const change = (fn: (m: GameMap, p: Project) => void, merge = '') => edit((d) => { const x = findMap(d, m.id); if (x) fn(x, d) }, merge)
 
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
       if ((e.target as HTMLElement).matches('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('.eventlist,.preview')) return
+      if (e.key === 'Escape') setDrawing(false)
       const t = TOOLS.find((x) => x[2] === e.key); if (t) setTool(t[0])
       if (['1', '2', '3'].includes(e.key)) setLayer(LAYERS[Number(e.key) - 1]!)
     }
@@ -75,10 +80,25 @@ function MapEditor({ m }: { m: GameMap }) {
       }
       g.fillStyle = '#fff'; g.font = '8px sans-serif'; g.fillText(page ? '•' : '×', o.x * 16 + 4, o.y * 16 + 11)
     }
+    if (route) { // the way, an arrow on every second cell, and the points
+      const o = route.o, l = cellsOf(o, route.path), mid = (c: Cell): Cell => [c[0] * 16 + 8, c[1] * 16 + 8]
+      g.strokeStyle = '#000'; g.lineWidth = 4; for (let pass = 0; pass < 2; pass++) { g.beginPath(); l.forEach((c, i) => g[i ? 'lineTo' : 'moveTo'](...mid(c))); g.stroke(); g.strokeStyle = '#f8c860'; g.lineWidth = 2 }
+      g.lineWidth = 1; g.fillStyle = '#f8c860'
+      l.forEach((c, i) => { const q = l[i + 1]; if (!q || i % 2) return; const [x, y] = mid(c), dx = q[0] - c[0], dy = q[1] - c[1]; g.beginPath(); g.moveTo(x + dx * 12, y + dy * 12); g.lineTo(x + dx * 6 - dy * 4, y + dy * 6 - dx * 4); g.lineTo(x + dx * 6 + dy * 4, y + dy * 6 + dx * 4); g.fill() })
+      g.font = 'bold 8px sans-serif'; g.textAlign = 'center'
+      route.path.points.forEach((q, i) => { const [x, y] = mid([o.x + q.x, o.y + q.y]); const w = i > 8 ? 11 : 8; g.fillStyle = '#000'; g.fillRect(x - 8, y - 8, w + 1, 10); g.fillStyle = '#f8c860'; g.fillRect(x - 8, y - 8, w, 9); g.fillStyle = '#000'; g.fillText(String(i + 1), x - 8 + w / 2, y - 1) })
+      g.textAlign = 'start'
+    }
     if (box) { const [a, b] = box; g.strokeStyle = '#fff'; g.strokeRect(Math.min(a[0], b[0]) * 16 + 0.5, Math.min(a[1], b[1]) * 16 + 0.5, (Math.abs(a[0] - b[0]) + 1) * 16 - 1, (Math.abs(a[1] - b[1]) + 1) * 16 - 1) }
     else if (hover) { g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeRect(hover[0] * 16 + 0.5, hover[1] * 16 + 0.5, 15, 15) }
   })
 
+  /** Adds a point, with the corners that lead around walls. */
+  const addPoint = (to: Cell) => {
+    const o = route!.o, last = route!.path.points.at(-1), from: Cell = last ? [o.x + last.x, o.y + last.y] : to, wall = (x: number, y: number) => !!m.collision[y]?.[x]
+    const way = last ? wayBetween(from, to, m.width, m.height, wall) : [to]
+    change((d) => { const x = d.objects.find((k) => k.id === o.id)!.pages.find((k) => k.id === route!.page)!; (x.path ??= { mode: 'circle', points: [] }).points.push(...way.map(([a, b]) => ({ x: a - o.x, y: b - o.y }))) })
+  }
   const cellOf = (e: PointerEvent): Cell => { const r = canvas.current!.getBoundingClientRect(); return [Math.max(0, Math.min(m.width - 1, Math.floor((e.clientX - r.left) / 16 / zoom))), Math.max(0, Math.min(m.height - 1, Math.floor((e.clientY - r.top) / 16 / zoom)))] }
   /** Writes cells to the base map, or to the variation being edited. */
   const put = (cells: Cell[], value: number, merge: string) => change((d) => {
@@ -102,6 +122,9 @@ function MapEditor({ m }: { m: GameMap }) {
     if (e.button) return
     canvas.current!.setPointerCapture(e.pointerId)
     const at = cellOf(e), key = `stroke${Date.now()}`
+    const point = tool === 'object' && route ? route.path.points.findLastIndex((q) => route.o.x + q.x === at[0] && route.o.y + q.y === at[1]) : -1
+    if (point >= 0 && (drawing || point || route!.path.points[0]!.x || route!.path.points[0]!.y)) { stroke.current = { key, start: at, last: at, value: 0, point }; return } // the first one lies under the figure, which should stay movable
+    if (tool === 'object' && drawing && route) { addPoint(at); return }
     if (tool === 'object') {
       const o = m.objects.findLast((k) => at[0] >= k.x && at[1] >= k.y && at[0] < k.x + k.width && at[1] < k.y + k.height)
       select({ object: o?.id, page: o ? (activePage(o, get) ?? o.pages[0])?.id : undefined, command: undefined })
@@ -116,7 +139,8 @@ function MapEditor({ m }: { m: GameMap }) {
   const moveTo = (e: PointerEvent) => {
     const at = cellOf(e), s = stroke.current; if (hover?.[0] !== at[0] || hover[1] !== at[1]) setHover(at)
     if (!s || (at[0] === s.last[0] && at[1] === s.last[1])) return
-    if (s.obj) change((d) => { const o = d.objects.find((k) => k.id === sel.object)!; o.x = Math.max(0, Math.min(d.width - o.width, s.obj![0] + at[0] - s.start[0])); o.y = Math.max(0, Math.min(d.height - o.height, s.obj![1] + at[1] - s.start[1])) }, s.key)
+    if (s.point !== undefined) change((d) => { const q = d.objects.find((k) => k.id === route!.o.id)!.pages.find((k) => k.id === route!.page)!.path!.points[s.point!]!; q.x = at[0] - route!.o.x; q.y = at[1] - route!.o.y }, s.key)
+    else if (s.obj) change((d) => { const o = d.objects.find((k) => k.id === sel.object)!; o.x = Math.max(0, Math.min(d.width - o.width, s.obj![0] + at[0] - s.start[0])); o.y = Math.max(0, Math.min(d.height - o.height, s.obj![1] + at[1] - s.start[1])) }, s.key)
     else if (tool === 'rect') setBox([s.start, at]); else put(line(s.last, at), s.value, s.key)
     s.last = at
   }
@@ -144,12 +168,12 @@ function MapEditor({ m }: { m: GameMap }) {
       {hover && <button type="button" className="push" title="Uses the last cell you pointed at" onClick={() => play({ kind: 'map', id: m.id, x: hover[0], y: hover[1] })}>▶ Play from here</button>}
     </div>
     <div className="mapwork">
-      <div className="mapscroll" onDoubleClick={() => hover && tool === 'object' && !m.objects.some((o) => o.id === sel.object && hover[0] >= o.x && hover[0] < o.x + o.width && hover[1] >= o.y && hover[1] < o.y + o.height) && addObject(...hover)}>
+      <div className="mapscroll" onDoubleClick={() => hover && tool === 'object' && !drawing && !m.objects.some((o) => o.id === sel.object && hover[0] >= o.x && hover[0] < o.x + o.width && hover[1] >= o.y && hover[1] < o.y + o.height) && addObject(...hover)}>
         <canvas ref={canvas} data-testid="map" style={{ width: m.width * 16 * zoom, height: m.height * 16 * zoom }} onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
-        <p className="hint">{tool === 'object' ? 'Double-click an empty cell to add an object. Drag to move.' : 'Right-click picks the tile under the pointer.'}{patch ? ' You are painting a variation; the base map is not changed.' : forced ? ` Showing the world with ${forced} test value${forced > 1 ? 's' : ''} set (see Variables).` : ''}</p>
+        <p className="hint">{drawing ? 'Click the cells to walk to; the way goes around walls. Drag a point to move it. Escape ends drawing.' : tool === 'object' ? 'Double-click an empty cell to add an object. Drag to move.' : 'Right-click picks the tile under the pointer.'}{patch ? ' You are painting a variation; the base map is not changed.' : forced ? ` Showing the world with ${forced} test value${forced > 1 ? 's' : ''} set (see Variables).` : ''}</p>
       </div>
       <aside className="mapside">
-        {tool === 'object' && object ? <ObjectPanel m={m} o={object} change={change} /> : <>
+        {tool === 'object' && object ? <ObjectPanel m={m} o={object} change={change} drawing={drawing} setDrawing={setDrawing} /> : <>
           {sheet && img && <TilePicker sheet={sheet} cols={cols} rows={Math.floor(img.height / 16)} tile={tile} moving={moving} onPick={(t) => { setTile(t); if (tool !== 'fill' && tool !== 'rect') setTool('paint') }} />}
           {!sheet && <p className="note warning">Choose a tileset below to start painting.</p>}
           <MapSettings m={m} change={change} />
@@ -202,7 +226,22 @@ function Variations({ m, change, patch, setPatch }: { m: GameMap; change: Change
   </section>
 }
 
-function ObjectPanel({ m, o, change }: { m: GameMap; o: MapObject; change: Change }) {
+/** The points of a path. They are drawn on the map; here they get their pauses. */
+function PathFields({ o, path, change, drawing, setDrawing }: { o: MapObject; path: ObjectPath; change(fn: (path: ObjectPath) => void, merge?: string): void; drawing: boolean; setDrawing(v: boolean): void }) {
+  return <div className="path" data-testid="path">
+    <Row label="At the end"><Pick aria-label="At the end" value={path.mode} options={[{ id: 'circle', name: 'Walks back to point 1 and begins again' }, { id: 'back', name: 'Goes back the same way' }, { id: 'once', name: 'Stays there' }]} onChange={(v) => change((x) => { x.mode = v as ObjectPath['mode'] })} /></Row>
+    <div className="toolbar"><button type="button" className={drawing ? 'on' : 'primary'} onClick={() => setDrawing(!drawing)}>{drawing ? 'Done' : path.points.length > 1 ? 'Draw more' : 'Draw path'}</button>
+      {path.points.length > 1 && <button type="button" onClick={() => change((x) => { x.points = [{ x: 0, y: 0 }] })}>Start over</button>}</div>
+    {path.points.length > 1 && <table><thead><tr><th>Point</th><th>Wait (frames)</th><th>Look</th><th /></tr></thead><tbody>{path.points.map((q, i) => <tr key={i}>
+      <td title={`${o.x + q.x}, ${o.y + q.y}`}>{i + 1}</td>
+      <td><Num aria-label={`Wait at point ${i + 1}`} min={0} max={3600} value={q.wait ?? 0} onChange={(v) => change((x) => { const t = x.points[i]!; if (v > 0) t.wait = Math.min(3600, v); else delete t.wait }, `path.${i}`)} /></td>
+      <td><Pick aria-label={`Look at point ${i + 1}`} none="ahead" value={q.face} options={DIRECTIONS} onChange={(v) => change((x) => { const t = x.points[i]!; if (v) t.face = v as typeof DIRECTIONS[number]; else delete t.face })} /></td>
+      <td><button type="button" className="icon" title={`Remove point ${i + 1}`} onClick={() => change((x) => { x.points.splice(i, 1) })}>✕</button></td></tr>)}</tbody></table>}
+    <p className="hint">The path moves along with the object. The figure stands still during dialogue and waits when a wall or somebody is in its way; without “Blocks the way” it passes through others.</p>
+  </div>
+}
+
+function ObjectPanel({ m, o, change, drawing, setDrawing }: { m: GameMap; o: MapObject; change: Change; drawing: boolean; setDrawing(v: boolean): void }) {
   const p = useProject(), pageId = useStore((s) => s.sel.page), g = o.pages.find((x) => x.id === pageId) ?? o.pages[0], i = g ? o.pages.indexOf(g) : -1
   const obj = (fn: (o: MapObject) => void, merge = '') => change((d) => { const x = d.objects.find((k) => k.id === o.id); if (x) fn(x) }, merge && `${o.id}.${merge}`)
   const num = (k: 'x' | 'y' | 'width' | 'height', label: string, min: number) => <Row label={label}><Num min={min} value={o[k]} onChange={(v) => obj((x) => { x[k] = Math.max(min, Math.min(255, v)) }, k)} /></Row>
@@ -226,7 +265,8 @@ function ObjectPanel({ m, o, change }: { m: GameMap; o: MapObject; change: Chang
         {g.trigger === 'beside' && <p className="hint">Runs beside the story and starts over whenever it ends, while this state is active and the map is shown, also during dialogue. To move somebody the player can talk to, put the walking into a second, invisible object.</p>}
         <Row label="Blocks the way"><Check value={g.solid} onChange={(v) => obj((x) => { x.pages[i]!.solid = v })} /></Row>
         <Row label="Turns to player"><Check value={g.facePlayer} onChange={(v) => obj((x) => { x.pages[i]!.facePlayer = v })} /></Row>
-        <Row label="Movement"><Pick value={g.movement} options={[{ id: 'still', name: 'Stands still' }, { id: 'wander', name: 'Wanders' }]} onChange={(v) => obj((x) => { x.pages[i]!.movement = v as typeof g.movement })} /></Row>
+        <Row label="Movement"><Pick value={g.movement} options={[{ id: 'still', name: 'Stands still' }, { id: 'wander', name: 'Wanders' }, { id: 'path', name: 'Follows a path' }]} onChange={(v) => { obj((x) => { const t = x.pages[i]!; t.movement = v as typeof g.movement; if (v === 'path') t.path ??= { mode: 'circle', points: [{ x: 0, y: 0 }] } }); setDrawing(v === 'path' && !g.path) }} /></Row>
+        {g.movement === 'path' && <PathFields o={o} path={g.path ?? { mode: 'circle', points: [] }} drawing={drawing} setDrawing={setDrawing} change={(fn, merge) => obj((x) => { fn(x.pages[i]!.path ??= { mode: 'circle', points: [] }) }, merge && `${g.id}.${merge}`)} />}
         <Row label="Speed"><Num min={1} max={8} value={g.speed} onChange={(v) => obj((x) => { x.pages[i]!.speed = v }, 'speed')} /></Row>
       </>}
     </section>

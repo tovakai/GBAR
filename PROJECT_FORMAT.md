@@ -119,6 +119,7 @@ The desktop editor keeps them in `~/.local/share/org.reverie.engine/library`, th
 - 10: `settings` and `gallery` in `project.json`, command `settingsMenu`. Text keys `settings/<field>`, `gallery/<field>`.
 - 11: asset kind `frame`; frame `picture` and `framePicture` in `ui`.
 - 12: commands `filter` and `weather`; `style` in `fade`; transitions `fade white`, `pixels`, `wipe`, `curtain`, `box`.
+- 22: `player.walking` in `project.json`: `grid`, `diagonal` or `free`.
 - 21: movement `path` of map objects with `path`: `{ "mode": "circle", "points": [{ "x": 0, "y": 0, "wait": 60, "face": "up" }] }`.
   `mode` is `circle`, `back` or `once`; points count cells from the place of the object; `wait` and `face` are optional.
 - 20: commands `backgroundSound` and `stopBackgroundSound`; optional `textSound` in characters and `text.sound` in `project.json`,

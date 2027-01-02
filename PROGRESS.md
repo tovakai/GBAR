@@ -178,6 +178,13 @@ moves along with its object and comes along in pieces. Figures wait for whoever 
 may open, stand still during dialogue, and go on after loading a saved game in the same direction with the rest of their pause.
 Tested in the editor and against mGBA, also with 15 figures at once without dropped frames. The demo has a cat at the tram stop.
 
+**Ways of walking (project format 22).** The player walks cell by cell, cell by cell with diagonals, or freely by pixels (Project
+Settings). Diagonally the speed is the same and the line straight; nobody cuts a corner. Free walking stops where the key is
+released, slides along walls, goes around corners it only touches, and fits through gaps of one cell. Events go by the cell under
+the feet, A reaches everything in the next cell, and a script that moves the player brings them back to the cells. Tested against
+mGBA: 1500 frames of random keys in a maze with 51 objects, for both new ways at each speed, without dropped frames and never
+inside a wall; the demo can be finished in all three ways. Existing games and the demo walk as before.
+
 **Ahead of schedule:** conditional object states and map variations, compound conditions, variable usage counts, test
 values, live variable editing, running-command highlight, reachability and reference warnings, basic budget report,
 and the demo "The Last Tram" (three maps, two characters, puzzle, changing room, hidden flag, two endings).
@@ -219,7 +226,7 @@ back with a second *Change map*, since the previous place is not remembered.
   variations for lasting changes.
 - In scenes, commands for map objects act on the map that is loaded, even if the object chosen belongs to another.
 - Saves do not store an open text window, a running flash or shake, or steps a character still has to walk.
-- Projects are upgraded to format 21 on their next save; older copies of the editor then refuse to open them.
+- Projects are upgraded to format 22 on their next save; older copies of the editor then refuse to open them.
 - Backups are in the project folder and do not protect against losing the disk. Thinning happens when a copy is made.
 - Pieces: a map object comes without the tiles and variations drawn at its place; whole maps cannot be saved as pieces.
   Tile numbers in *Change tile* are not translated to another tileset (a note says so). Files of an insertion that was
@@ -239,7 +246,8 @@ back with a second *Change map*, since the previous place is not remembered.
 - The analysis of full moments ignores conditions, so some of its warnings cannot happen. In games too large to follow, a
   fifth character can go unreported; the preview then shows the runtime error. The limit for one line has been compared
   with mGBA, not with a console.
-- Movement is grid based with four directions. No smooth or diagonal movement.
+- Only the player can walk diagonally or freely, and looks in four directions while doing so. Figures go from cell to cell.
+- After free walking, a saved game continues in the middle of the cell, up to 8 pixels from where the player stood.
 - A figure that a script moved off its path walks straight back to the first point, not around walls, and can get stuck there.
   Two figures that meet on one path both wait. A figure never walks onto the player in a way that starts an event.
 - Objects that wander or follow a path stand still while a script runs; those moved by an event beside the story go on.
@@ -257,6 +265,7 @@ devkitARM, prebuilt runtime with appended data, WebAssembly preview from the sam
 ## Next
 
 1. Listen to the background and text sounds on the flash cartridge, and look at the cat on its path.
-2. Still missing from the original specification: diagonal or free walking, IT and S3M import.
+2. Try the three ways of walking on the flash cartridge and choose one for the demo.
+3. Still missing from the original specification: IT and S3M import.
 
 Postponed: packaging (AUR), author guide.

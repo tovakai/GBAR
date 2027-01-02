@@ -10,7 +10,7 @@ typedef struct {
     const RvSheet *sheet;
     const RvPage *page;
     u8 dir, w, h, speed;
-    u8 anim, moving, steps, walk_dir;
+    u8 anim, moving, steps, roam; /* roam: the player walks freely in this frame */
     u8 go, beside;     /* direction of the steps; last moved by an event beside the story */
     u8 slot, pal, idle, hidden;
     u16 drawn;         /* sheet frame currently in VRAM, NONE = reload */
@@ -36,6 +36,7 @@ static u32 n_edits;
 /* What the camera looks at: an object, or a fixed point (obj = NONE). */
 static struct { u8 obj; s16 x, y, x0, y0; u16 t, n; } cam;
 static u8 talking; /* object whose commands the story runs, 0 none */
+static u8 diagonal; /* parts of a pixel while walking diagonally, see `pace` */
 static s8 leave_from; /* object whose region the player is standing in, -1 none */
 
 void world_reset(void) { map = NULL; n_act = 0; vram_ready = 0; enter_pending = menu_pressed = use_pressed = 0; newest = -1; leave_from = -1; n_edits = 0; cam.obj = 0; cam.n = 0; rv_debug.map = RV_NONE16; talking = 0; vm_beside_clear(); }
@@ -135,7 +136,7 @@ static void camera(void) {
 
 static void place(Actor *a, s32 x, s32 y) {
     a->cx = x; a->cy = y; a->px = x * 16; a->py = y * 16;
-    a->moving = a->steps = a->beside = 0;
+    a->moving = a->steps = a->beside = a->roam = 0;
     a->goal = NO_GOAL; a->back = a->there = 0; a->pause = 0;
 }
 
@@ -228,12 +229,20 @@ static void stream(void) {
 }
 
 /* --- Movement -------------------------------------------------------------- */
+/* Free walking: the player's feet, 10x10 pixels at the bottom of a figure's 16x16. */
+enum { FEET_X = 3, FEET_Y = 6, FEET = 10 };
+static int feet_in(s32 px, s32 py, s32 x, s32 y, s32 w, s32 h) {
+    return px + FEET_X < x + w && px + FEET_X + FEET > x && py + FEET_Y < y + h && py + FEET_Y + FEET > y;
+}
+static int blocks(const Actor *a) { return !a->hidden && a->page && a->page->flags & PAGE_SOLID; }
+
 /* By the player or an object that blocks the way. */
 static int occupied(u32 self, s32 x, s32 y) {
     for (u32 i = 0; i < n_act; i++) {
         if (i == self) continue;
         const Actor *a = &act[i];
-        if (i && (a->hidden || !a->page || !(a->page->flags & PAGE_SOLID))) continue;
+        if (i && !blocks(a)) continue;
+        if (!i && hdr->player_walk == WALK_FREE && !a->moving) { if (feet_in(a->px, a->py, x * 16, y * 16, 16, 16)) return 1; continue; }
         if (x >= a->cx && y >= a->cy && x < a->cx + a->w && y < a->cy + a->h) return 1;
     }
     return 0;
@@ -242,10 +251,21 @@ static int occupied(u32 self, s32 x, s32 y) {
 static int blocked(u32 self, s32 x, s32 y) { return !inside(x, y) || solid[cell_at(x, y)] || occupied(self, x, y); }
 
 static void begin_step(Actor *a, u8 dir) {
-    a->dir = dir; a->walk_dir = dir;
+    a->dir = dir;
     a->cx += DX[dir]; a->cy += DY[dir];
     a->moving = 1;
 }
+
+/* Pixels to go in this frame, in each direction. Diagonally 181/256, so that the speed is the same;
+ * both directions get the same number, which keeps the line straight. */
+static s32 pace(const Actor *a, int both) {
+    s32 v = a->speed ? a->speed : 1;
+    if (!both) return v;
+    u32 p = diagonal + (u32)v * 181;
+    diagonal = p;
+    return p >> 8;
+}
+static s32 toward(s32 from, s32 to, s32 v) { return to > from + v ? from + v : to < from - v ? from - v : to; }
 
 /* Pixels a sheet walks with one picture. `anim` counts pixels, so the feet keep up at
  * every speed: step A, stand, step B, stand. */
@@ -254,13 +274,15 @@ static u32 stride(const Actor *a) { return a->sheet && a->sheet->stride ? a->she
 /* Returns 1 on the frame an actor arrives in its cell. */
 static int glide(Actor *a) {
     u32 s = stride(a);
+    if (a->roam) return 0;
     if (!a->moving) { a->anim = a->anim && a->anim <= 2 * s ? 2 * s : 0; return 0; } /* next time the other foot */
     s32 tx = a->cx * 16, ty = a->cy * 16, v = a->speed ? a->speed : 1;
     a->anim = a->anim + v > 4 * (s32)s ? a->anim + v - 4 * (s32)s : a->anim + v;
-    a->px += DX[a->walk_dir] * v; a->py += DY[a->walk_dir] * v;
-    s32 left = (tx - a->px) * DX[a->walk_dir] + (ty - a->py) * DY[a->walk_dir];
-    if (left > 0) return 0;
-    a->px = tx; a->py = ty; a->moving = 0;
+    /* Both only for the player: diagonally, or back to the cells after walking freely. */
+    v = pace(a, a->px != tx && a->py != ty);
+    a->px = toward(a->px, tx, v); a->py = toward(a->py, ty, v);
+    if (a->px != tx || a->py != ty) return 0;
+    a->moving = 0;
     return 1;
 }
 
@@ -273,10 +295,28 @@ static void run_page(u32 i) {
     talking = i;
 }
 
+/* The object at a point of the map that A is for, where it stands or is seen. */
+static int used_at(s32 x, s32 y) {
+    if (x < 0 || y < 0) return -1;
+    int i = region_at(x >> 4, y >> 4, TRIG_ACTION);
+    for (u32 k = 1; i < 0 && k < n_act; k++) {
+        const Actor *a = &act[k];
+        if (a->page && !a->hidden && a->page->trigger == TRIG_ACTION && x >= a->px && y >= a->py && x < a->px + a->w * 16 && y < a->py + a->h * 16) i = (int)k;
+    }
+    return i;
+}
 static int interact(void) {
-    s32 fx = act[0].cx + DX[act[0].dir], fy = act[0].cy + DY[act[0].dir];
-    int i = region_at(fx, fy, TRIG_ACTION);
-    if (i < 0) i = region_at(act[0].cx, act[0].cy, TRIG_ACTION);
+    const Actor *p = &act[0];
+    int i = -1;
+    if (hdr->player_walk == WALK_FREE) { /* far enough for the next cell from anywhere in this one; before the middle of the feet, then their edges */
+        s32 x = p->px + FEET_X + FEET / 2, y = p->py + FEET_Y + FEET / 2, dx = DX[p->dir], dy = DY[p->dir];
+        x += dx * 17; y += dy * 17;
+        i = used_at(x, y);
+        if (i < 0) i = used_at(x - (dy ? FEET / 2 : 0), y - (dx ? FEET / 2 : 0));
+        if (i < 0) i = used_at(x + (dy ? FEET / 2 - 1 : 0), y + (dx ? FEET / 2 - 1 : 0));
+    }
+    else i = region_at(p->cx + DX[p->dir], p->cy + DY[p->dir], TRIG_ACTION);
+    if (i < 0) i = region_at(p->cx, p->cy, TRIG_ACTION);
     if (i < 0) return 0;
     run_page(i);
     return 1;
@@ -298,6 +338,58 @@ static int arrived(void) {
     return vm_active();
 }
 
+/* --- Free walking --- */
+/* Would the player run into something there? What they already stand in does not hold them. */
+static int bumps(s32 px, s32 py) {
+    const Actor *p = &act[0];
+    s32 l = px + FEET_X, t = py + FEET_Y, r = l + FEET - 1, b = t + FEET - 1;
+    if (px < 0 || py < 0 || px > map->w * 16 - 16 || py > map->h * 16 - 16) return 1;
+    for (s32 y = t >> 4; y <= b >> 4; y++)
+        for (s32 x = l >> 4; x <= r >> 4; x++)
+            if (solid[cell_at(x, y)] && !feet_in(p->px, p->py, x * 16, y * 16, 16, 16)) return 1;
+    for (u32 i = 1; i < n_act; i++) {
+        const Actor *a = &act[i];
+        if (!blocks(a)) continue;
+        s32 w = a->w * 16, h = a->h * 16; /* where it is seen, and where it is going */
+        if (feet_in(px, py, a->px, a->py, w, h) && !feet_in(p->px, p->py, a->px, a->py, w, h)) return 1;
+        if (a->moving && feet_in(px, py, a->cx * 16, a->cy * 16, w, h) && !feet_in(p->px, p->py, a->cx * 16, a->cy * 16, w, h)) return 1;
+    }
+    return 0;
+}
+static int advance(s32 sx, s32 sy, s32 n) { /* as far as possible; n is at most the walking speed */
+    Actor *p = &act[0];
+    if (!bumps(p->px + sx * n, p->py + sy * n)) { p->px += sx * n; p->py += sy * n; return n; }
+    s32 k = 0;
+    while (k < n && !bumps(p->px + sx, p->py + sy)) { p->px += sx; p->py += sy; k++; }
+    return k;
+}
+static void roam(s32 sx, s32 sy) {
+    Actor *p = &act[0];
+    if (sx && sy) { /* along a wall only one way is left, at full speed */
+        int x = !bumps(p->px + sx, p->py), y = !bumps(p->px, p->py + sy);
+        if (x != y) { if (x) sy = 0; else sx = 0; }
+    }
+    u8 h = sx < 0 ? DIR_LEFT : DIR_RIGHT, v = sy < 0 ? DIR_UP : DIR_DOWN;
+    if (!sy || (sx && p->dir != v && (p->dir == h || newest == h))) p->dir = h; else p->dir = v;
+    s32 n = pace(p, sx && sy), gone = 0;
+    if (sx) gone += advance(sx, 0, n);
+    if (sy) gone += advance(0, sy, n);
+    if (!gone && !(sx && sy)) /* caught on a corner: around it, if there is room within a few pixels */
+        for (s32 side = -1; side <= 1 && !gone; side += 2) {
+            s32 ox = sy ? side : 0, oy = sx ? side : 0, room = 16 - FEET;
+            if (bumps(p->px + ox * room + sx, p->py + oy * room + sy)) continue;
+            for (s32 k = 0; k < n && bumps(p->px + sx, p->py + sy); k++) { if (!advance(ox, oy, 1)) break; gone++; }
+        }
+    if (!gone) return;
+    p->roam = 1;
+    s32 s = 4 * (s32)stride(p), a = p->anim + (p->speed ? p->speed : 1);
+    p->anim = a > s ? a - s : a;
+    s32 cx = (p->px + FEET_X + FEET / 2) >> 4, cy = (p->py + FEET_Y + FEET / 2) >> 4;
+    if (cx == p->cx && cy == p->cy) return;
+    p->cx = cx; p->cy = cy;
+    arrived();
+}
+
 static void player_input(void) {
     Actor *p = &act[0];
     if (keys_new & K_START) menu_pressed = 1; /* remembered until the step ends */
@@ -305,6 +397,7 @@ static void player_input(void) {
     static const u16 K[4] = {K_DOWN, K_LEFT, K_RIGHT, K_UP};
     for (int d = 0; d < 4; d++) if (keys_new & K[d]) newest = d;
     if (newest >= 0 && !(keys & K[newest])) newest = -1;
+    p->roam = 0;
     if (p->moving) return;
     int use = use_pressed;
     use_pressed = 0;
@@ -312,6 +405,21 @@ static void player_input(void) {
     int menu = menu_pressed;
     menu_pressed = 0;
     if (menu && hdr->menu_script != RV_NONE16) { vm_menu(); return; }
+    s32 sx = (keys & K_RIGHT ? 1 : 0) - (keys & K_LEFT ? 1 : 0), sy = (keys & K_DOWN ? 1 : 0) - (keys & K_UP ? 1 : 0);
+    if (hdr->player_walk == WALK_FREE) {
+        if (sx || sy) roam(sx, sy);
+        return;
+    }
+    if (hdr->player_walk == WALK_DIAGONAL && sx && sy) {
+        int x = !blocked(0, p->cx + sx, p->cy), y = !blocked(0, p->cx, p->cy + sy);
+        u8 h = sx < 0 ? DIR_LEFT : DIR_RIGHT, v = sy < 0 ? DIR_UP : DIR_DOWN;
+        if (x && y && !blocked(0, p->cx + sx, p->cy + sy)) { /* not around corners */
+            if (p->dir != h && p->dir != v) p->dir = newest == h ? h : v;
+            p->cx += sx; p->cy += sy; p->moving = 1; diagonal = 0;
+            return;
+        }
+        if (x != y) { begin_step(p, x ? h : v); return; }
+    }
     /* Newest press wins; otherwise keep heading the same way while held. */
     int dir = newest;
     if (dir < 0 && keys & K[p->dir]) dir = p->dir;
@@ -413,7 +521,7 @@ int world_walking(void) {
 void world_face(u8 o, u8 dir) {
     if (o >= n_act) return;
     if (dir == 0xFE) {
-        s32 dx = act[0].cx - act[o].cx, dy = act[0].cy - act[o].cy;
+        s32 dx = act[0].px - act[o].px, dy = act[0].py - act[o].py;
         s32 ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
         dir = ax > ay ? (dx < 0 ? DIR_LEFT : DIR_RIGHT) : (dy < 0 ? DIR_UP : DIR_DOWN);
     }
@@ -479,7 +587,7 @@ void world_update(void) {
         else for (u32 i = 1; i < n_act && !vm_active(); i++)
             if (act[i].page && act[i].page->trigger == TRIG_AUTO) run_page(i);
     }
-    if (vm_active()) use_pressed = 0;
+    if (vm_active()) use_pressed = act[0].roam = 0;
     else {
         if (!player_arrived || !arrived()) player_input();
         for (u32 i = 1; i < n_act; i++) { wander(i); follow(i); }
@@ -493,7 +601,7 @@ static void draw_actor(Actor *a) {
     const RvSheet *s = a->sheet;
     if (!s) return;
     u32 f = 0;
-    if ((a->moving || a->steps) && a->anim && s->frames > 1) {
+    if ((a->moving || a->steps || a->roam) && a->anim && s->frames > 1) {
         u32 k = (a->anim - 1u) / stride(a);
         f = k & 1 ? 0 : k && s->frames > 2 ? 2 : 1;
     }

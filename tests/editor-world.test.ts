@@ -30,6 +30,7 @@ test('map commands in the editor', { skip: present ? false : 'Chromium not insta
     await p.click('role=tab[name=/^Build/]'); await p.waitForTimeout(600); assert.equal(await p.locator('.note.error').count(), 0)
     // Playing a scene that returns to a map no longer stops with an error.
     await p.click('role=tab[name=/^Story/]'); await p.click('text=▶ Play scene'); await p.getByTestId('status').waitFor(); await p.waitForTimeout(500); assert.equal(await p.locator('.preview .note.error').count(), 0)
+    await p.click('role=tab[name=/^Project Settings/]'); await p.getByLabel('Walks', { exact: true }).selectOption('free'); assert.equal((await file('project.json')).player.walking, 'free')
     assert.deepEqual(problems, [])
   } finally { await browser.close(); server.kill(); await rm(dir, { recursive: true, force: true }) }
 })

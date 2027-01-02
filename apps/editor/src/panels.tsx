@@ -330,6 +330,8 @@ export function SettingsTab() {
     <h3>Player on maps</h3>
     <Row label="Walking sheet"><Pick value={m.player.sheet} none="Invisible" options={p.assets.filter((a) => a.kind === 'sheet')} onChange={(v) => change((x) => { x.player.sheet = v || null })} /></Row>
     <Row label="Walking speed"><Pick value={String(m.player.speed)} options={[{ id: '1', name: 'Slow' }, { id: '2', name: 'Normal' }, { id: '4', name: 'Fast' }]} onChange={(v) => change((x) => { x.player.speed = Number(v) })} /></Row>
+    <Row label="Walks"><Pick aria-label="Walks" value={m.player.walking} options={[{ id: 'grid', name: 'Cell by cell' }, { id: 'diagonal', name: 'Cell by cell, also diagonally' }, { id: 'free', name: 'Freely' }]} onChange={(v) => change((x) => { x.player.walking = v as typeof m.player.walking })} /></Row>
+    <p className="hint">{m.player.walking === 'free' ? 'The player stops anywhere and fits through gaps one cell wide. Events still go by the cell under the player’s feet, and a script that moves the player returns them to the cells first.' : m.player.walking === 'diagonal' ? 'With two directions held the player crosses to the diagonal cell, unless a wall or somebody is beside the way.' : 'Every step leads to the next cell, which suits puzzles and exact places.'}</p>
     <h3>START menu</h3>
     <Row label="Scene when START is pressed"><Pick value={m.menuScene} none="Nothing happens" options={p.scenes} onChange={(v) => change((x) => { x.menuScene = v || null })} /></Row>
     <p className="hint">Opens on maps and during dialogue and untimed choices. When the scene ends, the game continues where it was.</p>

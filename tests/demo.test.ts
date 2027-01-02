@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import type { Project } from '../packages/core/src/index.ts'
 import { Player, compileDir, demoDir, pixelDiff, repo, replay } from './harness.ts'
 import { KEY, TITLE_ID } from '../packages/core/src/index.ts'
 
@@ -26,8 +27,8 @@ async function verify(p: Player, save?: string) {
   }
   return got
 }
-async function start() {
-  const { project, result } = await compileDir(demoDir)
+async function start(edit?: (p: Project) => void) {
+  const { project, result } = await compileDir(demoDir, edit)
   assert.deepEqual(result.diagnostics, [])
   const p = await Player.start(project, result); p.toChoice(); p.shot('title'); p.pick(0); p.until(() => p.command() !== TITLE_ID); return p
 }
@@ -65,8 +66,8 @@ test('demo: hidden ending, compared with mGBA throughout', async () => {
   assert.ok(got.at(-1)!.lag <= 2, `${got.at(-1)!.lag} dropped frames`)
 })
 
-test('demo: plain ending is reachable without the hidden flag', async () => {
-  const p = await start()
+for (const walking of ['grid', 'diagonal', 'free'] as const) test(`demo: plain ending is reachable without the hidden flag, walking: ${walking}`, async () => {
+  const p = await start((q) => { q.meta.player.walking = walking })
   p.free(); p.walk('U3 R5 U1'); p.free(); p.frame(0, 40)
   p.walk('D1 R9'); p.tap(KEY.A); p.toChoice(); p.pick(0); p.free()
   assert.equal(p.get('trust'), 2)

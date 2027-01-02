@@ -6,7 +6,7 @@
 #include "rv_types.h"
 
 #define RV_MAGIC 0x45525652u /* "RVRE" */
-#define RV_FORMAT_VERSION 19
+#define RV_FORMAT_VERSION 20
 #define RV_NONE16 0xFFFFu
 #define RV_NONE32 0xFFFFFFFFu
 
@@ -27,7 +27,7 @@ typedef struct {
     u32 o_font;      /* RvFont */
     u32 o_ui;        /* RvUi */
     u32 o_code, code_size;
-    u16 player_sheet; u8 player_speed, pad0;
+    u16 player_sheet; u8 player_speed, player_walk; /* WALK_* */
     u32 o_keys;      /* u32[]: save keys, see save.c */
     u32 o_sites, n_sites; /* RvSite[n]: places a save can resume */
     u32 o_persist;   /* u16[n]: persistent variables */
@@ -151,6 +151,7 @@ typedef struct { s16 x, y; u8 w, h, n_pages, pad; u32 o_pages, key; } RvObject;
 
 enum { TRIG_ACTION, TRIG_ENTER, TRIG_LEAVE, TRIG_AUTO, TRIG_NONE, TRIG_BESIDE };
 enum { PAGE_SOLID = 1, PAGE_FACE_PLAYER = 2, PAGE_FIXED_DIR = 4 };
+enum { WALK_GRID, WALK_DIAGONAL, WALK_FREE }; /* cell by cell, the same with diagonals, by pixels */
 enum { MOVE_STILL, MOVE_WANDER, MOVE_PATH };
 enum { PATH_CIRCLE, PATH_BACK, PATH_ONCE };
 /* One point lies straight ahead of the last; `face`: direction while waiting, or 4. */

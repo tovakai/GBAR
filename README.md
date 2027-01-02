@@ -49,6 +49,7 @@ complete little games with pictures to replace. To begin with nothing:
    An object can have several *states*, and a map several *variations*, chosen by conditions.
    *Runs when: All the time* repeats an event beside the story, while the player walks and reads: a flickering lamp, a machine.
    *Movement: Follows a path* lets a figure patrol: click the cells it should walk to, and set where it waits and looks.
+   Whether the player walks cell by cell, also diagonally or freely is chosen in Project Settings.
 5. **Saving:** make a scene with a choice that runs *Save game*, and select it as the START menu in Project
    Settings. In the first scene, *Check save* and *Load game* offer to continue. The demo does exactly this.
 6. **Nodes** in the Story tab shows the same commands as boxes and arrows; events on maps have a switch for it. Commands

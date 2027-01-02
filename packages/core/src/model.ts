@@ -1,5 +1,5 @@
 /** Project data model. This is what is stored on disk; see PROJECT_FORMAT.md. */
-export const PROJECT_VERSION = 21
+export const PROJECT_VERSION = 22
 
 export type Direction = 'down' | 'left' | 'right' | 'up'
 export const DIRECTIONS: Direction[] = ['down', 'left', 'right', 'up']
@@ -17,7 +17,8 @@ export interface ProjectMeta {
   format: 'reverie-project'; version: number
   id: string; name: string; romTitle: string; gameCode: string
   startScene: string
-  player: { sheet: string | null; speed: number }
+  /** `walking`: cell by cell, the same with diagonals, or freely by pixels. */
+  player: { sheet: string | null; speed: number; walking: Walking }
   /** `sound`: for narration. */
   text: { framesPerChar: number; sound?: TextSound }
   theme: Theme
@@ -113,6 +114,9 @@ export const LAYERS: LayerName[] = ['ground', 'detail', 'foreground']
 /** `beside`: again and again while the state is active, without stopping the story or the player. */
 export type Trigger = 'action' | 'enter' | 'leave' | 'auto' | 'none' | 'beside'
 export const TRIGGERS: Trigger[] = ['action', 'enter', 'leave', 'auto', 'none', 'beside']
+
+export type Walking = 'grid' | 'diagonal' | 'free'
+export const WALKING: Walking[] = ['grid', 'diagonal', 'free']
 
 export interface ObjectPage {
   id: string; condition: Expr | null; sheet: string | null; direction: Direction; trigger: Trigger
@@ -214,7 +218,7 @@ export function emptyProject(name: string): Project {
     meta: {
       format: 'reverie-project', version: PROJECT_VERSION, id: slug(name, []), name,
       romTitle: name.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), gameCode: 'BRVE',
-      startScene: 'opening', player: { sheet: null, speed: 2 }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, palettes: [], settings: { ...DEFAULT_SETTINGS }, gallery: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
+      startScene: 'opening', player: { sheet: null, speed: 2, walking: 'grid' }, text: { framesPerChar: 2 }, theme: { ...DEFAULT_THEME }, ui: structuredClone(DEFAULT_UI), font: null, title: null, palettes: [], settings: { ...DEFAULT_SETTINGS }, gallery: null, reading: { skip: 'all', auto: 'select', autoDelay: 60, history: 'l' }, language: 'English', askLanguage: true,
       saves: { slots: 3 }, menuScene: null,
     },
     variables: [], characters: [], maps: [], assets: [], tests: [], languages: [], graph: {},

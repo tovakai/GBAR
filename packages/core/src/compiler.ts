@@ -12,7 +12,7 @@ import { FACE, convertFace, type ConvertedFace, type DrawnLayer } from './faces.
 import { ANIMATION, blockAnimations } from './animation.ts'
 import { Code, type IrItem, type Label } from './ir.ts'
 import { MAX_LANGUAGES, translation } from './languages.ts'
-import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, type Asset, type AssetKind, type Character, type Command, type Expr, type Expression, type GameMap, type PathPoint, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
+import { BUTTONS, DIRECTIONS, FRAMES, LAYERS, SIDES, SKIPS, TRIGGERS, WALKING, type Asset, type AssetKind, type Character, type Command, type Expr, type Expression, type GameMap, type PathPoint, type PictureAsset, type Project, type TilesetAsset } from './model.ts'
 import { convertMusic, convertBackground, convertSound, soundStep, type Sample8 } from './sound.ts'
 import { CHOICE_TEXT_WIDTH, NAME_TEXT_WIDTH, encodeLine, layoutDialogue, menuSize, menuTiles, textArea } from './text.ts'
 
@@ -501,6 +501,7 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
   at = { kind: 'project', id: p.meta.id }
   const playerSheet = p.meta.player.sheet ? useAsset('sheet', p.meta.player.sheet) : NONE16
   if (p.maps.length && playerSheet === NONE16 && !p.meta.player.sheet) report('warning', 'No walking sheet is set for the player; the player will be invisible')
+  if (!WALKING.includes(p.meta.player.walking)) report('error', `Players walk by ${WALKING.join(', ')}, not "${p.meta.player.walking}"`)
   if (![1, 2, 4].includes(p.meta.player.speed)) report('error', 'Player speed must be 1, 2 or 4 pixels per frame')
 
   // --- Saving
@@ -959,10 +960,10 @@ export async function compile(p: Project, opt: CompileOptions): Promise<CompileR
 
   w.align()
   const h = new Writer()
-  h.u32(0x45525652); h.u16(19); h.u16(start); h.u32(w.len)
+  h.u32(0x45525652); h.u16(20); h.u16(start); h.u32(w.len)
   for (const n of [nStrings, scriptOffsets.length, used.picture.length, used.sprite.length, p.maps.length, used.sheet.length, varInit.length, p.characters.length]) h.u16(n)
   for (const v of [offs.strings, offs.scripts, offs.pictures, offs.sprites, offs.maps, offs.sheets, offs.vars, offs.speakers, offs.font, offs.ui, offs.code, code.bytes.length]) h.u32(v)
-  h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(0)
+  h.u16(playerSheet); h.u8(p.meta.player.speed); h.u8(Math.max(0, WALKING.indexOf(p.meta.player.walking)))
   for (const v of [extra.keys, extra.sites, sites.length, extra.persist]) h.u32(v)
   h.u16(persistent.length); h.u16(menu); h.u32(key(`game ${p.meta.id}`)); h.bytes([slots, 0]); h.u16(p.variables.length)
   h.u16(used.music.length); h.u16(used.sound.length); for (const v of [audio.songs, audio.sounds, audio.samples, offs.languages]) h.u32(v)

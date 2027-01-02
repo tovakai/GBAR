@@ -1,6 +1,6 @@
 {
   "format": "reverie-project",
-  "version": 21,
+  "version": 22,
   "palettes": [],
   "id": "last_tram",
   "name": "The Last Tram",
@@ -9,7 +9,8 @@
   "startScene": "opening",
   "player": {
     "sheet": "walk_player",
-    "speed": 2
+    "speed": 2,
+    "walking": "grid"
   },
   "text": {
     "framesPerChar": 2
